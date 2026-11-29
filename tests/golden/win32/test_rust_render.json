@@ -1308,7 +1308,7 @@
 ],
 "test_frames_of_facet_graphs_as_python_draws_them": [
 [
-"dded38d39129"
+"75f64e6575b3"
 ]
 ],
 "test_frames_of_facet_graphs_with_glow_within_a_level": [
@@ -1338,7 +1338,7 @@
 ],
 "test_frames_of_graphs_as_python_draws_them": [
 [
-"285ad2afc97f"
+"1c5650ed74a4"
 ]
 ],
 "test_frames_of_icons_as_python_draws_them": [
@@ -1353,7 +1353,7 @@
 ],
 "test_frames_of_lists_as_python_draws_them": [
 [
-"b1a0e5804cdc"
+"6d87d6d6f8c2"
 ]
 ],
 "test_frames_of_lit_bars_within_a_level": [
@@ -1458,12 +1458,12 @@
 ],
 "test_glowing_graphs_in_video_mode_with_readings_between_samples_within_a_level": [
 [
-"304a3a19861b"
+"c79d50742283"
 ]
 ],
 "test_glowing_graphs_in_video_mode_within_a_level": [
 [
-"fdeb2f199023"
+"c433606a7666"
 ]
 ],
 "test_gradients_in_float32_as_numpy_works_them_out": [
@@ -1478,27 +1478,27 @@
 ],
 "test_graphs_in_video_mode_as_python_draws_them": [
 [
-"808dfa6b2970"
+"9ee2a695b908"
 ]
 ],
 "test_graphs_in_video_mode_with_readings_between_samples_as_python_draws_them": [
 [
-"bf9ce42113ab"
+"d1e0f09532ae"
 ]
 ],
 "test_graphs_through_points_that_are_no_numbers": [
 [
-"96c520730a80"
+"df0ae00e2e0a"
 ]
 ],
 "test_graphs_whose_own_range_glides_as_python_draws_them": [
 [
-"2e183b6aa0ee"
+"a812df0312b9"
 ]
 ],
 "test_graphs_whose_own_range_glides_with_their_glow_within_a_level": [
 [
-"d433a6cf865c"
+"23148e4ef033"
 ]
 ],
 "test_lists_across_their_widths": [
@@ -1513,7 +1513,7 @@
 ],
 "test_lists_whose_bars_glide_as_python_draws_them": [
 [
-"ee666ee3533a"
+"b27e3c1f6f69"
 ]
 ],
 "test_lists_whose_largest_value_fills_their_bars_glide_as_python_draws_them": [
@@ -3236,12 +3236,12 @@
 ],
 "test_ranges_of_graphs_as_python_finds_them": [
 [
-"796c8062072e"
+"b952edd1470d"
 ]
 ],
 "test_ranges_of_graphs_as_they_glide_as_python_finds_them": [
 [
-"fba392358666"
+"74275ace4302"
 ]
 ],
 "test_second_hands_at_the_edges_of_their_seconds_as_python_draws_them": [
@@ -3994,7 +3994,7 @@
 ],
 "test_turned_widgets_as_python_draws_them[lists]": [
 [
-"8092202fe3f9"
+"bfa9c6c7f85b"
 ]
 ],
 "test_turned_widgets_as_python_draws_them[lit]": [
@@ -4044,12 +4044,12 @@
 ],
 "test_turned_widgets_frame_after_frame_as_python_draws_them": [
 [
-"9c03f4b0c71a"
+"ef56cd00f60b"
 ]
 ],
 "test_turning_globes_as_python_turns_them": [
 [
-"e4a5b865be56"
+"7869feba0606"
 ]
 ],
 "test_videos_and_pictures_rust_does_not_draw_yet": [
