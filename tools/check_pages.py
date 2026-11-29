@@ -269,7 +269,7 @@ def check_site(site: Path) -> list[str]:
     problems = []
     for page in sorted([*site.rglob("*.html"), *site.rglob("*.css")]):
         text = page.read_text(encoding="utf-8")
-        where = page.relative_to(site)
+        where = page.relative_to(site).as_posix()  # (as the page is addressed, on Windows too)
         loads = set(re.findall(r'<(?:img|video|source|script)\b[^>]*\bsrc="([^"]+)"', text))
         for tag in re.findall(r"<link\b[^>]*>", text):  # (not canonical or alternate: no load)
             rel, href = re.search(r'\brel="([^"]+)"', tag), re.search(r'\bhref="([^"]+)"', tag)
