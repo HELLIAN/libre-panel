@@ -906,6 +906,33 @@ def test_the_overview_shows_the_apps_own_icons_lit_on_a_tile(images):
         images.app_icon("nothing-of-the-sort")
 
 
+def test_the_top_of_the_readme_on_a_narrow_window_is_the_headline_over_the_5_inch(images):
+    """On a phone the wide top (the headline in a line over a bar) is a strip: the READMEs
+    name a picture of their own for it, the headline in two lines over Lumen v2 on the 5"."""
+    english, german = images.hero_phone("en"), images.hero_phone("de")
+    for picture in (english, german):
+        assert picture.width == 1000 and picture.height > picture.width  # upright
+        head = np.asarray(picture, np.int16)[: picture.height // 3]
+        lit = (head[..., 1] > 150) & (head[..., 2] > 150) & (head[..., 0] < 120)
+        assert lit.sum() > 3000  # the lit words, in the accent
+        foot = np.asarray(picture, np.int16)[picture.height // 2 :]
+        assert foot.std() > 20  # the panel under them, not an empty frame
+    top = min(english.height, german.height) // 3
+    words = (np.asarray(english, np.int16)[:top], np.asarray(german, np.int16)[:top])
+    assert np.abs(words[0] - words[1]).mean() > 1  # each in its README's language
+
+
+def test_lumen_v2_stands_on_every_panel_the_live_panel_offers(images):
+    picture = images.live_panels()
+    assert picture.size == (2000, 802)
+    shown = np.asarray(picture, np.int16)
+    # panels to the left and to the right of it, to its foot: nothing left empty
+    for part in (shown[:, :1000], shown[:, 1000:], shown[:400], shown[400:]):
+        assert part.std() > 25
+    for edge in (shown[:20], shown[-20:]):  # room round them: the background alone, no bezel
+        assert np.abs(np.diff(edge, axis=1)).max() < 8
+
+
 def test_the_download_buttons_are_the_websites_on_a_clear_background(images, tmp_path):
     pytest.importorskip("playwright", reason="Playwright is not installed")
     try:
