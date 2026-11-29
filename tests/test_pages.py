@@ -365,6 +365,28 @@ def test_what_only_some_themes_read_comes_later_and_is_the_apps_own(pages, recip
     assert '- "data/assets/earth/**"' in workflow  # (changed maps publish the site anew)
 
 
+def test_what_the_data_takes_from_the_app_is_the_apps_as_it_is_now():
+    """The data is made of the app's files (tools/web_panel.py) and kept in the repository, so
+    it can fall behind them: a word of the German catalog changed, a theme, a font, and the
+    page still has the old one. Every file of the data that the app has under the same path
+    is that file, but the fan's pictures, which the tool makes smaller: after a change to
+    one of them, `python tools/web_panel.py --only data` makes the data anew."""
+    made = "assets/light3d/fan/"  # (at half their side: the test below)
+
+    def lines(data: bytes) -> bytes:
+        return data.replace(b"\r\n", b"\n")  # (a checkout on Windows ends a text's lines so)
+
+    stale = [
+        path
+        for path in packed()
+        if not path.startswith(made)
+        and (ROOT / "data" / path).is_file()
+        and lines(unpacked(path)) != lines((ROOT / "data" / path).read_bytes())
+    ]
+    assert stale == []
+    assert sum((ROOT / "data" / path).is_file() for path in packed()) > 300  # (most of it)
+
+
 def fan_planes(shape: bytes, core: bytes, gloss: bytes):
     """A position of the rotor as rust/render/src/fan.rs takes its pictures before it averages
     them down: the shape, the core from its floor up and the gloss, each times the shape's
