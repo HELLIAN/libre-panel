@@ -1,15 +1,18 @@
-// What needs attention, in plain words, each with the click that mends it or the next step: the
-// panel not found or paused, smooth motion that cannot start, readings that are locked, games
-// without a frame rate, a weather without a place, a service that stopped, a change that waits
-// for a restart, Libre Panel not running in the background. Settings → Overview shows it in full
-// with the state of each part at a glance; `<HealthCard compact />` is the short form for Start,
-// only what needs attention, and nothing when all is well.
+// What needs attention, in plain words, each with the click that mends it or the next step: a
+// download that lacks a program it carries, the panel not found or paused, smooth motion that
+// cannot start, a theme's video without ffmpeg, the ffmpeg named that is not there, readings
+// that are locked, games without a frame rate, a weather without a place, a service that
+// stopped, a change that waits for a restart, Libre Panel not running in the background.
+// Settings → Overview shows it in full with the state of each part at a glance;
+// `<HealthCard compact />` is the short form for Start, only what needs attention, and nothing
+// when all is well.
 //
 // It is worked out from what the app knows already (healthOf, a function of the store): the
 // background app (/api/app), the panel found and the video mode (/api/panel, with the theme that
-// shows the weather), the setup of the system (/api/unlock: the sensor service and PresentMon on
-// Windows, the rights on Linux), config.toml (/api/settings), the standby clip's question
-// (/api/clip) and the console's sources and services. useHealth() asks for them while it is shown.
+// shows the weather and what of the download is missing), the setup of the system (/api/unlock:
+// the sensor service and PresentMon on Windows, the rights on Linux), config.toml
+// (/api/settings), the standby clip's question (/api/clip) and the console's sources and
+// services. useHealth() asks for them while it is shown.
 
 import { themeName } from "../../core/actions.js";
 import { appAction } from "../../core/app.js";
@@ -128,8 +131,9 @@ async function readFrameRates(running) {
 /**
  * `{ready, items, good}` for the facts in the store: `items` are what needs attention, each
  * `{id, tone: "error" | "warn" | "info", title, text, action}`, the worst first; `action` is
- * `{label, run}` (a click that mends it) or `{label, go}` (the way to where it is done), or none
- * when the next step is in the text. `ready` is false until the panel's facts are known.
+ * `{label, run}` (a click that mends it), `{label, go}` (the way to where it is done) or
+ * `{label, href}` (a page on the web, in the browser), or none when the next step is in the
+ * text. `ready` is false until the panel's facts are known.
  * An action marked `safe` changes nothing but Libre Panel's own state and asks for no rights:
  * Status → Diagnose runs all of them with one click ("Check and fix").
  */
@@ -155,6 +159,23 @@ export function healthOf(facts) {
   }
 
   // -- Libre Panel and the panel
+  // a download that lacks a program it carries (the server tells only where the app runs from
+  // one): the worst, since what needs it cannot work at all until the download is whole again
+  const lacks = info?.download?.lacks || [];
+  if (lacks.length) {
+    const what = lacks.includes("engine")
+      ? lacks.includes("ffmpeg")
+        ? t("Libre Panel's engine and the video program ffmpeg came with the download but are no longer in its folder: TURZX USB panels, smooth motion and videos do not work without them.")
+        : t("Libre Panel's engine came with the download but is no longer in its folder: TURZX USB panels and smooth motion do not work without it.")
+      : t("The video program ffmpeg came with the download but is no longer in its folder: videos in themes, the Player and the screen on the panel do not work without it.");
+    add({
+      id: "download",
+      tone: "error",
+      title: t("This download of Libre Panel is not complete"),
+      text: `${what} ${t("Virus scanners sometimes remove such files. Download Libre Panel again and replace this copy with it.")}`,
+      action: { label: t("Download again"), href: info.download.page },
+    });
+  }
   if (info && !info.running && !app.available && !app.gone) {
     add({
       id: "background",
@@ -235,31 +256,7 @@ export function healthOf(facts) {
   if (video?.usb && video.mode !== "off" && video.gaps.length && video.gaps[0] !== "model" && !file) {
     const on = video.mode === "on";
     const title = on ? t("Smooth motion cannot start") : t("Smooth motion is off");
-    if (video.gaps.includes("ffmpeg")) {
-      add({
-        id: "video-ffmpeg",
-        tone: "warn",
-        title,
-        text: t("It needs the program ffmpeg, which turns the pictures into video and is not on this computer. The downloads of Libre Panel bring it (on Linux, your software centre has it too); then start the panel again."),
-        action: go(t("Advanced"), "settings", "panel/panel-advanced"),
-      });
-    } else if (video.gaps.includes("ffmpeg-rights")) {
-      add({
-        id: "video-ffmpeg",
-        tone: "warn",
-        title,
-        text: t("Libre Panel runs with administrator rights, and the video program named under Advanced lies in a folder that other programs may change: it is not started with those rights. Without administrator rights it is used again."),
-        action: go(t("Start and system"), "settings", "system"),
-      });
-    } else if (video.gaps.includes("ffmpeg-path")) {
-      add({
-        id: "video-ffmpeg",
-        tone: "warn",
-        title,
-        text: t("The video program named under Advanced is not there."),
-        action: go(t("Advanced"), "settings", "panel/panel-advanced"),
-      });
-    } else if (video.gaps.includes("clip") && (on || clipQuestion?.ask)) {
+    if (video.gaps.includes("clip") && (on || clipQuestion?.ask)) {
       const name = clipQuestion?.name;
       add({
         id: "video-clip",
@@ -438,13 +435,36 @@ export function healthOf(facts) {
   if (panel.notice) {
     add({ id: "theme", tone: "warn", title: t("A theme is missing"), text: panel.notice, action: go(t("Choose a theme"), "home", "themes") });
   }
+  // ffmpeg named under Advanced (video.ffmpeg) that is no file: none other is taken instead, so
+  // no video plays (one held back from administrator rights is the rights' item's)
+  const advanced = go(t("Advanced"), "settings", "panel/panel-advanced");
+  const heldFfmpeg = Boolean(facts.system?.held_back?.programs?.includes("video.ffmpeg"));
+  const namedGone = Boolean(config?.video?.ffmpeg) && info?.video?.ffmpeg === false && !heldFfmpeg;
+  if (namedGone) {
+    add({
+      id: "ffmpeg-path",
+      tone: "warn",
+      title: t("The video program named under Advanced is not there"),
+      text: info.video.ffmpeg_error,
+      action: advanced,
+    });
+  }
+  // a theme on the panel that plays a video, without ffmpeg: nothing shows in the video's place
+  // and only the log says why (where the download lacks its ffmpeg, a name under Advanced is
+  // wrong or administrator rights hold it back, that item says it)
+  const playing = running && panel.theme ? facts.themes?.find((theme) => theme.id === panel.theme) : null;
+  if (playing?.video && info?.video?.ffmpeg === false && !lacks.includes("ffmpeg") && !namedGone && !heldFfmpeg) {
+    add({
+      id: "theme-video",
+      tone: "warn",
+      title: t("{theme} shows no video", { theme: playing.name || playing.id }),
+      text: t("Its video needs the program ffmpeg, which Libre Panel does not find on this computer, so the panel shows nothing in its place. Install ffmpeg (on Windows: winget install ffmpeg; on Linux: the package ffmpeg) and start Libre Panel again, or name where it is under Advanced."),
+      action: advanced,
+    });
+  }
   // -- administrator rights: the plugin folders and programs this run does not use (rights.py)
   const held = facts.system?.held_back;
-  const ffmpegSaid = items.some((item) => item.id === "video-ffmpeg");
-  const heldBack = [
-    ...(held?.plugins || []).map((name) => t("the plugin {name}", { name })),
-    ...(held?.programs || []).filter((setting) => !(ffmpegSaid && setting === "video.ffmpeg")),
-  ];
+  const heldBack = [...(held?.plugins || []).map((name) => t("the plugin {name}", { name })), ...(held?.programs || [])];
   if (heldBack.length) {
     add({
       id: "rights",
@@ -472,6 +492,11 @@ export function healthOf(facts) {
 function ActionButton({ action, quiet }) {
   const [busy, setBusy] = useState(false);
   if (!action) return null;
+  if (action.href) {
+    return html`<a class=${`btn${quiet ? "" : " btn-primary"}`} href=${action.href} target="_blank" rel="noopener noreferrer">
+      ${action.label}<${Icon} name="external" size=${14} />
+    </a>`;
+  }
   if (action.go) {
     return html`<button type="button" class="btn health-go" onClick=${action.go}>
       ${action.label}<${Icon} name="chevron-right" size=${14} />
@@ -504,14 +529,15 @@ function Item({ item, compact }) {
 /**
  * What needs attention, each with its action. In full (Settings → Overview): a calm "All good"
  * when nothing does, and the suggestions under it. `compact` (Start): only what needs attention,
- * three at most and the way to the rest, and nothing at all when all is well.
+ * three at most and the way to the rest, and nothing at all when all is well. `worst` (a first
+ * start): only what is of the worst tone, an error, its text whole.
  */
-export function HealthCard({ compact = false, skip = [] }) {
+export function HealthCard({ compact = false, skip = [], worst = false }) {
   const { ready, items, good } = useHealth();
   const broken = useStore((s) => Boolean(s.settingsError)); // the note at the top of Settings says it
   if (!ready || (broken && !compact)) return null;
   // `skip`: what the place has a card of its own for (Start asks for the clip and the sensors)
-  const attention = items.filter((item) => item.tone !== "info" && !skip.includes(item.id));
+  const attention = items.filter((item) => (worst ? item.tone === "error" : item.tone !== "info") && !skip.includes(item.id));
   if (compact) {
     if (!attention.length) return null;
     const shown = attention.slice(0, 3);
@@ -522,7 +548,7 @@ export function HealthCard({ compact = false, skip = [] }) {
           ${attention.length > shown.length ? t("All {n} in Settings", { n: attention.length }) : t("Settings")}
         </button>
       </div>
-      <ul class="health-list">${shown.map((item) => html`<${Item} key=${item.id} item=${item} compact />`)}</ul>
+      <ul class="health-list">${shown.map((item) => html`<${Item} key=${item.id} item=${item} compact=${!worst} />`)}</ul>
     </section>`;
   }
   return html`<section id="health" class=${`settings-card health${good ? " good" : ""}`} aria-labelledby="health-title">

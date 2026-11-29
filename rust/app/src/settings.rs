@@ -593,8 +593,10 @@ pub struct Settings<'a> {
 
 impl Settings<'_> {
     fn config(&self) -> Answer<Config> {
-        lp_config::load_config(self.config_file, lp_config::platform())
-            .map_err(|why| refusal(why.msg, 409))
+        let config = lp_config::load_config(self.config_file, lp_config::platform())
+            .map_err(|why| refusal(why.msg, 409))?;
+        crate::player::follow_config(&config); // (the ffmpeg it names, for this process)
+        Ok(config)
     }
 
     /// The run of the panel loop (0: none).
@@ -1144,8 +1146,18 @@ impl Settings<'_> {
         };
         let unseen = range_unseen(on, &gaps, &config.device.video_range, model);
         let weather_theme = self.weather_theme(&config, shown.as_deref());
+        // (after config(): the ffmpeg it names is looked for first)
+        let ffmpeg = crate::player::find_ffmpeg();
+        // a download that lacks a program it carries: what, and where it is to be had again
+        let download = crate::tools::download_lacks().map_or(Value::None, |lacks| {
+            dict([
+                ("lacks", texts(&lacks)),
+                ("page", Value::Str(format!("{PROJECT_URL}/releases/latest"))),
+            ])
+        });
         Ok(dict([
             ("configured", text(&config.device.model)),
+            ("download", download),
             ("found", found.map_or(Value::None, |found| found.info)),
             // each panel beside this one: whether smooth motion runs on it, what it lacks
             ("more_video", Value::List(more_video(&config))),
@@ -1172,6 +1184,11 @@ impl Settings<'_> {
                         Value::Bool(model.is_some_and(|m| m.protocol == "usb-udisp")),
                     ),
                     ("gaps", texts(&gaps)),
+                    // whether ffmpeg is found (videos in themes, the Player, the screen; the
+                    // video mode itself is encoded by the engine), and else why not: the one
+                    // video.ffmpeg names is no file, or none is found
+                    ("ffmpeg", Value::Bool(ffmpeg.is_ok())),
+                    ("ffmpeg_error", Value::Str(ffmpeg.err().unwrap_or_default())),
                     ("range_unseen", Value::Bool(unseen)),
                 ]),
             ),

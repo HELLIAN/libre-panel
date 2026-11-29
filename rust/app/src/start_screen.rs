@@ -320,7 +320,7 @@ impl Kept {
         let key = format!("{}|{what}|{way}|{turned}|{design}|{full}", model.id);
         kept_or(&self.files, FILES_KEPT, key, || match what {
             "clip" => {
-                let ffmpeg = lp_devices::h264::find_ffmpeg("")?;
+                let ffmpeg = crate::player::find_ffmpeg()?;
                 let frames =
                     boot::standby_frames(env, model, None, way, design, 1.0).map_err(|e| e.0)?;
                 let frames: Vec<Image> = (frames.into_iter())
@@ -1010,7 +1010,7 @@ pub fn write_clip(
     if model.is_some() && !writes_on(model, untested) {
         return Err(writes_off()); // (said before the panel is opened)
     }
-    let ffmpeg = lp_devices::h264::find_ffmpeg("")?;
+    let ffmpeg = crate::player::find_ffmpeg()?;
     with_panel(model, place, untested, |files, found| {
         if !writes_on(Some(found), untested) {
             return Err(writes_off());

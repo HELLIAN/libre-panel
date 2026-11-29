@@ -4,12 +4,10 @@
 
 import { t } from "./i18n.js";
 
-// what the video mode still lacks, by the codes of `video_gaps()`
+// what the video mode still lacks, by the codes of `video_gaps()` ("model" is said on its own;
+// Libre Panel's engine encodes, so no ffmpeg is among them)
 const GAPS = {
   clip: () => t("the name of the standby clip"),
-  ffmpeg: () => t("the video program ffmpeg"),
-  "ffmpeg-path": () => t("the video program named under Advanced"),
-  "ffmpeg-rights": () => t("a video program Libre Panel may start with administrator rights"),
 };
 
 /**

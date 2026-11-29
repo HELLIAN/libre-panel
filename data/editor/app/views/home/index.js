@@ -118,11 +118,17 @@ function Step({ number, title, text, class: className = "", children }) {
   </div>`;
 }
 
+// what a first start says in a place of its own: the panel strip that no panel is found, the
+// setup card the rights Linux gives
+const FIRST_SAID = ["no-panel", "linux-setup"];
+
 /**
  * The first start, one thing after the other: the panel (found, or which one it is), how it is
  * mounted, and its theme. Smooth motion and the rest come after the choice, on the launcher;
  * the question about the clip is here only for whom the tray's line brought (`focus`), and the
- * setup of Linux only where the panel may not be used without it.
+ * setup of Linux only where the panel may not be used without it. Of what needs attention only
+ * the worst is here, before the choice (a download that is not complete, a panel that stopped
+ * with a fault); with nothing of the kind, nothing.
  */
 function FirstStart({ focus }) {
   const { model, items } = useStartThemes();
@@ -136,6 +142,7 @@ function FirstStart({ focus }) {
     <${PanelStrip} />
     ${focus ? html`<${ClipQuestion} focus />` : null}
     <${SetupCard} blocking />
+    <${HealthCard} compact worst skip=${FIRST_SAID} />
     <div class="start-head">
       <h1>${t("How should it look?")}</h1>
       <p class="muted">${t("Everything can be changed freely afterwards.")}</p>

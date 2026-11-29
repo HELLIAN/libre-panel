@@ -1877,8 +1877,23 @@ def test_the_themes_are_listed_and_read_as_server_py_reads_them(servers: Any) ->
     """The themes that are installed (the app's and the person's own: one with files, one
     that cannot be read, one of an odd shape), a theme by its name with what is said of it,
     the files in its folder, and a file of it, with the token in the header or, as a picture
-    asks, in the address."""
+    asks, in the address. A theme whose picture widget plays a video (its file, or one of its
+    slides) is said to have one: it needs ffmpeg."""
     ask, homes = servers
+    videos = {
+        "moving": [{"type": "image", "src": "assets/clip.WEBM"}],
+        "slides": [{"type": "image", "slides": "a.png\n  b.mp4 \n*.png"}],
+        "still": [{"type": "text", "src": "x.mp4"}, {"type": "image", "src": "a.png"}],
+    }
+    for home in homes:
+        for name, widgets in videos.items():
+            (home / "themes" / name).mkdir()
+            text = json.dumps({"name": name.title(), "widgets": widgets})
+            (home / "themes" / name / "theme.json").write_text(text, encoding="utf-8")
+    listed = json.loads(ask(_get("/api/themes", WITH))[1][2])
+    has = {item["id"]: item["video"] for item in listed}
+    assert has["moving"] and has["slides"] and not has["still"], has
+    assert not has["slate"] and not has["mine"] and not has["odd"], has
     requests = [
         _get("/api/themes", WITH), _get("/api/themes"), _get("/api/themes/", WITH),
         _get("/api/themes/slate", WITH), _get("/api/themes/mine", WITH),
@@ -1989,6 +2004,65 @@ def test_a_picture_a_font_or_a_video_is_added_to_a_theme_as_server_py_added_it(
     assert sorted(p.name for p in assets.iterdir()) == ["Face.TTF", "clip.mp4", "logo.png"]
     assert (assets / "logo.png").read_bytes() == picture[:5]
     assert not (tmp_path / "themes" / "nothing").exists()
+
+
+def test_the_ffmpeg_named_in_the_settings_is_the_one_looked_for(tmp_path: Path) -> None:
+    """video.ffmpeg in config.toml (Advanced's video program) is the ffmpeg the app looks for
+    before any other: `libre-panel tools` finds it and /api/panel says it is found (a made-up
+    program: it is not run). A name that is no file is said in find_ffmpeg's words where
+    /api/panel tells why there is none, and no other ffmpeg is taken instead. With the highest
+    rights, one in a folder that others may change is passed over."""
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    named = folder / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg")
+    named.write_bytes(b"#!/bin/sh\nexit 1\n")
+    named.chmod(0o755)
+    gone = tmp_path / "nowhere" / named.name
+
+    def name(path: Path) -> None:
+        (tmp_path / "config.toml").write_text(
+            f'theme = "slate"\nlanguage = "en"\n[device]\ndriver = "virtual"\n'
+            f"[video]\nffmpeg = {json.dumps(str(path))}\n[sensors]\nproviders = []\n",
+            encoding="utf-8",
+        )
+
+    env = {**os.environ, "LIBRE_PANEL_HOME": str(tmp_path), "LIBRE_PANEL_DATA": str(DATA),
+           "LP_TEST_RIGHTS": "user", **_libraries()}  # fmt: skip
+
+    def tools(**more: str) -> Any:
+        done = subprocess.run([str(_program()), "tools"], env={**env, **more},
+                              capture_output=True, encoding="utf-8", timeout=60)  # fmt: skip
+        assert done.returncode == 0, done.stderr
+        return json.loads(done.stdout)["ffmpeg"]
+
+    name(named)
+    assert tools() == str(named)
+    name(gone)
+    assert tools() is None  # (the one named is not there: none other instead)
+    if os.name == "posix":  # (a folder anyone may write to: held back from the highest rights)
+        name(named)
+        folder.chmod(0o777)
+        assert tools(LP_TEST_RIGHTS="admin") != str(named)
+        folder.chmod(0o755)
+    told = []
+    with subprocess.Popen([str(_program()), "editor", "--port", "0"], env=env,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          encoding="utf-8") as program:  # fmt: skip
+        try:
+            assert program.stdout is not None
+            address = program.stdout.readline().split(" running at ")[1].split()[0]
+            port, token = int(address.split(":")[2].split("/")[0]), address.split("#token=")[1]
+            for path in (named, gone):
+                name(path)  # (read again with each request: no restart)
+                request = _get("/api/panel", WITH).replace("{host}", f"localhost:{port}")
+                status, _, body = _asked(port, request.replace("{token}", token).encode())
+                told.append(json.loads(body)["video"])
+        finally:
+            program.send_signal(signal.SIGINT) if os.name == "posix" else program.terminate()
+            program.communicate(timeout=30)
+    assert (told[0]["ffmpeg"], told[0]["ffmpeg_error"]) == (True, "")
+    assert told[1]["ffmpeg"] is False
+    assert told[1]["ffmpeg_error"] == f"ffmpeg not found at {gone} (video.ffmpeg in config.toml)"
 
 
 def test_the_readings_and_the_sensors_are_told_as_server_py_tells_them(servers: Any) -> None:
@@ -2207,7 +2281,9 @@ def test_the_panel_and_the_clip_question_are_told_as_settings_py_tells_them(
     """What Start asks about the panel, with none plugged in: the model that is set, what
     smooth motion makes of it and what it lacks (on this panel and on those beside it),
     whether to ask how black looks and for the standby clip's name, the theme that shows the
-    weather. (Libre Panel's engine encodes: Python is told its ffmpeg is there.)"""
+    weather; whether ffmpeg is found, and what of a download is missing (none: the program the
+    tests run is no download). (Libre Panel's engine encodes: Python is told its ffmpeg is
+    there.)"""
     from libre_panel.devices.models import find_model
 
     ask, homes = servers
@@ -2231,8 +2307,17 @@ def test_the_panel_and_the_clip_question_are_told_as_settings_py_tells_them(
             (home / "config.toml").write_text(config, encoding="utf-8")
         for path in ("/api/panel", "/api/clip"):
             theirs, ours = ask(_get(path, WITH))
-            assert ours[0] == theirs[0] and json.loads(ours[2]) == json.loads(theirs[2]), config
-            asked += json.loads(theirs[2]).get("ask", False)
+            told, kept = json.loads(ours[2]), json.loads(theirs[2])
+            # (ffmpeg is this computer's: found where the PATH has one, whatever was kept)
+            if "video" in told:
+                found = told["video"].pop("ffmpeg")
+                assert found is (shutil.which("ffmpeg") is not None)
+                assert (told["video"].pop("ffmpeg_error") == "") is found
+                assert told["download"] is None, config
+                kept["video"].pop("ffmpeg")
+                kept["video"].pop("ffmpeg_error", None)
+            assert ours[0] == theirs[0] and told == kept, config
+            asked += kept.get("ask", False)
     assert asked >= 3
 
 

@@ -37,6 +37,12 @@ const ASSET_SUFFIXES: [&str; 12] = [
     ".webp",
 ];
 const VIDEO_SUFFIXES: [&str; 5] = [".m4v", ".mkv", ".mov", ".mp4", ".webm"];
+
+/// Whether a theme's file is a video, by its name (as the renderer's is_video tells it).
+fn is_video(rel: &str) -> bool {
+    let lower = lp_py::lower(rel);
+    VIDEO_SUFFIXES.iter().any(|suffix| lower.ends_with(suffix))
+}
 /// the tables of a language the app's pages read
 const EDITOR_TABLES: [&str; 5] = ["messages", "fields", "widgets", "enums", "icons"];
 
@@ -1238,6 +1244,26 @@ fn theme_list(state: &State) -> Value {
             _ => false,
         };
         item.insert("cards".into(), Value::Bool(cards));
+        // a picture widget that plays a video (its file, or one of its slides by name): such
+        // a theme needs ffmpeg, else nothing shows in the video's place (Start says so)
+        let plays = |widget: &Value| match widget {
+            Value::Dict(w) => {
+                let said = |key: &str| match w.get(key) {
+                    Some(Value::Str(text)) => text.as_str(),
+                    _ => "",
+                };
+                said("type") == "image"
+                    && std::iter::once(said("src"))
+                        .chain(lp_py::splitlines(said("slides")))
+                        .any(|rel| is_video(lp_py::strip(rel)))
+            }
+            _ => false,
+        };
+        let video = match data.get("widgets") {
+            Some(Value::List(widgets)) => widgets.iter().any(plays),
+            _ => false,
+        };
+        item.insert("video".into(), Value::Bool(video));
         let whole = |key: &str| {
             let value = display.get(key);
             value

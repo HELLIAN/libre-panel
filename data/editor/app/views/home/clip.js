@@ -2,10 +2,10 @@
 // the panel plays by itself (docs/CONFIGURATION.md, Video), which Libre Panel never makes up. So
 // the app asks once, in plain words, offering the name the vendor app uses: "Turn on" writes it
 // (or what is typed after "The clip has another name…"), "Not now" writes only that the
-// question was asked. Nothing is written before
-// one of the two is pressed. The server says when to ask (/api/clip: a panel the video
-// mode is proven on, ffmpeg found, no name yet, not asked before); the tray's line "Smooth
-// motion: confirm the clip name…" opens Start at #/home/clip, where this card has the focus.
+// question was asked. Nothing is written before one of the two is pressed. The server says when
+// to ask (/api/clip: a panel the video mode is proven on, no name yet, not asked before; no
+// ffmpeg is needed, Libre Panel's engine encodes the video); the tray's line "Smooth motion:
+// confirm the clip name…" opens Start at #/home/clip, where this card has the focus.
 // A first start asks how the panel should look first: the card comes after that choice, on the
 // launcher right under the panel's card, as the next step (unless the tray's line brought the
 // person to it).

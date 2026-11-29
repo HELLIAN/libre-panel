@@ -37,9 +37,28 @@
   where it took 26. The pictures are the same, pixel for pixel. What a large ring still
   costs is its glow, made anew for every step.
 
+**New**
+- **A download that lost a part says so at once.** Where FFmpeg or Libre Panel's engine has
+  gone from the folder of a download (a virus scanner sometimes takes such files away), the
+  very first start says what is missing and what does not work without it, with a button to
+  download Libre Panel again. Settings → Overview and Start say the same later on. A first
+  start with nothing wrong looks as before.
+- **A theme's video that cannot play is said.** Where the theme on the panel plays a video and
+  there is no FFmpeg, the panel showed nothing in its place and only the log said why. Settings
+  → Overview now says so, with both ways out: install FFmpeg, or name where it is under
+  *Settings → Panel → Advanced*. An FFmpeg named there that is not there is said too, in its
+  own words.
+
 **Changed**
 - The app's pictures of the turning fan weigh 2.8 MB instead of 3.8, with the same pixels
   (stored as grey where they are grey, each row packed its best way).
+
+**Fixed**
+- **The video program named under Advanced is used again.** *Settings → Panel → Advanced →
+  Video program* (`video.ffmpeg` in config.toml) was read but not used since 0.9.0, the first
+  release of the Rust app: videos in themes, the Player, the screen on the panel and the
+  standby clip took the download's FFmpeg or the one on the PATH instead. It now comes before
+  both, as the guide says, and a change to it counts without a restart.
 
 ## 0.9.7 — 2026-11-28
 

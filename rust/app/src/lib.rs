@@ -191,6 +191,7 @@ fn preview_command(args: &[String]) -> Result<(), String> {
     let home = Home::find()?;
     let file = config.unwrap_or_else(|| home.config_file());
     let config = lp_config::load_config(&file, lp_config::platform()).map_err(|e| e.msg)?;
+    player::follow_config(&config);
     say_data_as(&config);
     let theme = theme.unwrap_or_else(|| "libre-default".into());
     let folder = if std::path::Path::new(&theme).is_dir() {

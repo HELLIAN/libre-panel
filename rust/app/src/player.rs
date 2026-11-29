@@ -133,16 +133,39 @@ fn stamp_of(path: &Path) -> Option<Stamp> {
     Some((modified, meta.len()))
 }
 
+/// video.ffmpeg as config.toml said it when this process last read it (follow_config): the
+/// ffmpeg a person named, which find_ffmpeg takes before any other.
+static NAMED: Mutex<String> = Mutex::new(String::new());
+
+/// follow_config: where the app reads config.toml (the first panel's loop, as it starts and
+/// when the file changes; the server's settings; the command line), the ffmpeg it names is
+/// the one looked for from then on, in this process.
+pub fn follow_config(config: &lp_config::Config) {
+    if let Ok(mut named) = NAMED.lock() {
+        named.clone_from(&config.device.video.ffmpeg);
+    }
+}
+
+/// find_ffmpeg: ffmpeg wherever the app looks for it (the videos of themes and of the
+/// Player, the screen on a panel, the standby clip, `libre-panel tools`): the one named in
+/// config.toml, else the download's, else the PATH's (lp_devices::h264::find_ffmpeg); a named
+/// one that is no file is an error with its own words, and one in a place other programs may
+/// change is passed over while Libre Panel runs as administrator.
+pub fn find_ffmpeg() -> Result<PathBuf, String> {
+    let named = NAMED.lock().map(|named| named.clone()).unwrap_or_default();
+    lp_devices::h264::find_ffmpeg(&named)
+}
+
 /// ffmpeg, as the videos of themes find it; None where there is none.
 fn ffmpeg() -> Option<PathBuf> {
-    lp_devices::h264::find_ffmpeg("").ok()
+    find_ffmpeg().ok()
 }
 
 /// give_ffmpeg: a renderer told where ffmpeg is for the videos of its theme, the panel's and
 /// every picture's of a theme alike (the editor's, the library's), or why there is none: its
 /// videos are then left out, warned.
 pub fn give_ffmpeg(renderer: &mut lp_render::Renderer) {
-    match lp_devices::h264::find_ffmpeg("") {
+    match find_ffmpeg() {
         Ok(path) => renderer.ffmpeg = Some(path),
         Err(why) => renderer.no_ffmpeg = why,
     }

@@ -112,7 +112,18 @@ def test_the_overview_tells_each_thing_with_what_mends_it(app_url):  # noqa: F81
         # Libre Panel not in the background: said, with what to do in words (no command)
         alone = of(panelInfo={**found, "running": None}, app={"available": False})
         assert alone["items"] == [["background", "warn", None]]
-        # smooth motion: the clip's name (only where it is asked for), ffmpeg
+        # a download that lacks a program it carries: the worst, with the way to it again
+        releases = "https://github.com/syntensa/libre-panel/releases/latest"
+        whole = {**found, "download": {"lacks": [], "page": releases}}
+        assert of(panelInfo=whole)["items"] == []
+        torn = {**found, "download": {"lacks": ["ffmpeg"], "page": releases}}
+        assert of(panelInfo=torn) == {
+            "ready": True,
+            "good": False,
+            "items": [["download", "error", "Download again"]],
+        }
+        # smooth motion: the clip's name (only where it is asked for); ffmpeg missing is none
+        # of its business (Libre Panel's engine encodes), so it says nothing of ffmpeg
         video = {**found, "video": {**PANEL["video"], "gaps": ["clip"]}}
         assert of(panelInfo=video)["items"] == []  # asked before, and "Not now"
         asked = {"ask": True, "name": CLIP}
@@ -120,19 +131,40 @@ def test_the_overview_tells_each_thing_with_what_mends_it(app_url):  # noqa: F81
         assert of(panelInfo=video, clipQuestion=asked)["items"] == [clip]
         on = {**video, "video": {**video["video"], "mode": "on"}}
         assert of(panelInfo=on, clipQuestion={**asked, "ask": False})["items"][0][0] == "video-clip"
-        ffmpeg = {**found, "video": {**PANEL["video"], "gaps": ["clip", "ffmpeg"]}}
-        assert of(panelInfo=ffmpeg)["items"] == [["video-ffmpeg", "warn", "Advanced"]]
+        smooth = {**found, "video": {**PANEL["video"], "mode": "on", "on": True, "ffmpeg": False}}
+        assert of(panelInfo=smooth)["items"] == []
+        # the theme on the panel plays a video and there is no ffmpeg: said, with what to do in
+        # words; not for a theme without a video, nor where the download's item says it
+        film = {"state": "showing", "on_panel": True, "theme": "film", "stats": {}}
+        showing = {"available": True, "panel": film}
+        themes = [{"id": "film", "name": "Film", "video": True}, {"id": "slate", "video": False}]
+        no_ffmpeg = {**found, "video": {**PANEL["video"], "ffmpeg": False}}
+        facts = {"panelInfo": no_ffmpeg, "app": showing, "themes": themes}
+        assert of(**facts)["items"] == [["theme-video", "warn", "Advanced"]]
+        slate = {"available": True, "panel": {**film, "theme": "slate"}}
+        assert of(**{**facts, "app": slate})["items"] == []
+        ffmpeg = {**found, "video": {**PANEL["video"], "ffmpeg": True}}
+        assert of(**{**facts, "panelInfo": ffmpeg})["items"] == []
+        torn_ffmpeg = {**no_ffmpeg, "download": {"lacks": ["ffmpeg"], "page": releases}}
+        items = of(**{**facts, "panelInfo": torn_ffmpeg})["items"]
+        assert items == [["download", "error", "Download again"]]
+        # ffmpeg named under Advanced that is not there: said with its own words, whatever the
+        # theme; one held back from administrator rights is the rights' item's alone
+        named = config()
+        named["config"]["video"] = {"ffmpeg": "/nowhere/ffmpeg"}
+        gone = {**no_ffmpeg, "video": {**no_ffmpeg["video"], "ffmpeg_error": "not at /nowhere"}}
+        named_facts = {**facts, "panelInfo": gone, "settings": named}
+        assert ["ffmpeg-path", "warn", "Advanced"] in of(**named_facts)["items"]
+        assert "theme-video" not in [item[0] for item in of(**named_facts)["items"]]
+        held_ffmpeg = {"held_back": {"plugins": [], "programs": ["video.ffmpeg"]}}
+        ids = [item[0] for item in of(**named_facts, system=held_ffmpeg)["items"]]
+        assert "rights" in ids and "ffmpeg-path" not in ids and "theme-video" not in ids
         # with administrator rights: the video program held back, plugin folders not loaded
         start = "Start and system"
-        held = {**found, "video": {**PANEL["video"], "gaps": ["ffmpeg-rights"]}}
-        assert of(panelInfo=held)["items"] == [["video-ffmpeg", "warn", start]]
         back = {"held_back": {"plugins": ["fans"], "programs": ["video.ffmpeg"]}}
-        assert of(panelInfo=held, system=back)["items"] == [
-            ["video-ffmpeg", "warn", start],
-            ["rights", "warn", start],
-        ]
+        assert of(panelInfo=found, system=back)["items"] == [["rights", "warn", start]]
         ffmpeg_only = {"held_back": {"plugins": [], "programs": ["video.ffmpeg"]}}
-        assert of(panelInfo=held, system=ffmpeg_only)["items"] == [["video-ffmpeg", "warn", start]]
+        assert of(panelInfo=found, system=ffmpeg_only)["items"] == [["rights", "warn", start]]
         nothing = {"held_back": {"plugins": [], "programs": []}}
         assert of(panelInfo=found, system=nothing)["items"] == []
         proving = {**found, "video": {**PANEL["video"], "gaps": ["model"]}}
@@ -241,6 +273,53 @@ def test_the_overview_mends_what_it_can_with_one_click(
         expect(page.locator("#health-title")).to_have_text("All good")
         assert health(page) == ["weather"]  # (a suggestion, nothing that needs attention)
         expect(page.locator(".settings-nav-count")).to_have_count(0)
+
+
+def test_a_video_without_ffmpeg_leads_to_where_ffmpeg_is_named(
+    app_url,  # noqa: F811
+    isolated_home,
+):
+    """ffmpeg named under Advanced that is not there: the overview says so in the words of the
+    server and leads to the field. A theme on the panel that plays a video while there is no
+    ffmpeg: said, with the same way to Advanced."""
+    from libre_panel.config import set_config_value
+
+    choose_theme(isolated_home)
+    gone = isolated_home / "nowhere" / "ffmpeg"
+    set_config_value("video.ffmpeg", str(gone))
+    routes = {"**/api/app": a_panel_app()}
+    with browser_page(app_url, "settings", routes=routes, allow=PICTURE) as page:
+        item = page.locator("[data-health='ffmpeg-path']")
+        expect(item).to_contain_text("The video program named under Advanced is not there")
+        expect(item).to_contain_text(str(gone))
+        item.get_by_role("button", name="Advanced").click()
+        page.wait_for_function("location.hash === '#/settings/panel/panel-advanced'")
+        expect(page.get_by_label("Video program (ffmpeg)")).to_have_value(str(gone))
+    set_config_value("video.ffmpeg", "")
+    film = isolated_home / "themes" / "film"
+    film.mkdir(parents=True)
+    widgets = [{"type": "image", "src": "assets/clip.mp4"}]
+    (film / "theme.json").write_text(json.dumps({"name": "Film", "widgets": widgets}), "utf-8")
+    answer = app_answer()
+    answer["panel"]["theme"] = "film"
+
+    def no_ffmpeg(route, request):
+        told = route.fetch().json()
+        told["video"]["ffmpeg"] = False  # (as on a computer without one)
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(told))
+
+    def on_film(route, request):
+        if request.method != "GET":
+            return route.continue_()
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(answer))
+
+    routes = {"**/api/app": on_film, "**/api/panel": no_ffmpeg}
+    with browser_page(app_url, "settings", routes=routes, allow=PICTURE) as page:
+        item = page.locator("[data-health='theme-video']")
+        expect(item).to_contain_text("Film shows no video")
+        expect(item).to_contain_text("or name where it is under Advanced")
+        item.get_by_role("button", name="Advanced").click()
+        page.wait_for_function("location.hash === '#/settings/panel/panel-advanced'")
 
 
 def test_the_overview_says_all_good_calmly_and_the_short_form_says_nothing(

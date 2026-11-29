@@ -719,6 +719,12 @@
   gap: 26px;
 }
 
+/* what needs attention (health.js's short form hides what overflows it): not squeezed by the
+   gallery under it */
+.start.first > .health {
+  flex-shrink: 0;
+}
+
 .start.gallery .start-head h1 {
   font-size: 30px;
 }

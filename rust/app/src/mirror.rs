@@ -533,7 +533,6 @@ pub struct Screen {
     key: Option<ScreenKey>,
     feed: Option<CaptureFeed>,
     last: Option<Image>,
-    ffmpeg: Option<String>,
     failed: Option<Instant>,
     /// why it shows nothing (for the app)
     pub error: String,
@@ -565,17 +564,15 @@ impl Screen {
 
     fn open(&mut self, source: &Source, size: (usize, usize), rate: i64) {
         self.close();
-        if self.ffmpeg.is_none() {
-            match lp_devices::h264::find_ffmpeg("") {
-                Ok(found) => self.ffmpeg = Some(found.to_string_lossy().into_owned()),
-                Err(why) => {
-                    self.error = why;
-                    self.failed = Some(Instant::now());
-                    return;
-                }
+        // (looked for at each start, not kept: the ffmpeg named in config.toml may change)
+        let ffmpeg = match crate::player::find_ffmpeg() {
+            Ok(found) => found.to_string_lossy().into_owned(),
+            Err(why) => {
+                self.error = why;
+                self.failed = Some(Instant::now());
+                return;
             }
-        }
-        let ffmpeg = self.ffmpeg.clone().unwrap_or_default();
+        };
         match capture_of(&ffmpeg, source, rate, Some(size)) {
             Ok(found) => {
                 self.error = String::new();

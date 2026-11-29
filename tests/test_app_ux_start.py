@@ -280,6 +280,53 @@ def test_who_began_with_this_version_gets_the_first_steps_and_no_news(
         assert news_file(isolated_home) == {"first": __version__, "seen": ""}
 
 
+RELEASES = "https://github.com/syntensa/libre-panel/releases/latest"
+
+
+def a_torn_download(lacks):
+    """/api/panel as the server answers it, for an app that runs from a download which lacks
+    the programs ``lacks``, as a route's handler."""
+
+    def handler(route, request):
+        answer = route.fetch().json()
+        answer["download"] = {"lacks": lacks, "page": RELEASES}
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(answer))
+
+    return handler
+
+
+def test_a_first_start_says_what_is_wrong_and_nothing_while_all_is_well(
+    app_url,  # noqa: F811
+    isolated_home,
+):
+    """A first start shows the checks' card above "How should it look?" only for what is of
+    the worst tone: a download that lacks a program it carries, with the way to it again. What
+    is only a warning (no panel, which the panel strip says; no background app) waits for the
+    launcher, and with nothing worse there is no card at all."""
+    with browser_page(app_url, "home", allow=PICTURE) as page:
+        page.wait_for_selector(".start.first .theme-card")
+        page.wait_for_function("window.libre.store.get().panelInfo !== null")
+        page.wait_for_timeout(300)
+        expect(page.locator(".panel-strip")).to_contain_text("No panel found yet")
+        expect(page.locator(".health")).to_have_count(0)
+    routes = {"**/api/app": a_panel_app(), "**/api/panel": a_torn_download(["ffmpeg"])}
+    with browser_page(app_url, "home", routes=routes, allow=PICTURE) as page:
+        card = page.locator(".start.first .health.compact")
+        expect(card).to_be_visible()
+        expect(card.locator(".health-item")).to_have_count(1)
+        item = card.locator(".health-item[data-health='download']")
+        # (whole, not squeezed by the gallery under it: the card hides what overflows it)
+        assert card.bounding_box()["height"] >= item.bounding_box()["height"] > 40
+        expect(item).to_contain_text("This download of Libre Panel is not complete")
+        expect(item).to_contain_text("The video program ffmpeg came with the download")
+        expect(item.get_by_role("link", name="Download again")).to_have_attribute("href", RELEASES)
+        order = page.locator(".start.first > *").evaluate_all(
+            "parts => parts.map((p) => p.className.split(' ')[0])"
+        )
+        assert order.index("health") < order.index("start-head"), order
+        expect(page.locator(".start.first .theme-card").first).to_be_visible()
+
+
 def test_the_mounting_question_is_asked_only_where_it_changes_something(
     app_url,  # noqa: F811
     isolated_home,

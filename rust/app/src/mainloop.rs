@@ -481,6 +481,7 @@ impl MainLoop {
         let config_file = asked.config.clone().unwrap_or_else(|| home.config_file());
         let config =
             lp_config::load_config(&config_file, lp_config::platform()).map_err(|e| e.msg)?;
+        crate::player::follow_config(&config); // (the ffmpeg it names: the videos look for it)
         let host = Arc::clone(&company.host);
         if let Ok(mut status) = status.lock() {
             *status = RunStatus {
@@ -997,6 +998,10 @@ impl MainLoop {
                     }
                     // ([hardware]: the names of this computer's parts and its fans)
                     self.hub().follow_config(&fresh);
+                }
+                if self.beside.is_none() {
+                    // (a panel beside it has its own [video] table: the first one's is the app's)
+                    crate::player::follow_config(&fresh);
                 }
                 self.scene_before = std::mem::take(&mut self.config.scene);
                 self.config = fresh;

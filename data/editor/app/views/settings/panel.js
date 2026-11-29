@@ -1168,7 +1168,7 @@ function AdvancedCard() {
     <//>
     <${SettingRow}
       title=${t("Video program (ffmpeg)")}
-      hint=${t("Smooth motion turns the pictures into video with ffmpeg, which the downloads bring. Only if Libre Panel does not find it, name it.")}
+      hint=${t("Smooth motion needs no ffmpeg: Libre Panel's engine encodes it. ffmpeg plays the videos of themes and of the Player, and shows the screen on the panel; the downloads bring it. Only if Libre Panel does not find it, name it.")}
     >
       ${text("video.ffmpeg", t("Video program (ffmpeg)"), "ffmpeg")}
     <//>
