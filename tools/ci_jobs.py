@@ -29,7 +29,7 @@ MAIN = "main"
 
 # The switches ci.yml's jobs follow. "build" is the Rust app, the engine, the sensor service
 # and the plugin host with every comparison and the downloads built of them and tried (jobs
-# rust, rust-compare, engine, sensor-host, plugin-host, try, appimage); "site" the website's
+# rust-*, rust-compare-*, engine, sensor-host, plugin-host, try, appimage); "site" the website's
 # tests in a browser; "test" the Python tests on every Python and system; "lint" ruff.
 GROUPS = ("lint", "test", "site", "build")
 EVERYTHING = frozenset(GROUPS)

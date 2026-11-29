@@ -44,9 +44,11 @@ writing (`docs/`, `CHANGELOG.md`) runs ruff and the Python tests; the website's 
 (`site/live/`) also the website's tests in a browser (the job `site`, a few minutes); a
 change anywhere else, a path the map does not know, a change of the workflows, a run by hand
 and a release's run build everything and run every comparison (the Rust programs are built
-once, in the job `rust`, and compared in parts side by side in `rust-compare`). On `main` a
-commit that already passed on another branch is not run again. A new top-level folder needs
-its line in the map (`tests/test_ci_jobs.py` says so).
+once for each system, in the jobs `rust-linux` and `rust-windows`, and compared in parts side
+by side in `rust-compare-linux` and `rust-compare-windows`, each system's as soon as its own
+programs are built; rustfmt, clippy and the crates' own tests run beside them in
+`rust-check`). On `main` a commit that already passed on another branch is not run again. A
+new top-level folder needs its line in the map (`tests/test_ci_jobs.py` says so).
 
 Please keep pull requests focused, add tests for behaviour changes, and run the
 checks above. By contributing you agree that your work is licensed under

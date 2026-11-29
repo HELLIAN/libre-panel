@@ -89,7 +89,7 @@ jobs:
   test:
     # The Python package (the plugin host and the plugin API, on every Python a pip or pipx
     # install may give it) and the tests that need no build of Rust's (the others skip here
-    # and run in the jobs rust-compare and site)
+    # and run in the jobs rust-compare-* and site)
     needs: changes
     if: ${{ !inputs.quick && needs.changes.outputs.test != 'false' }}
     timeout-minutes: 50
@@ -166,7 +166,7 @@ jobs:
     # package; on Windows MSYS2's, linked in), its own tests, and the tests of it as a program
     # of its own (tests/test_engine_program.py: its tables, the YUV it makes, byte for byte as
     # Pillow defines it) with the engine it built. What the Rust app makes of it is the job
-    # `rust-compare`'s (tests/test_rust_app.py).
+    # `rust-compare-*`'s (tests/test_rust_app.py).
     needs: changes
     if: ${{ needs.changes.outputs.build != 'false' }}
     timeout-minutes: 30
@@ -283,15 +283,16 @@ jobs:
       - name: The tests of the engine as a program
         run: pytest -q -rs tests/test_engine_program.py
 
-  rust:
-    # Libre Panel in Rust (docs/RUST.md): the workspace's crates built and their own tests, and
-    # what is made of the programs on Windows (lp-panel, the folder to try). Their comparisons
-    # (tests/test_rust_*.py, through lp-check: against their snapshots, tests/golden, and
-    # against Pillow and Python's library), the running app and the app in a browser take half
-    # an hour and more one after the other: the programs go to the job rust-compare, which runs
-    # them in parts side by side.
+  rust-check:
+    # The checks of the Rust code that the comparisons do not wait for, on each system: its
+    # form (rustfmt), clippy's lints (every target, the tests' too; a warning fails), the
+    # crates' own tests, and the website's panel compiling for the browser (Linux). A job
+    # beside the builds: on Windows the tests' build and clippy were two thirds of the build's
+    # eleven minutes (and `cargo build` after `cargo test` built the app's crates again, with
+    # other features); a failed check fails the run, and holds back no comparison. Not with
+    # "quick", which builds and tries the downloads without the tests.
     needs: changes
-    if: ${{ needs.changes.outputs.build != 'false' }}
+    if: ${{ !inputs.quick && needs.changes.outputs.build != 'false' }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -300,43 +301,82 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
+      # (as the crates' tests had it in the build before)
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      # (the app's window is WebKitGTK's on Linux, tao and wry build against GTK 3 and it; the
-      # tray icon loads AppIndicator as it runs; Xvfb and stalonetray for the tests that show
-      # them)
-      - name: GTK, WebKitGTK and AppIndicator for the window and the tray icon (Linux)
+      # (the crates' build scripts look for GTK and WebKitGTK: tao's and wry's; the tray icon
+      # loads AppIndicator as it runs; Xvfb and stalonetray, as the build's tests had them)
+      - name: GTK, WebKitGTK and AppIndicator for the crates and their tests (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev \
             libayatana-appindicator3-1 xvfb stalonetray
-      - name: Build and test the crates
+      - name: The crates' form and lints
         shell: bash
         working-directory: rust
         run: |
           rustup component add rustfmt clippy
           cargo fmt --all --check
           cargo clippy --release --all-targets -- -D warnings
-          cargo test --release
-          cargo build --release
+      # (after a failed lint too: one push says both)
+      - name: The crates' own tests
+        if: ${{ !cancelled() }}
+        shell: bash
+        working-directory: rust
+        run: cargo test --release
       # the website's live panel (rust/web, docs/WEBSITE.md): the renderer as it is now still
       # compiles for the browser. Checked, not linked: the program itself, with its FreeType,
       # is built by tools/web_panel.py for a release.
       - name: The website's panel compiles for the browser (Linux)
-        if: runner.os == 'Linux'
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
         working-directory: rust/web
         run: |
           rustup target add wasm32-wasip1
           cargo fmt --all --check
           cargo clippy --release --locked -- -D warnings
+
+  rust-linux:
+    # Libre Panel in Rust (docs/RUST.md): the workspace's crates built (their own tests, rustfmt
+    # and clippy are the job rust-check's), and what is made of the programs on Windows
+    # (lp-panel, the folder to try). Their comparisons
+    # (tests/test_rust_*.py, through lp-check: against their snapshots, tests/golden, and
+    # against Pillow and Python's library), the running app and the app in a browser take half
+    # an hour and more one after the other: the programs go to the jobs rust-compare-*, which
+    # run them in parts side by side.
+    # A job for each system, not a matrix: a job that needs a matrix waits for all of its legs,
+    # and Linux's comparisons waited six minutes for Windows' build. Both run the same steps
+    # (the YAML anchor &rust-build here, its alias in rust-windows), each told apart by
+    # runner.os as before; the names are the matrix's, which the checks are known by.
+    name: rust (ubuntu-latest)
+    needs: changes
+    if: ${{ needs.changes.outputs.build != 'false' }}
+    timeout-minutes: 45
+    runs-on: ubuntu-latest
+    steps: &rust-build
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      # (the app's window is WebKitGTK's on Linux: tao and wry build against GTK 3 and it)
+      - name: GTK and WebKitGTK for the window (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev
+      # (only what the comparisons and the downloads take: the crates' form, lints and own
+      # tests are the job rust-check's, beside this one)
+      - name: Build the crates
+        shell: bash
+        working-directory: rust
+        run: cargo build --release
       # (the Pillow the comparisons are made with: docs/RUST.md; a new one changes nothing unseen)
       - run: pip install -e ".[dev]" pillow==13.0.0
-      # Libre Panel's engine, which has the TURZX panels: with it the job rust-compare runs the
-      # program in Rust against the simulated panel (tests/test_rust_app.py: video, its bit
-      # rate, single pictures, a hung decoder); without it those are skipped, as they are on
-      # Windows, where the engine job builds it
+      # Libre Panel's engine, which has the TURZX panels: with it the job rust-compare-linux
+      # runs the program in Rust against the simulated panel (tests/test_rust_app.py: video, its
+      # bit rate, single pictures, a hung decoder); without it those are skipped, as they are
+      # on Windows, where the engine job builds it
       - name: The engine for the program's panels (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -552,28 +592,35 @@ jobs:
           path: libre-panel-rust
           retention-days: 7
 
-  rust-compare:
-    # The programs the job rust built (on each system) compared, in parts side by side: the
-    # crates' answers against their snapshots (tests/golden: the app's answers as last
-    # recorded) and against Pillow and Python's library, the running app, its plugins and its
-    # server, and the app's pages in a real browser. What an earlier part costs no longer
-    # holds a later one back. A system whose build failed has no programs here and its parts
-    # fail at once; the other system's run all the same, so that one push shows both.
-    needs: [changes, rust]
-    if: ${{ !cancelled() && !inputs.quick && needs.changes.outputs.build != 'false' && needs.rust.result != 'skipped' }}
+  rust-windows:
+    # rust-linux's steps (the alias of its anchor &rust-build) on Windows: what waits for
+    # Windows' programs (rust-compare-windows, try) waits for this job alone
+    name: rust (windows-latest)
+    needs: changes
+    if: ${{ needs.changes.outputs.build != 'false' }}
+    timeout-minutes: 45
+    runs-on: windows-latest
+    steps: *rust-build
+
+  rust-compare-linux:
+    # The programs the job rust-linux built compared, in parts side by side: the crates'
+    # answers against their snapshots (tests/golden: the app's answers as last recorded) and
+    # against Pillow and Python's library, the running app, its plugins and its server, and
+    # the app's pages in a real browser. What an earlier part costs no longer holds a later one
+    # back. A job for each system (the same steps: the anchor &rust-compare here, its alias in
+    # rust-compare-windows), each needing its own system's build: a part begins as soon as its
+    # programs are there, and a system whose build failed skips its own parts alone, so that
+    # one push still shows the other system's.
+    name: rust-compare (ubuntu-latest, ${{ matrix.part }})
+    needs: [changes, rust-linux]
+    if: ${{ !inputs.quick && needs.changes.outputs.build != 'false' }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        part: [crates-1, crates-2, crates-3, app, browser-1, browser-2]
-        exclude:  # (the browser's tests on Linux alone)
-          - os: windows-latest
-            part: browser-1
-          - os: windows-latest
-            part: browser-2
-    runs-on: ${{ matrix.os }}
-    steps:
+        part: [crates-1, crates-2, crates-3, app-1, app-2, browser-1, browser-2]
+    runs-on: ubuntu-latest
+    steps: &rust-compare
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
@@ -601,11 +648,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: rust-programs-${{ runner.os }}
-      # where the job rust had them: the programs in rust/target/release, where the tests look
+      # where the job rust-* had them: the programs in rust/target/release, where the tests look
       # for lp-check and the app; Linux's engine in engine/target/release (LIBRE_PANEL_ENGINE);
       # on Windows libjpeg-turbo and libwebp for the comparisons, as Pillow's wheel has them,
       # and the FreeType libre-panel.exe draws its letters with
-      - name: The programs the job rust built
+      - name: The programs the job rust-* built
         shell: bash
         run: |
           tar -xf rust-programs.tar && rm rust-programs.tar
@@ -641,18 +688,20 @@ jobs:
       # the engine the job `engine` built (on Windows; Linux's came with the programs), for the
       # cost of a frame through it below: there by then, else that measurement is left out
       - uses: actions/download-artifact@v4
-        if: ${{ runner.os == 'Windows' && matrix.part == 'app' }}
+        if: ${{ runner.os == 'Windows' && matrix.part == 'app-1' }}
         continue-on-error: true
         with:
           name: engine-windows
           path: ${{ runner.temp }}/engine
-      # what drawing a frame costs here (no panel: the frames go nowhere), before the running
-      # app's comparisons, so that a failing one does not hide it: with this computer's
+      # The running app in two parts of about the same time (Linux, as they took: the frames'
+      # cost 2.1 min with the server's snapshots 2.6, the running app and its plugins 5.7):
+      # app-1 what drawing a frame costs here (no panel: the frames go nowhere), apart from the
+      # running app's comparisons, so that a failing one does not hide it: with this computer's
       # readings, then with the app's demo readings (the weather and its symbol, readings that
       # jump); then the whole way to a panel: the demo readings' frames through the engine into
       # the simulated 12.3" (fake_panel.py), the app's process and the engine's measured
       - name: What drawing a frame costs (Lumen on a virtual 12.3", 25 fps)
-        if: matrix.part == 'app'
+        if: matrix.part == 'app-1'
         shell: bash
         run: |
           if [ "$RUNNER_OS" = Windows ]; then
@@ -706,7 +755,7 @@ jobs:
       # tools/community_theme.py checks with `libre-panel share`, and the check of the programs
       # a download carries, packaging/check_tools.py, with `libre-panel tools`)
       - name: The running app and its plugins
-        if: ${{ !cancelled() && matrix.part == 'app' }}
+        if: matrix.part == 'app-2'
         env:
           LP_GOLDEN_OUT: ${{ runner.temp }}/golden
           LP_GOLDEN: ${{ inputs.answers && 'record' || '' }}
@@ -717,11 +766,12 @@ jobs:
         if: failure()
         shell: bash
         run: cat "$RUNNER_TEMP/hang-traceback.txt" 2>/dev/null || true
-      # the app's server against its snapshots, request by request (what it answered as last
-      # recorded: tests/golden/given/test_rust_server/, tests/server_tape.py), and the running
-      # app with a simulated panel (on Windows not yet: its paths and programs are told apart)
+      # (app-1, after the frames' cost) the app's server against its snapshots, request by
+      # request (what it answered as last recorded: tests/golden/given/test_rust_server/,
+      # tests/server_tape.py), and the running app with a simulated panel (on Windows not yet:
+      # its paths and programs are told apart)
       - name: The app's server against its snapshots (Linux)
-        if: ${{ runner.os == 'Linux' && !cancelled() && matrix.part == 'app' }}
+        if: ${{ runner.os == 'Linux' && !cancelled() && matrix.part == 'app-1' }}
         env:
           LP_GOLDEN_OUT: ${{ runner.temp }}/golden
           # (not with "answers": the server's tape is kept in the repository, not in the run's
@@ -753,14 +803,29 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
 
+  rust-compare-windows:
+    # rust-compare-linux's steps (the alias of its anchor &rust-compare) with Windows' programs,
+    # without the browser's parts (on Linux alone)
+    name: rust-compare (windows-latest, ${{ matrix.part }})
+    needs: [changes, rust-windows]
+    if: ${{ !inputs.quick && needs.changes.outputs.build != 'false' }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [crates-1, crates-2, crates-3, app-1, app-2]
+    runs-on: windows-latest
+    steps: *rust-compare
+
   golden:
     # lp-check's answers to the comparisons that passed, as tests/golden keeps them: the
-    # snapshots as this commit answers (tests/golden.py). The parts of the job rust-compare
+    # snapshots as this commit answers (tests/golden.py). The parts of the jobs rust-compare-*
     # wrote them each for the tests it ran (the drawing's file in two halves): joined here,
     # test by test, into golden-Linux and golden-Windows, as one job wrote them before (and as
-    # "answers", by hand, takes them: `python tests/golden.py take`)
-    needs: rust-compare
-    if: ${{ !cancelled() && needs.rust-compare.result != 'skipped' }}
+    # "answers", by hand, takes them: `python tests/golden.py take`), wherever one system's
+    # parts ran
+    needs: [rust-compare-linux, rust-compare-windows]
+    if: ${{ !cancelled() && (needs.rust-compare-linux.result != 'skipped' || needs.rust-compare-windows.result != 'skipped') }}
     timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
@@ -800,11 +865,11 @@ jobs:
 
   try:
     # Libre Panel in Rust to try on a PC with a panel: libre-panel.exe and what it loads (the
-    # job `rust`), with the engine that sends a TURZX panel its video (the job `engine`) and
+    # job `rust-windows`), with the engine that sends a TURZX panel its video (the job `engine`) and
     # the sensor service (the job `sensor-host`) in "sensors", as the downloads carry it; and
     # its setup, made with the downloads' Inno Setup script and tried as release.yml tries
     # theirs (install for all users with every box, run, uninstall)
-    needs: [engine, rust, sensor-host, plugin-host]
+    needs: [engine, rust-windows, sensor-host, plugin-host]
     runs-on: windows-latest
     timeout-minutes: 30
     steps:

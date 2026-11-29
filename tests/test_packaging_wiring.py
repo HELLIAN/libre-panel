@@ -33,10 +33,17 @@ def load(name, path):
 
 
 def job(workflow, name):
-    """The text of one job of a workflow."""
+    """The text of one job of a workflow; where it takes another job's steps (a YAML alias,
+    `steps: *name`), with those steps as the job with the anchor holds them."""
     start = workflow.index(f"\n  {name}:\n") + 1
     found = re.search(r"\n  [a-z][a-z0-9-]*:\n", workflow[start + 1 :])
-    return workflow[start : start + 1 + found.start()] if found else workflow[start:]
+    text = workflow[start : start + 1 + found.start()] if found else workflow[start:]
+    alias = re.search(r"^    steps: \*([\w-]+)$", text, re.M)
+    if alias:
+        anchor = workflow.index(f"\n    steps: &{alias[1]}\n")
+        found = re.search(r"\n  [a-z][a-z0-9-]*:\n", workflow[anchor + 1 :])
+        text += workflow[anchor : anchor + 1 + found.start()] if found else workflow[anchor:]
+    return text
 
 
 def test_the_release_fetches_before_it_builds_and_checks_the_built_folder():
@@ -47,7 +54,7 @@ def test_the_release_fetches_before_it_builds_and_checks_the_built_folder():
     assert "needs: [test, app]" in job(release, "github-release")
     ci = read(".github", "workflows", "ci.yml")
     assert "\n  workflow_call:\n" in ci[: ci.index("\njobs:")]
-    rust = job(ci, "rust")
+    rust = job(ci, "rust-windows")
     # (Windows: the tools fetched before the folder is made, which carries them)
     fetch = rust.index('python packaging/fetch_tools.py "$RUNNER_TEMP/tools"')
     folder = rust.index("- name: libre-panel to try on a PC (Windows)")
@@ -96,7 +103,7 @@ def test_the_appimage_is_built_on_the_oldest_ubuntu_and_checked_for_the_glibc_it
 def test_the_downloads_carry_the_notice_that_names_their_sources():
     ci = read(".github", "workflows", "ci.yml")
     assert "Copy-Item LICENSE, README.md, NOTICE.md libre-panel-rust/" in job(ci, "try")
-    assert "cp NOTICE.md libre-panel-rust/licenses/" in job(ci, "rust")  # Windows
+    assert "cp NOTICE.md libre-panel-rust/licenses/" in job(ci, "rust-windows")  # Windows
     assert "cp LICENSE README.md NOTICE.md dist/libre-panel/" in job(ci, "appimage")  # Linux
     assert 'cp NOTICE.md "$app/licenses/"' in job(ci, "appimage")
 
@@ -171,11 +178,12 @@ def test_the_language_chosen_in_the_setup_is_the_apps_on_a_new_install():
 
 
 def test_ci_runs_every_comparison_with_the_rust_crates_where_they_are_built():
-    """Only CI's job rust builds lp-check and the program, and only its job rust-compare runs
-    the comparisons with them: elsewhere a comparison skips. A file of comparisons left out of
-    its lists would never run anywhere (the light field's and the morph's were, for a while)."""
+    """Only CI's jobs rust-* build lp-check and the program, and only its jobs rust-compare-*
+    run the comparisons with them (both systems the same steps): elsewhere a comparison skips.
+    A file of comparisons left out of its lists would never run anywhere (the light field's
+    and the morph's were, for a while)."""
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    listed = set(re.findall(r"tests/(test_rust_\w+\.py)", job(ci, "rust-compare")))
+    listed = set(re.findall(r"tests/(test_rust_\w+\.py)", job(ci, "rust-compare-linux")))
     comparisons = {path.name for path in (ROOT / "tests").glob("test_rust_*.py")}
     assert comparisons - listed == set()
 
@@ -342,7 +350,7 @@ def test_the_windows_programs_say_who_made_them_and_start_with_a_loader_of_their
     every download gets GitHub's signed attestation of where it was built, before the release
     is published."""
     ci = read(".github", "workflows", "ci.yml")
-    rust = job(ci, "rust")
+    rust = job(ci, "rust-windows")
     folder = rust.index("- name: libre-panel to try on a PC (Windows)")
     resource = rust.index('$info.CompanyName -ne "Libre Panel contributors"')
     assert folder < resource

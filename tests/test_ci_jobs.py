@@ -26,6 +26,7 @@ def load():
 
 ci_jobs = load()
 EVERYTHING = {"lint", "test", "site", "build"}
+SYSTEMS = ("linux", "windows")
 BRANCH = {
     "GITHUB_EVENT_NAME": "push",
     "GITHUB_REF": "refs/heads/feature/rust",
@@ -35,10 +36,17 @@ BRANCH = {
 
 
 def job(workflow, name):
-    """The text of one job of a workflow."""
+    """The text of one job of a workflow; where it takes another job's steps (a YAML alias,
+    `steps: *name`), with those steps as the job with the anchor holds them."""
     start = workflow.index(f"\n  {name}:\n") + 1
     found = re.search(r"\n  [a-z][a-z0-9-]*:\n", workflow[start + 1 :])
-    return workflow[start : start + 1 + found.start()] if found else workflow[start:]
+    text = workflow[start : start + 1 + found.start()] if found else workflow[start:]
+    alias = re.search(r"^    steps: \*([\w-]+)$", text, re.M)
+    if alias:
+        anchor = workflow.index(f"\n    steps: &{alias[1]}\n")
+        found = re.search(r"\n  [a-z][a-z0-9-]*:\n", workflow[anchor + 1 :])
+        text += workflow[anchor : anchor + 1 + found.start()] if found else workflow[anchor:]
+    return text
 
 
 def a_git(changed=(), shallow="false", parents=("base", "head"), fails=False):
@@ -170,8 +178,11 @@ def test_ci_yml_follows_the_choice_and_no_job_is_left_out_silently():
         "test": "test",
         "site": "site",
         "engine": "build",
-        "rust": "build",
-        "rust-compare": "build",
+        "rust-check": "build",
+        "rust-linux": "build",
+        "rust-windows": "build",
+        "rust-compare-linux": "build",
+        "rust-compare-windows": "build",
         "sensor-host": "build",
         "plugin-host": "build",
     }
@@ -182,19 +193,19 @@ def test_ci_yml_follows_the_choice_and_no_job_is_left_out_silently():
         assert condition, name
         assert f"needs.changes.outputs.{group} != 'false'" in condition[1], name
         assert re.search(r"^    needs: (\[changes.*\]|changes)$", steps, re.M), name
-    assert "needs: [engine, rust, sensor-host, plugin-host]" in job(ci, "try")
+    assert "needs: [engine, rust-windows, sensor-host, plugin-host]" in job(ci, "try")
     assert "needs: [plugin-host]" in job(ci, "appimage")
     for name in ("try", "appimage"):  # (their needs decide: no `if:` of their own)
         assert not re.search(r"^    if:", job(ci, name), re.M), name
-    golden = job(ci, "golden")  # (the parts' answers joined, wherever the parts ran)
-    assert "needs: rust-compare\n" in golden
-    assert "if: ${{ !cancelled() && needs.rust-compare.result != 'skipped' }}" in golden
+    golden = job(ci, "golden")  # (the parts' answers joined, wherever one system's parts ran)
+    assert "needs: [rust-compare-linux, rust-compare-windows]\n" in golden
+    assert (
+        "if: ${{ !cancelled() && (needs.rust-compare-linux.result != 'skipped' || "
+        "needs.rust-compare-windows.result != 'skipped') }}"
+    ) in golden
     assert "name: golden-Linux\n" in golden and "name: golden-Windows\n" in golden
-    # (a system whose build failed does not hide the other system's comparisons)
-    assert "!cancelled()" in job(ci, "rust-compare").split("\n    timeout-minutes:", 1)[0]
-    assert "needs.rust.result != 'skipped'" in job(ci, "rust-compare")
     # what a run by hand asks for still holds: "quick" leaves out the test suites
-    for name in ("test", "site", "rust-compare"):
+    for name in ("test", "site", "rust-check", "rust-compare-linux", "rust-compare-windows"):
         assert "!inputs.quick" in job(ci, name), name
 
 
@@ -202,7 +213,7 @@ def test_the_crates_comparisons_are_split_into_parts_each_test_in_one():
     """The comparisons once one step, now three parts side by side: none left out, none twice.
     The drawing's file is two thirds of their time: its halves are one "-k" and its "not"."""
     ci = WORKFLOW.read_text(encoding="utf-8")
-    compare = job(ci, "rust-compare")
+    compare = job(ci, "rust-compare-linux")
     parts = re.findall(
         r"- name: The crates compared \((\d) of 3\)\n"
         r"        if: matrix\.part == 'crates-(\d)'\n(?:.*\n)*?        run: (.+)",
@@ -221,3 +232,82 @@ def test_the_crates_comparisons_are_split_into_parts_each_test_in_one():
                                         "test_compare_reference.py"}  # fmt: skip
     # each part's answers apart, for the job golden to join
     assert "name: golden-part-${{ runner.os }}-${{ matrix.part }}" in compare
+
+
+def test_each_system_s_comparisons_wait_for_that_system_s_build_alone():
+    """A job that needs a matrix waits for all of its legs: Linux's comparisons waited for
+    Windows' build. The build and the comparisons are a job for each system, each system's
+    parts need its own build only (so that a failed build skips its own system's parts alone),
+    and both systems run the very same steps (the second job a YAML alias of the first's)."""
+    ci = WORKFLOW.read_text(encoding="utf-8")
+    for kind, anchor in (("rust", "rust-build"), ("rust-compare", "rust-compare")):
+        assert ci.count(f"    steps: &{anchor}\n") == 1
+        assert f"    steps: &{anchor}\n" in job(ci, f"{kind}-linux"), kind
+        assert f"    steps: *{anchor}\n" in job(ci, f"{kind}-windows"), kind
+        for system, os in zip(SYSTEMS, ("ubuntu-latest", "windows-latest"), strict=True):
+            head = job(ci, f"{kind}-{system}").split("\n    steps:", 1)[0] + "\n"
+            assert f"    runs-on: {os}\n" in head, (kind, system)
+            # (the checks keep the names they had as a matrix's legs)
+            part = ", ${{ matrix.part }}" if kind == "rust-compare" else ""
+            assert f"    name: {kind} ({os}{part})\n" in head, (kind, system)
+            if kind == "rust-compare":
+                assert f"    needs: [changes, rust-{system}]\n" in head, system
+                condition = re.search(r"^    if: (.+)$", head, re.M)[1]
+                assert "result" not in condition and "cancelled()" not in condition, system
+    # the browser's parts on Linux alone; every other part on both systems
+    parts = {
+        system: re.search(r"^        part: \[(.+)\]$", job(ci, f"rust-compare-{system}"), re.M)[1]
+        for system in SYSTEMS
+    }
+    linux, windows = (set(parts[system].split(", ")) for system in SYSTEMS)
+    assert windows == {part for part in linux if not part.startswith("browser")}
+    assert {"browser-1", "browser-2"} < linux
+
+
+def test_every_part_runs_its_tests_and_no_step_waits_for_a_part_that_is_gone():
+    """A step whose `if:` names a part no matrix has never runs, and nothing says so: each part
+    a step names is one of the matrix's, and each part runs at least one step of tests."""
+    ci = WORKFLOW.read_text(encoding="utf-8")
+    compare = job(ci, "rust-compare-linux")
+    parts = set(re.search(r"^        part: \[(.+)\]$", compare, re.M)[1].split(", "))
+    ran = set()
+    for step in compare.split("\n      - ")[1:]:
+        condition = re.search(r"^        if: (.+)$", step, re.M)
+        named = re.findall(r"matrix\.part == '([\w-]+)'", condition[1]) if condition else []
+        assert set(named) <= parts, step
+        for prefix in re.findall(r"startsWith\(matrix\.part, '([\w-]+)'\)", step):
+            assert any(part.startswith(prefix) for part in parts), step
+        if re.search(r"-m pytest |frame_load\.py", step):
+            ran.update(named)
+    assert ran == parts
+
+
+def test_the_rust_code_is_checked_beside_the_builds_and_no_check_is_dropped():
+    """rustfmt, clippy and the crates' own tests are a job of their own on each system, so that
+    the comparisons wait for the release build alone; every check that ran in the build still
+    runs (the website's panel compiling for the browser on Linux too), the tests after a failed
+    lint too, and nothing waits for the job: it fails the run, and holds back no comparison."""
+    ci = WORKFLOW.read_text(encoding="utf-8")
+    check, build = job(ci, "rust-check"), job(ci, "rust-linux")
+    assert "os: [ubuntu-latest, windows-latest]" in check
+
+    def step(name):
+        text = check[check.index(f"- name: {name}") :]
+        return text[: text.index("\n      - ")] if "\n      - " in text else text
+
+    lints = step("The crates' form and lints")
+    assert "working-directory: rust\n" in lints
+    for command in ("cargo fmt --all --check",
+                    "cargo clippy --release --all-targets -- -D warnings"):  # fmt: skip
+        assert f"          {command}\n" in lints, command
+        assert command not in build, command
+    tests = step("The crates' own tests")
+    assert "if: ${{ !cancelled() }}" in tests and "working-directory: rust\n" in tests
+    assert "run: cargo test --release\n" in tests and "cargo test" not in build
+    web = step("The website's panel compiles for the browser (Linux)")
+    assert "if: ${{ !cancelled() && runner.os == 'Linux' }}" in web
+    assert "working-directory: rust/web" in web
+    assert "cargo clippy --release --locked -- -D warnings" in web
+    assert "rust/web" not in build and "rustup component add" not in build
+    assert "        run: cargo build --release\n" in build
+    assert "rust-check" not in "".join(re.findall(r"^    needs: (.+)$", ci, re.M))
