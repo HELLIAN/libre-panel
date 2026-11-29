@@ -3,6 +3,7 @@ Libre Panel's renderer as WebAssembly drawing the app's themes in it, and the cl
 place where a browser cannot run it. Skipped without Playwright or Chromium."""
 
 import contextlib
+import datetime
 import functools
 import http.server
 import io
@@ -184,13 +185,22 @@ def picture_of(canvas):
     return Image.open(io.BytesIO(canvas.screenshot())).convert("RGB")
 
 
+def where_it_is_noon():
+    """A time zone in which it is noon now. The globe is seen from above the visitor's part
+    of the earth and lit as the earth is now: at the visitor's night its sea is dark (by the
+    rule below it is sea between about 3 and 19 o'clock there). The test's visitor lives
+    where the sun is high, at whatever hour the test runs."""
+    east = 12 - datetime.datetime.now(datetime.UTC).hour  # hours east of Greenwich
+    return "UTC" if east == 0 else f"Etc/GMT{-east:+d}"  # (Etc/GMT-3 is three hours east)
+
+
 def test_the_earths_maps_come_when_a_theme_with_the_globe_is_first_shown(site):
     """Terra's globe reads four maps, 1.2 MB: half as much again as all the rest of the data,
     for one theme. The page loads them for no one who does not look at it: the worker fetches
     them when the theme is first picked (the page says so, the panel goes on meanwhile), once.
     Then the globe is drawn, by libjpeg-turbo's decoder in the program, and the time in four
     other places, whose time zones are in the data; the program misses nothing."""
-    with opened(site, before=HEARD) as page:
+    with opened(site, before=HEARD, timezone_id=where_it_is_noon()) as page:
         asked = []
         page.on("request", lambda request: asked.append(request.url))
         stage = page.locator("#live")
