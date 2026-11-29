@@ -23,6 +23,10 @@
   panel stands right under the headline and starts as the 5", which fills the width where a
   bar would be a strip, and the sections are a row under the bar to sweep through, with the
   one being read marked.
+- **The fans turn on the website's panel too.** A row of fans showed its names and numbers
+  without the turning fans; the page now brings the fan's pictures at half their size (0.55 MB
+  more to load), made so that a fan looks as on the panel; only up close do the edges of its
+  blades differ here and there.
 
 **Faster**
 - **Rings across a round panel cost about half.** A ring gauge's track with its ticks and the
@@ -32,6 +36,10 @@
   22 frames a second where it reached 13 to 14, and a frame of Lumen v2 takes 17 to 18 ms
   where it took 26. The pictures are the same, pixel for pixel. What a large ring still
   costs is its glow, made anew for every step.
+
+**Changed**
+- The app's pictures of the turning fan weigh 2.8 MB instead of 3.8, with the same pixels
+  (stored as grey where they are grey, each row packed its best way).
 
 ## 0.9.7 — 2026-11-28
 

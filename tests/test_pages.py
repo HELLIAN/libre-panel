@@ -270,7 +270,7 @@ def test_what_only_some_themes_read_comes_later_and_is_the_apps_own(pages, recip
     assert listed["earth"]["files"] == {
         f"assets/earth/{file.name}": file.stat().st_size for file in sorted(earth.iterdir())
     }
-    assert not [path for path in packed() if path.startswith("assets/")]  # (not loaded twice)
+    assert not [path for path in packed() if path.startswith("assets/earth/")]  # (not twice)
     readers = sorted(
         theme.parent.name
         for theme in (ROOT / "data" / "themes").glob("*/theme.json")
@@ -299,6 +299,57 @@ def test_what_only_some_themes_read_comes_later_and_is_the_apps_own(pages, recip
     ]
     workflow = (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
     assert '- "data/assets/earth/**"' in workflow  # (changed maps publish the site anew)
+
+
+def fan_planes(shape: bytes, core: bytes, gloss: bytes):
+    """A position of the rotor as rust/render/src/fan.rs takes its pictures before it averages
+    them down: the shape, the core from its floor up and the gloss, each times the shape's
+    alpha, and that alpha; 0 to 1."""
+    import io
+
+    import numpy as np
+    from PIL import Image
+
+    def read(data: bytes):
+        pixels = np.asarray(Image.open(io.BytesIO(data)).convert("RGBA")) / 255
+        return pixels[..., :3].mean(axis=-1), pixels[..., 3]
+
+    (grey, alpha), (lit, _), (shine, _) = read(shape), read(core), read(gloss)
+    lit = np.clip((lit - 0.596) / (1 - 0.596), 0, 1)  # (fan.rs's CORE_FLOOR)
+    return np.stack([grey * alpha, lit * alpha, shine * alpha, alpha])
+
+
+def test_the_data_brings_the_turning_fans_pictures_at_half_their_side():
+    """The rotor's pictures are 2.8 MB, more than the program and the rest of its data; the
+    data brings them at half their side, where the renderer looks for them beside the fonts.
+    What the renderer makes of each pixel is the mean of what it makes of the app's four, as
+    near as 8 bits allow (the core a step of its grey further: it is taken from its floor up,
+    stretched). The square frame's pictures stay out: no theme frames a fan with them."""
+    app = ROOT / "data" / "assets" / "light3d" / "fan"
+    # (the tool takes the core from the floor the renderer takes it from: one number in both)
+    renderer = (ROOT / "rust" / "render" / "src" / "fan.rs").read_text(encoding="utf-8")
+    tool = (ROOT / "tools" / "web_panel.py").read_text(encoding="utf-8")
+    floor = re.search(r"^const CORE_FLOOR: f64 = ([0-9.]+);$", renderer, re.M)[1]
+    assert re.search(r"^FAN_FLOOR = ([0-9.]+)$", tool, re.M)[1] == floor == "0.596"
+    files = packed()
+    layers = ("core", "gloss", "shape")
+    assert sorted(path for path in files if path.startswith("assets/light3d/")) == [
+        f"assets/light3d/fan/rotor_{layer}_{n:02}.png" for layer in layers for n in range(48)
+    ]
+    assert not [
+        theme
+        for theme in (ROOT / "data" / "themes").glob("*/theme.json")
+        if re.search(r'"frame":\s*"square"', theme.read_text(encoding="utf-8"))
+    ]
+    for n in (0, 29):
+        names = [f"rotor_{layer}_{n:02}.png" for layer in ("shape", "core", "gloss")]
+        full = fan_planes(*((app / name).read_bytes() for name in names))
+        half = fan_planes(*(unpacked(f"assets/light3d/fan/{name}") for name in names))
+        side = full.shape[1]
+        assert half.shape == (4, side // 2, side // 2)
+        mean = full.reshape(4, side // 2, 2, side // 2, 2).mean(axis=(2, 4))
+        apart = abs(half - mean).max(axis=(1, 2)) * 255
+        assert (apart <= [0.5 + 1e-6, 0.5 / (1 - 0.596) + 1e-6, 0.5 + 1e-6, 0.5 + 1e-6]).all()
 
 
 def test_the_data_has_the_time_zones_of_a_world_clocks_places():

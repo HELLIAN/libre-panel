@@ -155,7 +155,8 @@ SHOWN = """([theme, times]) => window.heard.filter(
 
 # The program on the page's own thread, for a test that asks it itself: the worker's script
 # read as the page's (its parts are then the page's), the program on the site's data with
-# what the data leaves to be fetched later already there. `started(options)` starts one.
+# what the data leaves to be fetched later already there. `started(options)` starts one,
+# `started(options, keep)` one with only the files whose path `keep` keeps.
 PROGRAM = """
 async (base) => {
   const [program, pack] = await Promise.all([
@@ -167,8 +168,9 @@ async (base) => {
   for (const kind of Object.values(later)) {
     for (const path of Object.keys(kind.files)) brought.push([path, await fetched(base + path)]);
   }
-  window.started = async (options) => {
-    const panel = await makePanel(program, new Map(files), options);
+  window.started = async (options, keep = () => true) => {
+    const kept = new Map([...files].filter(([path]) => keep(path)));
+    const panel = await makePanel(program, kept, options);
     for (const [path, data] of brought) panel.add("/" + path, data);
     return panel;
   };
@@ -252,11 +254,10 @@ def test_the_earths_maps_come_when_a_theme_with_the_globe_is_first_shown(site):
         assert len(told) == 1
 
 
-def test_every_theme_on_every_panel_is_drawn_with_nothing_missing_but_the_fans(site):
+def test_every_theme_on_every_panel_is_drawn_with_nothing_missing(site):
     """What the app has and the page does not would show as a part of a theme left out, the
-    way the earth was: the renderer warns of each. Asked after every theme the page offers on
-    every panel it offers, it warns of one thing only, the pictures of the turning fans
-    (docs/WEBSITE.md: 2.8 MB the page does not bring)."""
+    way the earth was and the turning fans were: the renderer warns of each. Asked after every
+    theme the page offers on every panel it offers, it warns of nothing."""
     with opened(site) as page:
         with_the_program(page, site)
         warned = page.evaluate(
@@ -279,9 +280,50 @@ def test_every_theme_on_every_panel_is_drawn_with_nothing_missing_but_the_fans(s
               return warned;
             }"""
         )
-        for where, warnings in warned.items():
-            assert all("/assets/light3d/fan/" in warning for warning in warnings), (where, warnings)
-        assert not [where for where in warned if "terra" in where]
+        assert warned == {}
+
+
+def test_the_fans_turn_on_the_page(site):
+    """The data brings the turning fan's pictures (at half their side: docs/WEBSITE.md). In
+    Lumen v2 on the bar the middle of the first fan's ring is its rotor, which turns from one
+    moment to the next; without those pictures the renderer leaves the fan out and the place
+    is the plain background."""
+    with opened(site) as page:
+        with_the_program(page, site)
+        seen = page.evaluate(
+            """async () => {
+              const out = {};
+              for (const fans of [true, false]) {
+                const keep = (path) => fans || !path.includes("/light3d/fan/");
+                const panel = await started({ language: "en", offset: 0 }, keep);
+                const what = { theme: "lumen-v2", model: "turing-9.2-usb" };
+                panel.show({ ...what, orientation: "landscape", transition: "" }, 100);
+                const middles = [];
+                for (const step of [0, 0.04, 1, 1.04]) {
+                  const frame = panel.frame(100 + step, Date.UTC(2026, 10, 29, 14, 0, step));
+                  // (the fan is at 803, 409, 39 px square: the 15 px in its middle, as grey)
+                  const middle = [];
+                  for (let y = 421; y < 436; y++) {
+                    for (let x = 815; x < 830; x++) {
+                      const at = (y * frame.width + x) * 4;
+                      middle.push(frame.pixels[at] + frame.pixels[at + 1] + frame.pixels[at + 2]);
+                    }
+                  }
+                  middles.push(middle);
+                }
+                out[fans ? "with" : "without"] = { middles, warned: panel.warnings() };
+              }
+              return out;
+            }"""
+        )
+    with_fans, without = seen["with"], seen["without"]
+    assert with_fans["warned"] == []
+    for middle in with_fans["middles"]:
+        assert max(middle) - min(middle) > 100 * 3  # (blades in light and shade)
+    assert with_fans["middles"][2] != with_fans["middles"][3]  # it turns
+    assert any("light3d/fan/rotor_shape_00.png" in said for said in without["warned"])
+    for middle in without["middles"]:
+        assert max(middle) - min(middle) <= 3 * 3
 
 
 def test_the_panel_keeps_the_visitors_time_zone(site):

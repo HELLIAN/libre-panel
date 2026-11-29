@@ -14,10 +14,11 @@ WebAssembly (rust/web, docs/WEBSITE.md). This makes its three files in site/live
 - panel.pack.gz: the files it reads, kept in memory by the page: the app's themes and fonts,
   the German words, the time zones of a world clock's places, and the demo's readings as the
   app itself tells them (lp-check, built in rust/): a snapshot with its histories, four
-  minutes of it second by second, and the pictures of what plays. It also lists what is too
-  heavy to load for every visitor (later.json: the earth's maps, for the themes with a
-  globe); the page fetches those when such a theme is first shown, from where the website's
-  build puts them (tools/check_pages.py).
+  minutes of it second by second, and the pictures of what plays; and the turning fan's
+  pictures at half their side (made here of the app's, as the renderer takes them). It also
+  lists what is too heavy to load for every visitor (later.json: the earth's maps, for the
+  themes with a globe); the page fetches those when such a theme is first shown, from where
+  the website's build puts them (tools/check_pages.py).
 - panels.json: the catalog of the panels, for the page's panel finder (``--only catalog``
   writes it alone, after a model was added or confirmed).
 
@@ -33,6 +34,7 @@ import argparse
 import gzip
 import hashlib
 import json
+import math
 import os
 import shutil
 import struct
@@ -41,6 +43,7 @@ import sys
 import tarfile
 import tempfile
 import urllib.request
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -112,6 +115,14 @@ ZONEINFO = "usr/share/zoneinfo"
 # rest of the data, for one theme of seventeen.
 LATER = {"earth": "assets/earth"}
 PACK_MAGIC = b"LPK1"
+# The turning fan's pictures (rust/render/src/fan.rs): its rotor at each of its 48 positions,
+# three grey layers a position, where the renderer looks for them beside the fonts. The pack
+# has them at half their side, made as fan.rs takes them (FAN_FLOOR: its CORE_FLOOR, the core
+# layer's darkest grey). The square frame's pictures beside them no theme of the app's asks
+# for.
+FAN = "assets/light3d/fan"
+FAN_POSITIONS = 48
+FAN_FLOOR = 0.596
 
 
 def said(command: list[str], **kwargs: Any) -> None:
@@ -278,6 +289,142 @@ def zone(key: str) -> bytes:
     return resources.files(".".join(["tzdata", "zoneinfo", *package])).joinpath(name).read_bytes()
 
 
+def predicted(kind: int, row: bytes, prior: bytes, i: int, step: int) -> int:
+    """What PNG's filter ``kind`` predicts of a row's byte ``i`` from the bytes before it (a
+    pixel of ``step`` bytes to the left, the row above, and above that pixel), each as the
+    picture has them."""
+    left = row[i - step] if i >= step else 0
+    if kind < 2:
+        return left * kind
+    up = prior[i]
+    if kind == 2:
+        return up
+    if kind == 3:
+        return (left + up) >> 1
+    corner = prior[i - step] if i >= step else 0
+    guess = left + up - corner
+    to_left, to_up, to_corner = abs(guess - left), abs(guess - up), abs(guess - corner)
+    if to_left <= to_up and to_left <= to_corner:
+        return left
+    return up if to_up <= to_corner else corner
+
+
+def png_planes(data: bytes) -> tuple[int, list[float], list[float]]:
+    """A square PNG of 8 bits a sample (grey, grey and alpha, RGB or RGBA; not interlaced) as
+    fan.rs reads it: its side, its grey (the mean of its colour channels) and its alpha, each
+    from 0 to 1."""
+    at, head, stream = 8, (), []
+    while data[:8] == b"\x89PNG\r\n\x1a\n" and at < len(data):
+        (length,) = struct.unpack_from(">I", data, at)
+        kind, body = data[at + 4 : at + 8], data[at + 8 : at + 8 + length]
+        if kind == b"IHDR":
+            head = struct.unpack(">IIBBBBB", body)
+        elif kind == b"IDAT":
+            stream.append(body)
+        at += 12 + length
+    width, height, depth, colour, *_, interlaced = head or (0, 0, 0, 0, 0, 0, 0)
+    channels = {0: 1, 2: 3, 4: 2, 6: 4}.get(colour, 0)
+    if not channels or depth != 8 or interlaced or width != height or not width:
+        raise SystemExit("a fan's picture this does not read (8 bits a sample, square)")
+    raw, stride = zlib.decompress(b"".join(stream)), width * channels
+    pixels, prior = bytearray(), bytearray(stride)
+    for y in range(height):
+        start = y * (stride + 1)
+        kind, row = raw[start], bytearray(raw[start + 1 : start + 1 + stride])
+        for i in range(stride) if kind else ():
+            row[i] = (row[i] + predicted(kind, row, prior, i, channels)) & 255
+        pixels += row
+        prior = row
+    colours = 3 if channels > 2 else 1
+    grey = [sum(pixels[i : i + colours]) / colours / 255 for i in range(0, len(pixels), channels)]
+    if channels % 2:
+        return width, grey, [1.0] * len(grey)
+    return width, grey, [value / 255 for value in pixels[channels - 1 :: channels]]
+
+
+def png(side: int, channels: int, pixels: bytes) -> bytes:
+    """A square PNG of grey (``channels`` 1) or grey and alpha (2), 8 bits a sample: each row
+    with the filter that leaves the smallest numbers, as most encoders choose it."""
+    stride, prior, rows = side * channels, bytes(side * channels), bytearray()
+
+    def cost(line: bytes) -> int:
+        return sum(min(value, 256 - value) for value in line)
+
+    for y in range(side):
+        row = pixels[y * stride : (y + 1) * stride]
+        tried = [
+            bytes([kind, *((row[i] - predicted(kind, row, prior, i, channels)) & 255
+                           for i in range(stride))])
+            for kind in range(5)
+        ]  # fmt: skip
+        rows += min(tried, key=lambda line: cost(line[1:]))  # (the first of equals)
+        prior = row
+
+    def chunk(kind: bytes, body: bytes) -> bytes:
+        crc = zlib.crc32(kind + body)
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", crc)
+
+    head = struct.pack(">IIBBBBB", side, side, 8, 4 if channels == 2 else 0, 0, 0, 0)
+    compressed = zlib.compress(bytes(rows), 9)
+    return b"".join([b"\x89PNG\r\n\x1a\n", chunk(b"IHDR", head), chunk(b"IDAT", compressed),
+                     chunk(b"IEND", b"")])  # fmt: skip
+
+
+def half_fan(position: int) -> dict[str, bytes]:
+    """The rotor's three pictures at one position at half their side, as fan.rs takes them.
+
+    The renderer reads of each picture its grey and alpha: the shape times its alpha, the core
+    from its floor up times the shape's alpha, the gloss times the shape's alpha, and the
+    shape's alpha; then it averages each of those down to the rotor's size (13 to 40 px on
+    the panels the page offers). Here each pixel is the mean of a square of four of the app's
+    in those terms, so what the renderer makes of the half-size pictures is what it makes of
+    the full ones, as near as 8 bits allow: the alpha is the four's mean, and a layer's grey
+    its mean times alpha divided by the alpha written. The core's and the gloss's own alpha
+    the renderer does not read (they are grey alone), and where the shape hides everything a
+    layer carries nothing (0)."""
+    folder = ROOT / "data" / FAN
+    named = f"rotor_{{}}_{position:02}.png".format
+    side, shape, alpha = png_planes((folder / named("shape")).read_bytes())
+    _, core, _ = png_planes((folder / named("core")).read_bytes())
+    _, gloss, _ = png_planes((folder / named("gloss")).read_bytes())
+    if side % 2 or len(core) != side * side or len(gloss) != side * side:
+        raise SystemExit("the fan's pictures are not of one even side")
+    span = 1 - FAN_FLOOR
+
+    def lit(grey: float) -> float:
+        """The core layer as the renderer takes it: from its floor up, 0 to 1."""
+        return min(max((grey - FAN_FLOOR) / span, 0.0), 1.0)
+
+    small = side // 2
+    shapes, cores, glosses = bytearray(), bytearray(), bytearray()
+    for y in range(small):
+        for x in range(small):
+            corner = 2 * (y * side + x)
+            four = (corner, corner + 1, corner + side, corner + side + 1)
+            seen = round(sum(alpha[i] for i in four) / 4 * 255)
+            if not seen:
+                shapes += b"\0\0"
+                cores.append(0)
+                glosses.append(0)
+                continue
+            # each layer times alpha as the four have it, divided by the alpha read back
+            share = 255 / 4 / seen
+            shapes += bytes([min(round(sum(shape[i] * alpha[i] for i in four) * share * 255),
+                                 255), seen])  # fmt: skip
+            glosses.append(min(round(sum(gloss[i] * alpha[i] for i in four) * share * 255), 255))
+            # the core's grey of the two nearest that comes nearest once taken from its floor
+            # (which lies between two levels: everything at it or under it is 0)
+            want = sum(lit(core[i]) * alpha[i] for i in four) * share
+            near = min((FAN_FLOOR + span * want) * 255, 255)
+            levels = sorted({math.floor(near), math.ceil(near)})
+            cores.append(min(levels, key=lambda level: abs(lit(level / 255) - want)))
+    return {
+        named("shape"): png(small, 2, bytes(shapes)),
+        named("core"): png(small, 1, bytes(cores)),
+        named("gloss"): png(small, 1, bytes(glosses)),
+    }
+
+
 def data_files(work: Path) -> dict[str, bytes]:
     """Every file the program reads, by its path in the page's memory."""
     files: dict[str, bytes] = {}
@@ -291,6 +438,9 @@ def data_files(work: Path) -> dict[str, bytes]:
         files[f"locale/{code}.json"] = (ROOT / "data" / "locale" / f"{code}.json").read_bytes()
     for key in ZONES:
         files[f"{ZONEINFO}/{key}"] = zone(key)
+    for position in range(FAN_POSITIONS):
+        for name, picture in half_fan(position).items():
+            files[f"{FAN}/{name}"] = picture
     listed = json.dumps(later(themes), separators=(",", ":"))
     files["later.json"] = listed.encode("utf-8")
     pictures = work / "pictures"
