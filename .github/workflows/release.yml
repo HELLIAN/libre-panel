@@ -48,7 +48,8 @@ jobs:
     # box, run and uninstalled), the Linux AppImage and archive (its job `appimage`: started as
     # autostart starts it, with and without a tray; the archive unpacked and drawn from), and the
     # wheels pip and pipx install, one for Linux and one for Windows (installed and tried in
-    # both jobs), after every comparison with the Python app and every test
+    # both jobs), after every comparison (with the app's snapshots, Pillow and Python's library)
+    # and every test
     needs: test
     # (not where a draft carries the downloads of a CI run that built and tried them: from_run)
     if: ${{ !inputs.from_run }}

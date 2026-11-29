@@ -63,12 +63,15 @@ lines of JavaScript and 9,700 of CSS; the sensor service 2,600 of C#.
 
 ## How it stays the same
 
-The Python app stays in the repository, runnable and tested, until the Rust app has replaced
-all of it. It is the reference every Rust piece is checked against:
+While it was rewritten, the Python app stayed in the repository, runnable and tested, as
+the reference every Rust piece was checked against. It was removed on 2026-11-23, when the
+Rust app had replaced all of it. What held the two together holds the Rust app to itself
+now:
 
 - **Pixels.** Each image operation in Rust (rust/pixels) is checked against Pillow 13.0 (the
-  Pillow the Python app is built with now; the comparisons install exactly it, so a Pillow
-  that draws differently changes nothing unseen) on thousands of random cases by `lp-check`, a small program that runs operations it reads and writes their
+  Pillow the Python app was built with; the comparisons install exactly it, so a Pillow
+  that draws differently changes nothing unseen) on thousands of random cases by `lp-check`,
+  a small program that runs operations it reads and writes their
   results; pytest compares them with Pillow's, byte for byte (tests/test_rust_*.py). numpy's
   arithmetic the same way where the renderer uses it (np.round rounds half to even, astype
   truncates: the Rust code does what numpy does). Where the Python app itself does not come to
@@ -76,12 +79,15 @@ all of it. It is the reference every Rust piece is checked against:
   the processor's own order), the Rust app comes as near as the Python app's own ways come to
   each other, and the tests say how near (a stated part of a level).
 - **Frames.** Every built-in theme at every panel size with recorded readings and times: the
-  Rust renderer's frames against the Python renderer's, to the bit, frame by frame, animations
-  and transitions included.
+  Rust renderer's frames were held to the Python renderer's, to the bit, frame by frame,
+  animations and transitions included.
 - **Behaviour.** The server's answers (the same routes, the same JSON), the files written, the
   log's lines: recorded from the Python app, replayed against the Rust one.
-- Before the Python app goes, its answers are recorded once more as fixtures, and the Rust
-  tests keep checking against those.
+- **Snapshots.** Before the Python app went, its answers were recorded once more
+  (tests/golden: as digests by test, and what the server answered request by request). Since
+  then they are the app's own snapshots: a test passes while the app answers as it did when
+  they were recorded, and a change that is meant to be seen is accepted by recording them
+  anew (tests/golden.py says how; CONTRIBUTING.md).
 
 ## The crates (rust/, a Cargo workspace)
 

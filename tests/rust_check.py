@@ -1,5 +1,6 @@
-"""lp-check (rust/check): Libre Panel's Rust crates run from the tests, to compare them with the
-Python app they replace (docs/RUST.md)."""
+"""lp-check (rust/check): Libre Panel's Rust crates run from the tests, to compare what they
+answer with their snapshots (tests/golden.py), with Pillow and with Python's own library
+(docs/RUST.md: they were written against the Python app they replaced)."""
 
 from __future__ import annotations
 

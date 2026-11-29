@@ -96,7 +96,7 @@ workflow fills that release in.
 
 The tag starts `release.yml`: it checks that the tag matches the version and
 that CHANGELOG.md has its section, then runs CI (`ci.yml`) whole: every test, every
-comparison of the Rust app with the Python app, and the Rust app's downloads built and
+comparison of the app with its snapshots, and the app's downloads built and
 tried as on every push (the Windows setup installed, run and uninstalled, the portable
 zip, the AppImage started with and without a tray, the Linux archive unpacked and drawn
 from) and the wheels for pip and pipx (packaging/platform_wheel.py: the Rust app as the
