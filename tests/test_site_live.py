@@ -145,6 +145,13 @@ HEARD = """
 })();
 """
 
+# Whether the worker has told the page so many times that it shows a theme (a version of it):
+# a theme is on the panel then, which the page's words do not wait for (they name what was
+# picked at once).
+SHOWN = """([theme, times]) => window.heard.filter(
+  (said) => said.type === "shown" && said.shown.theme.startsWith(theme)
+).length >= times"""
+
 # The program on the page's own thread, for a test that asks it itself: the worker's script
 # read as the page's (its parts are then the page's), the program on the site's data with
 # what the data leaves to be fetched later already there. `started(options)` starts one.
@@ -191,11 +198,17 @@ def test_the_earths_maps_come_when_a_theme_with_the_globe_is_first_shown(site):
         expect(stage.locator(".live-stat")).to_have_text(re.compile(r"fps$"), timeout=20_000)
         assert not [url for url in asked if "/assets/" in url]
 
+        def earth():
+            return sorted(url.rsplit("/", 1)[1] for url in asked if "/live/assets/earth/" in url)
+
         stage.get_by_role("radio", name="Terra", exact=True).click()
-        expect(stage.locator(".live-text")).to_have_text(
-            'Terra · 9.2" bar · 1920 × 480', timeout=30_000
-        )
-        maps = sorted(url.rsplit("/", 1)[1] for url in asked if "/live/assets/earth/" in url)
+        page.wait_for_function(SHOWN, arg=["terra", 1], timeout=30_000)
+        expect(stage.locator(".live-text")).to_have_text('Terra · 9.2" bar · 1920 × 480')
+        for _ in range(50):  # (what the browser asked for is told here on its own way)
+            if len(earth()) >= 4:
+                break
+            page.wait_for_timeout(100)
+        maps = earth()
         assert maps == ["clouds.jpg", "day.jpg", "night.jpg", "water.png"]
         told = [said for said in page.evaluate("window.heard") if said["type"] == "fetching"]
         assert [said["bytes"] for said in told] == [
@@ -219,10 +232,14 @@ def test_the_earths_maps_come_when_a_theme_with_the_globe_is_first_shown(site):
 
         # away and back: the maps are here
         stage.get_by_role("radio", name="Nimbus", exact=True).click()
-        expect(stage.locator(".live-text")).to_have_text('Nimbus · 9.2" bar · 1920 × 480')
+        page.wait_for_function(SHOWN, arg=["nimbus", 1], timeout=30_000)
         stage.get_by_role("radio", name="Terra", exact=True).click()
+        page.wait_for_function(SHOWN, arg=["terra", 2], timeout=30_000)
         expect(stage.locator(".live-text")).to_have_text('Terra · 9.2" bar · 1920 × 480')
-        assert len([url for url in asked if "/live/assets/earth/" in url]) == 4
+        page.wait_for_timeout(500)
+        assert earth() == maps  # (not asked for again)
+        told = [said for said in page.evaluate("window.heard") if said["type"] == "fetching"]
+        assert len(told) == 1
 
 
 def test_every_theme_on_every_panel_is_drawn_with_nothing_missing_but_the_fans(site):
