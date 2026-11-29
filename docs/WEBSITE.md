@@ -86,7 +86,11 @@ scene and the engine's words stay, USB and serial ports do not exist in a browse
   times a later one (its letters and lights are made for the first time: up to half a second
   here), and after a frame the worker rests. The program's clock stands still while that
   frame is made, so the transition starts when the frame is there; a clock that went on had
-  a third of a morph over before its second frame, and all of a fade.
+  a third of a morph over before its second frame, and all of a fade. The worker tells the
+  page how a theme opened (`opened`: its first two frames' moments by the program's clock,
+  and what the first took), and the test holds the second to follow the first on the beat:
+  by the worker's own numbers, not by pictures taken of the page, which a slower computer
+  takes too late.
 - **The turning fans come at half size**: the app's pictures of the fan
   (`data/assets/light3d/fan`, 2.8 MB: more than the program and all its other data together)
   are in the data at half their side, 76 px instead of 152: 0.55 MB more to load, where the

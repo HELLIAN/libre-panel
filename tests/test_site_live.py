@@ -382,9 +382,12 @@ def test_a_switch_plays_its_transition_from_its_beginning(site):
     """A theme's first frame takes many times a later one (up to half a second), and after a
     frame the worker rests for twice its time. With a clock that went on meanwhile the
     transition into a theme was a third over before its second frame, and a short one all
-    over. The program's clock stands still for that frame: the first picture after a switch
-    that is no longer the old one is still near it."""
-    with opened(site) as page:
+    over. The program's clock stands still for that frame: by it the theme's second frame
+    follows its first on the beat (a 25th of a second), however long the first took. The
+    worker tells both moments, so this does not hang on how fast a computer takes pictures of
+    the page (it did: the first picture after a switch had to be near the old one, and on a
+    slower computer the first one taken was not)."""
+    with opened(site, before=HEARD) as page:
         stage = page.locator("#live")
         expect(stage).to_have_class(re.compile(r"\bis-live\b"), timeout=60_000)
         stage.locator("select").select_option("morph")
@@ -394,6 +397,30 @@ def test_a_switch_plays_its_transition_from_its_beginning(site):
         def far(one, other):
             return float(np.abs(one - other).mean())
 
+        def told(theme):
+            said = [each for each in page.evaluate("window.heard") if each["type"] == "opened"]
+            return [each for each in said if each["theme"].startswith(theme)]
+
+        # away and back to the theme whose first frame takes longest (a third of a second
+        # and more: its lights), with no picture taken meanwhile
+        stage.get_by_role("radio", name="Arena v2", exact=True).click()
+        page.wait_for_function(SHOWN, arg=["arena-v2", 1], timeout=30_000)
+        page.wait_for_timeout(3000)
+        before = len(told("lumen-v2"))
+        stage.get_by_role("radio", name="Lumen v2", exact=True).click()
+        for _ in range(200):  # (its second frame is drawn, and the worker has said so)
+            if len(told("lumen-v2")) > before:
+                break
+            page.wait_for_timeout(50)
+        opening = told("lumen-v2")[-1]
+        assert len(told("lumen-v2")) == before + 1 and opening["ms"] > 0, opening
+        beat = opening["second"] - opening["first"]
+        # a clock that went on had the first frame's own time in it, and the beat: more than
+        # the half of that time which is the bound (or 0.15 s, for a timer that comes late)
+        assert 0 < beat < max(0.15, opening["ms"] / 2000), opening
+
+        # and the transition is played: between two themes there are pictures that are neither
+        page.wait_for_timeout(3000)
         old = np.asarray(picture_of(canvas)).astype(int)
         stage.get_by_role("radio", name="Arena v2", exact=True).click()
         between = []
@@ -404,8 +431,7 @@ def test_a_switch_plays_its_transition_from_its_beginning(site):
         new = between[-1]
         whole = far(old, new)
         assert whole > 10  # another theme
-        moved = [far(each, old) / whole for each in between if far(each, old) / whole > 0.08]
-        assert moved and moved[0] < 0.6, moved[:6]
+        assert [each for each in between if min(far(each, old), far(each, new)) / whole > 0.08]
 
 
 def test_the_finder_finds_a_panel_by_its_name_size_shape_port_and_usb_id(site):

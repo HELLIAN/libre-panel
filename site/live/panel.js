@@ -478,7 +478,7 @@ if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScop
   // later one (the theme's letters and lights are made for the first time, up to half a
   // second), and a clock that went on meanwhile would be past the beginning of the
   // transition into the theme, or past all of a short one, before its second frame.
-  let stood = 0, opening = false;
+  let stood = 0, opening = false, opened = null;
   const clock = (ms) => (ms - stood) / 1000;
 
   const tell = (message, transfer) => self.postMessage(message, transfer || []);
@@ -522,9 +522,10 @@ if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScop
     timer = 0;
     if (!running || !panel || !shown) return;
     const began = performance.now();
+    const at = clock(began);
     let frame;
     try {
-      frame = panel.frame(clock(began), wallClock());
+      frame = panel.frame(at, wallClock());
     } catch (error) {
       running = false;
       tell({ type: "error", message: String(error.message || error) });
@@ -564,11 +565,18 @@ if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScop
     // late does not slow the beat), and never without its rest
     const now = performance.now();
     const spent = now - began;
+    if (opened && opened.first !== at) {
+      // (how the theme opened, for whoever looks after the page: its second frame's moment
+      // by the program's clock follows its first by a beat, however long the first took)
+      tell({ type: "opened", theme: shown.theme, first: opened.first, second: at, ms: opened.ms });
+      opened = null;
+    }
     if (opening) {
       // (a theme's first frame: the clock stood still for it, and the next follows on the beat)
       opening = false;
       stood += spent;
       due = now + interval;
+      opened = { first: at, ms: Math.round(spent) };
     } else {
       if (due < began - interval) due = began; // (begun anew, or fallen behind)
       due = Math.max(due + interval, now + spent * REST);
