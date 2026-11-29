@@ -33,7 +33,7 @@ Windows, and the plugin host, in which Python plugins run.
 | `sensorhost/` | The sensor service on Windows (C#): LibreHardwareMonitor with the rights its sensors need. |
 | `data/` | The app's pages (`editor`, `pages`: ES modules, no build step; the app's own with Preact and htm), the themes, fonts, translations (`locale/<lang>.json`) and `assets` (the udev rules, the earth's maps, NOTICE.md's copy). |
 | `src/libre_panel` | The plugin host and the plugin API (Python): plugins run there, in a process of their own ([Plugins](PLUGINS.md)). The tests also ask some of its modules (`config`, `cards`, `devices/models`) what the Rust crates must match. |
-| `tests/` | pytest. The `test_rust_*.py` files hold the crates to the Python app they replaced, through `lp-check`; what the Python app answered is kept in `tests/golden` (`golden.py`; `given/` the data, `linux/` and `win32/` the answers by system). `LP_GOLDEN=record` keeps new answers for a change meant to be seen. |
+| `tests/` | pytest. The `test_rust_*.py` files run the crates through `lp-check`: those marked `snapshot` against the app's answers as last recorded in `tests/golden` (first the Python app's, since its removal the Rust app's; `golden.py`; `given/` what the cases were made of, `linux/` and `win32/` the answers by system), others against Pillow and Python's own library. A snapshot test passes while the app answers the same; a change meant to be seen is accepted by recording anew: `LP_GOLDEN=record` here, CI's run by hand with "answers" for both systems (`golden.py take`). |
 | `tools/` | Programs for the project, not the app: `check_pages.py` (the README's, the website's and the release notes' links and pictures), `web_panel.py`, `readme_images.py` and `readme_media.py` (the pictures and clips), `design.py`, `themes_v2.py`, `community_theme.py`, `soak.py` and others. |
 | `site/` | The website on GitHub Pages, English and German (`de/`), with `live/`, the live panel ([WEBSITE.md](WEBSITE.md)). |
 | `community/themes` | The community's themes: `index.json` and each theme's zip and picture, which the app lists and installs ([Community themes](THEMES.md#community-themes)). |
@@ -96,7 +96,7 @@ The panel's loop is `rust/app/src/mainloop.rs`. For every frame:
   `test_home_assistant_and_json_sources_are_asked_and_read`) and the module's own Rust tests.
   Read [CONFIGURATION.md](CONFIGURATION.md); a source as a plugin: [Plugins](#plugins) below.
 
-How the Rust crates are held to the Python app: [RUST.md](RUST.md). Releases and the
+How the Rust crates came from the Python app and were held to it: [RUST.md](RUST.md). Releases and the
 website's build: [RELEASING.md](RELEASING.md), [WEBSITE.md](WEBSITE.md).
 
 ## Design rules

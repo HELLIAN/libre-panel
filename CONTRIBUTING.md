@@ -31,6 +31,11 @@ ruff check . && ruff format --check .
 rust/target/release/libre-panel editor
 ```
 
+Many comparisons (`tests/test_rust_*.py`) hold the app to its own answers as last recorded,
+kept as digests in `tests/golden`: a change that is meant to be seen there is accepted by
+recording them anew, with `LP_GOLDEN=record` (this system's) or CI's run by hand with
+"answers" (both systems, `python tests/golden.py take <folder>`; see `tests/golden.py`).
+
 CI (`.github/workflows/ci.yml`) runs what a commit needs, chosen by what it differs in from
 `main` (a pull request: from its base), not by what the last push changed: a newer push
 cancels the run before it, and what was in that push is still tested. `tools/ci_jobs.py`

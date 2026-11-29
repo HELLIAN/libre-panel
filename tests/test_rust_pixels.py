@@ -721,7 +721,7 @@ def test_thumbnails_image_ops_extrema_and_gradients_are_pillow_s():
     check(pairs)
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_the_apps_icon_is_branding_pys_with_the_trays_dot() -> None:
     """The Python app's branding.logo: the mark on its tile with its glow, as the window and
     the tray show it, with the dot for each state of the panel and none, at the sizes the tray
@@ -824,7 +824,7 @@ def _float32s(a: Any) -> str:
     return base64.b64encode(np.ascontiguousarray(a, np.float32).tobytes()).decode()
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_the_renderer_s_dither_its_levels_ramps_and_blur():
     """The Python app's render/dither.py with its numpy (kept: golden.py): its noise
     (default_rng(0x11B7E)'s float32s: SeedSequence and PCG64), to_u8 and ramp_u8 to the byte,
@@ -1022,7 +1022,7 @@ def test_colours_are_read_and_given_as_imagecolor_does_it() -> None:
             assert ours[i] == pillow(ImageColor.getcolor, color, mode), (repr(color), mode)
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_an_accent_colour_is_made_readable_as_accent_py_makes_it() -> None:
     """accent.py's readable (Windows' accent colour lightened where a dark panel needs it):
     the colours of a grid and some by chance, the dark ones lightened, the light ones as they

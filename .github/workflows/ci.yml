@@ -14,9 +14,10 @@ on:
   workflow_call:
   # by hand: "quick" builds and packages the downloads and tries them, without the test suites
   # and the Rust comparisons (an hour on Windows): to see a change of the packaging in minutes;
-  # "answers" runs the comparisons without holding them to their kept answers (tests/golden),
-  # and what they answer is the run's golden-Linux and golden-Windows files: to take a runner
-  # image's answers where a new image draws a pixel otherwise (its C library's float functions)
+  # "answers" runs the comparisons without holding them to their snapshots (tests/golden),
+  # and what they answer is the run's golden-Linux and golden-Windows files: to record the
+  # snapshots anew on both systems (`python tests/golden.py take`), for a change meant to be
+  # seen or where a new runner image draws a pixel otherwise (its C library's float functions)
   workflow_dispatch:
     inputs:
       quick:
@@ -285,9 +286,10 @@ jobs:
   rust:
     # Libre Panel in Rust (docs/RUST.md): the workspace's crates built and their own tests, and
     # what is made of the programs on Windows (lp-panel, the folder to try). Their comparisons
-    # with the Python app they replace (tests/test_rust_*.py, through lp-check), the running app
-    # and the app in a browser take half an hour and more one after the other: the programs go
-    # to the job rust-compare, which runs them in parts side by side.
+    # (tests/test_rust_*.py, through lp-check: against their snapshots, tests/golden, and
+    # against Pillow and Python's library), the running app and the app in a browser take half
+    # an hour and more one after the other: the programs go to the job rust-compare, which runs
+    # them in parts side by side.
     needs: changes
     if: ${{ needs.changes.outputs.build != 'false' }}
     timeout-minutes: 45
@@ -551,12 +553,12 @@ jobs:
           retention-days: 7
 
   rust-compare:
-    # The programs the job rust built (on each system) against the Python app they replace, in
-    # parts side by side: the crates' answers against those kept of the Python app's
-    # (tests/golden), the running app, its plugins and its server, and the app's pages in a
-    # real browser. What an earlier part costs no longer holds a later one back. A system
-    # whose build failed has no programs here and its parts fail at once; the other system's
-    # run all the same, so that one push shows both.
+    # The programs the job rust built (on each system) compared, in parts side by side: the
+    # crates' answers against their snapshots (tests/golden: the app's answers as last
+    # recorded) and against Pillow and Python's library, the running app, its plugins and its
+    # server, and the app's pages in a real browser. What an earlier part costs no longer
+    # holds a later one back. A system whose build failed has no programs here and its parts
+    # fail at once; the other system's run all the same, so that one push shows both.
     needs: [changes, rust]
     if: ${{ !cancelled() && !inputs.quick && needs.changes.outputs.build != 'false' && needs.rust.result != 'skipped' }}
     timeout-minutes: 45
@@ -677,23 +679,24 @@ jobs:
           fi
           # (the comparisons after this find no engine beside the app, as before)
           if [ "$RUNNER_OS" = Windows ]; then rm -rf rust/target/release/tools; fi
-      # the crates' answers against those kept of the Python app's (tests/golden: its answers
-      # as digests, and what the cases took from it), in three parts of about the same time:
+      # the crates' answers against their snapshots (tests/golden: the app's answers as last
+      # recorded, as digests, and what the cases were made of) and against Pillow and Python's
+      # library, in three parts of about the same time:
       # the drawing's (two thirds of it all) in two by the tests' names, one "-k" the other's
       # "not", so that a new test is in one of them; the other crates' in the third
-      - name: The crates against what the Python app answered (1 of 3)
+      - name: The crates compared (1 of 3)
         if: matrix.part == 'crates-1'
         env:
           LP_GOLDEN_OUT: ${{ runner.temp }}/golden  # (the answers, as golden.py keeps them)
           LP_GOLDEN: ${{ inputs.answers && 'record' || '' }}
         run: python -u -X faulthandler -m pytest -v -rfE --durations=20 tests/test_rust_render.py -k "fan or moving or countdown"
-      - name: The crates against what the Python app answered (2 of 3)
+      - name: The crates compared (2 of 3)
         if: matrix.part == 'crates-2'
         env:
           LP_GOLDEN_OUT: ${{ runner.temp }}/golden
           LP_GOLDEN: ${{ inputs.answers && 'record' || '' }}
         run: python -u -X faulthandler -m pytest -v -rfE --durations=20 tests/test_rust_render.py -k "not (fan or moving or countdown)"
-      - name: The crates against what the Python app answered (3 of 3)
+      - name: The crates compared (3 of 3)
         if: matrix.part == 'crates-3'
         env:
           LP_GOLDEN_OUT: ${{ runner.temp }}/golden
@@ -702,21 +705,22 @@ jobs:
       # (and what asks the program from outside: the community's shared themes, which
       # tools/community_theme.py checks with `libre-panel share`, and the check of the programs
       # a download carries, packaging/check_tools.py, with `libre-panel tools`)
-      - name: The running app and its plugins against what the Python app answered
+      - name: The running app and its plugins
         if: ${{ !cancelled() && matrix.part == 'app' }}
         env:
           LP_GOLDEN_OUT: ${{ runner.temp }}/golden
           LP_GOLDEN: ${{ inputs.answers && 'record' || '' }}
-          # (what they took from the Python app is kept: tests/golden/given, given/win32)
+          # (their cases as they were made, of what the Python app told then: tests/golden/given,
+          # given/win32)
         run: python -u -X faulthandler -m pytest -v -rfE --durations=20 tests/test_rust_app.py tests/test_rust_plugins.py tests/test_community_theme.py tests/test_check_tools.py
       - name: The stacks of a comparison that hung
         if: failure()
         shell: bash
         run: cat "$RUNNER_TEMP/hang-traceback.txt" 2>/dev/null || true
-      # the app's server answering as Python's did, request by request (what it answered is
-      # kept: tests/golden/given/test_rust_server/, tests/server_tape.py), and the running
+      # the app's server against its snapshots, request by request (what it answered as last
+      # recorded: tests/golden/given/test_rust_server/, tests/server_tape.py), and the running
       # app with a simulated panel (on Windows not yet: its paths and programs are told apart)
-      - name: The app's server against what the Python app's answered (Linux)
+      - name: The app's server against its snapshots (Linux)
         if: ${{ runner.os == 'Linux' && !cancelled() && matrix.part == 'app' }}
         env:
           LP_GOLDEN_OUT: ${{ runner.temp }}/golden
@@ -750,11 +754,11 @@ jobs:
           retention-days: 1
 
   golden:
-    # lp-check's answers to the comparisons that passed, as tests/golden keeps them: what the
-    # Python app answered, for the comparisons once it is gone (tests/golden.py). The parts of
-    # the job rust-compare wrote them each for the tests it ran (the drawing's file in two
-    # halves): joined here, test by test, into golden-Linux and golden-Windows, as one job
-    # wrote them before (and as "answers", by hand, takes them)
+    # lp-check's answers to the comparisons that passed, as tests/golden keeps them: the
+    # snapshots as this commit answers (tests/golden.py). The parts of the job rust-compare
+    # wrote them each for the tests it ran (the drawing's file in two halves): joined here,
+    # test by test, into golden-Linux and golden-Windows, as one job wrote them before (and as
+    # "answers", by hand, takes them: `python tests/golden.py take`)
     needs: rust-compare
     if: ${{ !cancelled() && needs.rust-compare.result != 'skipped' }}
     timeout-minutes: 10

@@ -43,7 +43,7 @@ INK_ROLES = ["dim", "edge", "grid", "grid_major", "line", "muted", "rule", "rule
              "rule_strong", "text", "text2", "text3", "track", "tx_1", "tx_2", "tx_3"]  # fmt: skip
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_the_format_s_tables_and_the_panel_models_are_python_s() -> None:
     # (the tables as theme/model.py and its neighbours held them, kept; those of the modules
     # that stay, as they are)
@@ -68,7 +68,7 @@ def test_the_format_s_tables_and_the_panel_models_are_python_s() -> None:
         assert json.dumps(rust[key]) == json.dumps(value), key
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_every_theme_that_comes_with_the_app_loads_as_python_loads_it() -> None:
     answers = run([{"op": "theme", "folder": str(f), "fonts_dir": FONTS} for f in THEMES])
     assert len(THEMES) > 50
@@ -214,7 +214,7 @@ def _mutate(rng: random.Random, data: dict[str, Any]) -> None:
         _block(data, part)[key] = rng.choice(values)
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_themes_with_slips_in_them_are_refused_or_completed_as_python_does() -> None:
     rng = random.Random(0x7E3E)
     originals = [(f, json.loads((f / "theme.json").read_text(encoding="utf-8"))) for f in THEMES]
@@ -271,7 +271,7 @@ def _values_for(kind: str, rng: random.Random) -> list[Any]:
     return [*takes, *rng.sample(_ODD, 3)]
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_every_field_of_every_widget_type_takes_what_python_takes() -> None:
     rng = random.Random(0xF1E1D)
     palette = {"accent": "#22d3ee", "muted": "#8a97a8"}
@@ -303,7 +303,7 @@ def _write(folder: Path, content: bytes | str) -> Path:
     return folder
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_theme_folders_are_read_as_python_reads_them(tmp_path: Path) -> None:
     base = {
         "format": THEME_FORMAT,
@@ -377,7 +377,7 @@ def test_theme_folders_are_read_as_python_reads_them(tmp_path: Path) -> None:
     assert not read & {"crlf", "cr", "start", "deep", "none", "empty", "dir", "asset-out"}
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_light_colours_are_worked_out_as_python_works_them_out() -> None:
     rng = random.Random(0x11647)
     # (a colour's job by its role: the ground's, a line's or a text's, any other, none)
@@ -392,7 +392,7 @@ def test_light_colours_are_worked_out_as_python_works_them_out() -> None:
     assert ours["made"][:3] == ["", "@cpu", "nope"]  # (none, a name, no colour: as they are)
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_versions_places_and_variants_of_themes_as_python_s(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
@@ -491,7 +491,7 @@ def _setting(rng: random.Random) -> Any:
     return rng.uniform(-50, 300)
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_grids_of_what_files_hold_are_python_s() -> None:
     # make_grid of a version's grid as its file holds it (a margin of 10.5, an int of 300
     # digits, a string): Python's arithmetic on each, its numbers or its error
@@ -522,7 +522,7 @@ def test_grids_of_what_files_hold_are_python_s() -> None:
     assert made > 1000 and len(cases) - made > 1000, made  # (its numbers, or Python's error)
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_themes_adapted_to_other_panels_as_python_adapts_them() -> None:
     rng = random.Random(0xADA9)
     datas = [json.loads((f / "theme.json").read_text(encoding="utf-8")) for f in THEMES]
@@ -608,7 +608,7 @@ def test_themes_adapted_to_other_panels_as_python_adapts_them() -> None:
     assert ours["ints"] == [python_int(text) for text in ints]  # (4300 digits at most)
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_themes_laid_out_on_panels_they_have_no_version_for_as_python_lays_them_out() -> None:
     rng = random.Random(0x1A1D)
     cases = []
@@ -771,7 +771,7 @@ def _listed_in_order(answers: list[Any]) -> list[Any]:
     return [{**ours, "versions": versions}]
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_versions_beside_one_s_own_themes_are_found_and_laid_out_as_python_does(
     tmp_path: Path,
 ) -> None:

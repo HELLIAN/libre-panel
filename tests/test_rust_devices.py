@@ -23,7 +23,7 @@ from rust_check import image, noise, picture, run
 from libre_panel.devices import base
 from libre_panel.devices.models import MODELS, get_model
 
-pytestmark = pytest.mark.kept
+pytestmark = pytest.mark.snapshot
 
 # the Hongtai family's protocol (rust/devices/src/hongtai.rs): the commands it sends, the
 # marker a picture ends with, the most a JPEG may weigh

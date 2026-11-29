@@ -24,7 +24,7 @@ from rust_check import image, run
 
 from libre_panel import fonts
 
-pytestmark = pytest.mark.kept
+pytestmark = pytest.mark.snapshot
 
 THEME_FORMAT = "libre-panel-theme/1"
 ANCHORS = ["top-right", "top-left", "bottom-right", "bottom-left", "top", "bottom"]

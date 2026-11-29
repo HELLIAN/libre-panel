@@ -1226,7 +1226,7 @@ def _pictures_to_break(rng: random.Random, n: int) -> list[tuple[str, str, bytes
 
 @needs_libjpeg
 @needs_libwebp
-@pytest.mark.kept  # (what the Python app's renderer read of them: tests/golden)
+@pytest.mark.snapshot  # (what the Python app's renderer read of them: tests/golden)
 def test_pictures_pillow_fails_at_fail_as_they_fail_in_python() -> None:
     """Pictures cut short, with bytes changed or put in, EXIF Pillow cannot read, text where
     it wants bytes, sizes beyond its limit or of nothing, MP indexes of odd kinds: along each
@@ -1440,7 +1440,7 @@ def _rare_failures(rng: random.Random) -> list[tuple[str, str, bytes]]:
 
 
 @needs_libjpeg
-@pytest.mark.kept  # (what the Python app's renderer read of them: tests/golden)
+@pytest.mark.snapshot  # (what the Python app's renderer read of them: tests/golden)
 def test_failures_the_random_breaks_seldom_reach_fail_as_in_python() -> None:
     # (a gAMA, cHRM, sRGB or pHYs too short, before the data (Image.open's ValueError) and
     # after it (load_end's, raised before what the decoder found); an APNG cut in its acTL,

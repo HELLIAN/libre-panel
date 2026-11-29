@@ -14,7 +14,7 @@ import pytest
 from rust_check import image, run
 from test_rust_usb_drivers import _b64, _frame
 
-pytestmark = pytest.mark.kept  # (what the Python drivers did: tests/golden)
+pytestmark = pytest.mark.snapshot  # (what the Python drivers did: tests/golden)
 
 DRIVERS = ("rev_a", "rev_b", "rev_d", "weact", "ds916")  # (and rev_c, with cases of its own)
 

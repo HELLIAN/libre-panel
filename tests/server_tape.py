@@ -1,8 +1,11 @@
-"""What the Python app's server answered the comparisons of the Rust app's server
-(test_rust_server.py), kept (docs/RUST.md, R12 the switch): to each request of a test, in their
-order, its status line, its headers and its body, and what it wrote into its settings folder
-on the way. A comparison plays them where it asked editor/server.py: the Rust app's server is
-asked as before, and what it answers is held against what was kept.
+"""Snapshots of what the app's server answered the tests of test_rust_server.py, as last
+recorded: to each request of a test, in their order, its status line, its headers and its
+body, and what it wrote into its settings folder on the way. They were first the Python app's
+server's answers (editor/server.py, until the Python app was removed, docs/RUST.md, R12 the
+switch), and since then a test's are recorded anew from the Rust app's server where a change
+is meant to be seen; the recorded side is still called the Python server here and in the code.
+A test plays them where it asked editor/server.py: the Rust app's server is asked as before,
+and it passes while what it answers is what was recorded.
 
 What depends on the run is taken out of what is kept, and put back as the run has it: the
 server's settings folder and the test's own (each a word in angle brackets, by the way the
@@ -23,10 +26,12 @@ takes: more often or less often than when the answers were kept. So a request as
 than was kept gets the last answer again, and answers kept for a request that is not asked again
 are passed over.
 
+A change meant to be seen (a new setting, a new text) is accepted by recording anew:
 ``LP_GOLDEN=record`` (as golden.py's) keeps what the Rust app's server answers now in place of
-what was kept, for a change meant to be seen (a new setting, a new text): the answers of the
-tests that run and pass are written anew, each test's in its own file of
-tests/golden/given/test_rust_server/ (a request and its answer a line), the other tests' stay.
+what was kept, on Linux, where CI runs these tests (its "answers" run does not take the tape,
+which lives in the repository): the answers of the tests that run and pass are written anew,
+each test's in its own file of tests/golden/given/test_rust_server/ (a request and its answer
+a line), the other tests' stay.
 Of what the Python server wrote into its folder, a file the Rust app's server wrote as well is
 kept as it wrote it (the update check's updates.json, which says what a candidate sees and a
 release does not); the rest stays as it was kept."""

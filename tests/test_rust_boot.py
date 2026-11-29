@@ -20,7 +20,7 @@ from rust_check import run
 from libre_panel import fonts
 from libre_panel.devices.models import MODELS
 
-pytestmark = pytest.mark.kept  # (what bootscreen.py and bootlooks.py drew: tests/golden)
+pytestmark = pytest.mark.snapshot  # (what bootscreen.py and bootlooks.py drew: tests/golden)
 
 # points of the loop: its ends, just past its start and short of its end, the wave's turns, and
 # past the loop both ways

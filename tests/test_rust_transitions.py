@@ -22,7 +22,7 @@ from rust_check import image, run
 
 from libre_panel import fonts, i18n
 
-pytestmark = pytest.mark.kept
+pytestmark = pytest.mark.snapshot
 
 THEMES = Path(__file__).parent.parent / "data" / "themes"  # the app's own themes
 

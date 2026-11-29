@@ -45,7 +45,7 @@ NAMES = [
 ]  # fmt: skip
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_hardware_names_are_tidied_as_hwnames_tidies_them() -> None:
     rng = random.Random(0x4E)
     words = [w for name in NAMES for w in name.split()] + ["(R)", "(TM)", "@", "3.6GHz", "-", ","]
@@ -110,7 +110,7 @@ def _made_sensors(rng: random.Random) -> list[list[Any]]:
     return rows
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_sensors_become_readings_as_librehardwaremonitor_py_makes_them() -> None:
     rng = random.Random(0x1A7)
     cases = [{"sensors": _made_sensors(rng),
@@ -130,7 +130,7 @@ def test_sensors_become_readings_as_librehardwaremonitor_py_makes_them() -> None
     assert any(key.startswith("fan.") for key in keys)
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_the_web_server_s_tree_is_read_as_librehardwaremonitor_py_reads_it() -> None:
     rng = random.Random(0x7EE)
     texts = ["45,0 °C", "1234 RPM", "NaN", "-", "", " -3.5 W ", "12.5", "1,5,3 x", "7 %\n",
@@ -160,7 +160,7 @@ def test_the_web_server_s_tree_is_read_as_librehardwaremonitor_py_reads_it() -> 
     assert sum(len(got) for got in ours["trees"] if isinstance(got, list)) > 500  # (sensors)
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_the_sensor_service_s_answers_are_checked_as_protocol_py_checks_them() -> None:
     rng = random.Random(0x9A)
     rows = _made_sensors(rng)[:40]  # noqa: F841 (the sensors those answers tell of)
@@ -213,7 +213,7 @@ def test_the_sensor_service_s_answers_are_checked_as_protocol_py_checks_them() -
     assert b'"hello"' in base64.b64decode(ours["hello"])  # (the greeting, as it is sent)
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_the_hints_say_what_librehardwaremonitor_py_says() -> None:
     # (every way LibreHardwareMonitor may be read and fail, with and without readings, for
     # the command line and for a person, in English and in German)
@@ -254,7 +254,7 @@ def _cores_in_order(answers: list[Any]) -> list[Any]:
     return [{**ours, "sysfs": [found and sorted(found) for found in ours["sysfs"]]}]
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_loads_and_cores_are_worked_out_as_load_py_and_topology_py_do(tmp_path: Any) -> None:
     from collections import namedtuple
 
@@ -355,7 +355,7 @@ def test_loads_and_cores_are_worked_out_as_load_py_and_topology_py_do(tmp_path: 
     assert sum(got is not None for got in ours["checked"]) > 20
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_the_network_link_is_read_as_netlink_py_reads_it() -> None:
     rng = random.Random(0x11F)
     speeds = [0.0, 0.4, 10.0, 100.0, 866.0, 866.7, 999.4, 999.5, 999.96, 1000.0, 1040.0, 1050.0,
@@ -393,7 +393,7 @@ def test_the_network_link_is_read_as_netlink_py_reads_it() -> None:
     assert any(isinstance(got, dict) for got in ours["quality"])  # (one Python raised at)
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_the_volume_s_tools_are_read_as_audio_py_reads_them() -> None:
     rng = random.Random(0xA0D)
     texts = ["", "Volume: 0.37\n", "Volume: 0.37 [MUTED]\n", "Volume: 1.00", "Volume:.5",
@@ -411,7 +411,7 @@ def test_the_volume_s_tools_are_read_as_audio_py_reads_them() -> None:
     assert any(ours["wpctl"]) and any(v is not None for v in ours["volume"])
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_a_game_s_frames_are_counted_as_presentmon_py_counts_them() -> None:
     rng = random.Random(0xF95)
     apps = ["Game.exe", "game.EXE", "Launcher.exe", "dwm.exe", "Other", "", "Discord.exe"]
@@ -468,7 +468,7 @@ def test_a_game_s_frames_are_counted_as_presentmon_py_counts_them() -> None:
     assert {"cpu", "gpu", "cap", None} == set(ours["limits"])
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_the_computers_parts_are_named_as_hardware_names_them(tmp_path: Any) -> None:
     """sensors/hardware.py and smbios.py: the processor of /proc/cpuinfo, the cards of
     /sys/class/drm by the NVIDIA driver, AMD's list and pci.ids, the memory modules of the
@@ -665,7 +665,7 @@ def test_the_computers_parts_are_named_as_hardware_names_them(tmp_path: Any) -> 
     assert sum(1 for n in ours["ints"] if n is not None) > 500
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 @pytest.mark.skipif(sys.platform == "win32", reason="folders laid out as Linux names them")
 def test_a_linux_pcs_sensors_are_read_as_the_linux_source_reads_them(tmp_path: Any) -> None:
     """sensors/linux.py with hwmon.py, rapl.py, gpus.py and nvml.py: machines laid out in
@@ -827,7 +827,7 @@ def test_a_linux_pcs_sensors_are_read_as_the_linux_source_reads_them(tmp_path: A
         assert seen.get(key, 0) > 2, (key, sorted(seen))
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 @pytest.mark.parametrize(
     "zone", [None, "Europe/Berlin", "America/St_Johns", "Pacific/Kiritimati", "Antarctica/Troll"]
 )
@@ -871,7 +871,7 @@ def test_the_sun_and_the_moon_are_computed_as_sky_computes_them(
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="MangoHud is Linux's")
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_mangohuds_logs_are_found_and_read_as_python_reads_them(
     tmp_path: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -953,7 +953,7 @@ def test_mangohuds_logs_are_found_and_read_as_python_reads_them(
     assert sum(len(log["rounds"]) for log in ours["logs"]) > 20
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_what_plays_is_read_as_the_media_source_reads_it(
     tmp_path: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1075,7 +1075,7 @@ def test_what_plays_is_read_as_the_media_source_reads_it(
     assert sum(1 for cover in ours["covers"] if cover) == 13  # (8 pictures, 4 files, 1 the web's)
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 @pytest.mark.skipif(sys.platform == "win32", reason="folders laid out as Linux names them")
 def test_a_players_icon_is_found_as_appicon_finds_it(tmp_path: Any) -> None:
     """sensors/appicon.py: the program names of a player's id, the logo a package's manifest
@@ -1309,7 +1309,7 @@ def _made_up_answer(rng: random.Random) -> tuple[dict[str, Any], float]:
     return data, now
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 @pytest.mark.parametrize("language", ["en", "de", "fr", "zh"])
 def test_the_weather_is_read_as_open_meteo_py_reads_it(language: str) -> None:
     """weather/open_meteo.py: the forecast's address, the present weather, the hours and
@@ -1403,7 +1403,7 @@ def _made_up_json(rng: random.Random, depth: int = 0) -> Any:
                        10**400 if rng.random() < 0.05 else 1])  # fmt: skip
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_home_assistant_and_json_answers_are_read_as_python_reads_them() -> None:
     """sensors/homeassistant.py and sensors/json_source.py: the entities a pattern names
     with their numbers, texts and attributes; what an entry of `sources` describes or why it
@@ -1481,7 +1481,7 @@ def test_home_assistant_and_json_answers_are_read_as_python_reads_them() -> None
     assert all(count > 5 for count in seen.values()), seen
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 @pytest.mark.parametrize("language", ["en", "de"])
 def test_a_ups_is_read_as_nut_py_reads_it(language: str) -> None:
     """sensors/nut.py: upsd's lines split as shlex splits them (quotes, backslashes, what
@@ -1526,7 +1526,7 @@ def test_a_ups_is_read_as_nut_py_reads_it(language: str) -> None:
     assert all(count > 20 for count in seen.values()), seen
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_dell_command_monitor_s_sensors_are_read_as_dell_py_reads_them() -> None:
     """sensors/dell.py: Dell Command | Monitor's numeric sensors (as WMI gives them, a property
     now and then missing, empty or of another kind) as fans and temperatures, their readings
@@ -1561,7 +1561,7 @@ def test_dell_command_monitor_s_sensors_are_read_as_dell_py_reads_them() -> None
     assert all(count > 20 for count in seen.values()), seen
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_mqtt_messages_are_read_as_mqtt_py_reads_them() -> None:
     """sensors/mqtt.py: a topic against patterns with + and #, a message's payload as a
     number, a text or a JSON object taken apart (all the way, where mqtt.py took one level),
@@ -1729,7 +1729,7 @@ def _made_up_calendar(rng: random.Random, now: Any) -> str:
     return rng.choice(["\r\n", "\n", "\r"]).join(lines) + "\n"
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 @pytest.mark.parametrize(
     ("zone", "language"),
     [(None, "en"), ("Europe/Berlin", "de"), ("America/New_York", "en"), ("Asia/Kolkata", "fr"),
@@ -1786,7 +1786,7 @@ def test_calendars_are_read_as_calendar_py_reads_them(
             time.tzset()
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_rtss_and_hwinfo_memories_are_read_as_python_reads_them() -> None:
     """sensors/rtss.py and sensors/hwinfo.py: the programs RTSS's memory names look after
     look and the frame rates their samples come to; HWiNFO's sensors and readings (names

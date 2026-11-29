@@ -177,7 +177,7 @@ def _theme(rng: random.Random) -> dict[str, Any]:
     return data
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 @no_freetype
 def test_modules_laid_out_as_python_lays_them_out() -> None:
     rng = random.Random(0x40D)
@@ -303,7 +303,7 @@ def _card(card: Any) -> list[Any] | None:
     return None if card is None else [card.name, card.rule, _bits(card.seconds)]
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_what_the_editor_asks_of_the_modules_as_python_answers() -> None:
     grids = [(c, r) for c in range(1, 13) for r in range(1, 7)] + [(24, 6), (16, 12), (1, 24)]
     slots = [{"module": "cards", "items": x} for x in [*CARD_LINES, "\n".join(CARD_LINES)]]
@@ -327,7 +327,7 @@ def test_what_the_editor_asks_of_the_modules_as_python_answers() -> None:
     assert ours["times"] == [_bits(cards.card_time(x)) for x in TIMES + CARD_LINES]
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 @no_freetype
 def test_modules_detached_and_the_person_s_cards_as_python_has_them() -> None:
     rng = random.Random(0xDE7)

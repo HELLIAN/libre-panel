@@ -458,7 +458,7 @@ def _edit_text(rng: random.Random) -> str | None:
     return text.rstrip("\n") if rng.random() < 0.1 else text
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_config_toml_is_changed_as_config_py_changes_it(tmp_path: Path) -> None:
     """config.py's edit_config, set_active_theme and set_brightness and the Python app's
     scenes.py: a setting set or taken out, arrays of tables replaced, scenes put on, kept and

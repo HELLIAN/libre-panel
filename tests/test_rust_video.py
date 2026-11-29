@@ -25,7 +25,7 @@ from libre_panel import fonts
 # (what moving.py and the renderer answered: tests/golden. The frames of the videos, which the
 # computer's ffmpeg makes and reads, are another's on another processor, CI's computers among
 # themselves too: those comparisons are ``live``, and say what a frame must be without them)
-pytestmark = pytest.mark.kept
+pytestmark = pytest.mark.snapshot
 
 THEME_FORMAT = "libre-panel-theme/1"
 FFMPEG = shutil.which("ffmpeg")

@@ -15,7 +15,7 @@ import pytest
 from PIL import Image
 from rust_check import image, noise, run
 
-pytestmark = pytest.mark.kept  # (what the Python drivers did: tests/golden)
+pytestmark = pytest.mark.snapshot  # (what the Python drivers did: tests/golden)
 
 # what the cases take from the drivers they were written against
 TROFEO_MAGIC = b"\xda\xdb\xdc\xdd"  # (thermalright.py: what a Trofeo's answer begins with)

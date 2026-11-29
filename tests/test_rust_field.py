@@ -36,7 +36,7 @@ from test_rust_render import _demo as _demo_snapshot
 from libre_panel import fonts
 from libre_panel.sensors.base import Snapshot
 
-pytestmark = pytest.mark.kept
+pytestmark = pytest.mark.snapshot
 
 LOOKS = ("arena", "lumen")  # the looks of the light (field.rs's look)
 LOAD_SENSORS = ("cpu.load", "gpu.load")  # whose loads the light follows

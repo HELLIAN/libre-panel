@@ -152,7 +152,7 @@ class _Host:
         pass
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_the_timer_counts_as_timer_py_counts() -> None:
     """services/timer.py: started, paused and set back at moments of a clock, the time that
     is up (a plain timer; focus and break in turn), what it says then and its readings; and
@@ -187,7 +187,7 @@ def test_the_timer_counts_as_timer_py_counts() -> None:
         assert len(seen) == 4 and all(count > 20 for count in seen.values()), seen
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_power_is_counted_as_power_py_counts_it(tmp_path: Any) -> None:
     """services/power.py: the watts of the sensors named and the rest, the energy of the day
     and the month they add up to between samples (not over a pause), their cost, a new day
@@ -323,7 +323,7 @@ def _without_the_keys_made(answers: list[Any]) -> list[Any]:
     return [{**ours, "keys": keys}]
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_the_agents_board_tells_what_agents_py_tells(tmp_path: Any) -> None:
     """libre_panel/agents.py and services/agents.py: hooks, status lines and the plan's usage
     at moments of a clock and the readings, lines and notices they give; what the programs'
@@ -586,7 +586,7 @@ def test_the_agents_board_tells_what_agents_py_tells(tmp_path: Any) -> None:
     assert len({new for _, new, _ in ours["keys"]}) == len(keys)
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_notices_come_when_notices_py_sends_them() -> None:
     """services/notices.py: the volume, a new track and its cover, the microphone, an
     appointment soon, sensors past their limits (the quiet time, a worse level), the alarm
@@ -809,7 +809,7 @@ def _vdf(table: dict[str, Any], depth: int = 0) -> str:
     return "\n".join(lines)
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_steams_games_and_logos_are_found_as_steam_py_finds_them(tmp_path: Any) -> None:
     """services/steam.py: Steam's text format, its folder (named, in the registry, under the
     program folders or the home folder), its libraries and the games in their manifests
@@ -977,7 +977,7 @@ def test_steams_games_and_logos_are_found_as_steam_py_finds_them(tmp_path: Any) 
     assert all(count > 5 for count in seen.values()), seen
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_the_launchers_games_are_found_as_launchers_py_finds_them(
     tmp_path: Any,
 ) -> None:
@@ -1447,7 +1447,7 @@ def test_the_computers_programs_are_those_machine_py_names(tmp_path: Any) -> Non
     assert ours["microphones"] == [False, True, True, False, False]
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_game_mode_follows_the_games_as_game_py_follows_them(tmp_path: Any) -> None:
     """services/game.py: a game found by the list of programs, by Steam's library or by a
     folder named (with a window in front once, where that can be told), kept for a while
@@ -1554,7 +1554,7 @@ def test_game_mode_follows_the_games_as_game_py_follows_them(tmp_path: Any) -> N
             i18n.set_language("en")
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_the_autopilot_picks_the_theme_autopilot_py_picks() -> None:
     """services/autopilot.py: the rules read (what is wrong with one), the signals of each
     sample (music, the microphone, the load's mean over a window, a program, the time of
@@ -1660,7 +1660,7 @@ def _change_files(change: list[Any]) -> None:
         path.mkdir(parents=True, exist_ok=True)
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_downloads_are_followed_as_downloads_py_follows_them(tmp_path: Any, monkeypatch) -> None:
     """services/downloads.py: the Downloads and Pictures folders of what the system says, and
     a tracker's state after each look: Steam's log (its tail at the first look, a new log,
@@ -1943,7 +1943,7 @@ def _digests(tables: dict[str, list[Any]]) -> dict[str, str]:
             for name, rows in tables.items()}  # fmt: skip
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_the_memory_keeps_what_memory_py_keeps(tmp_path: Any, monkeypatch) -> None:
     """services/fancontrol.py (a file's state and mark, its curves with what they command,
     the fans, their names, what changed, the usual places, a watch over a file that
@@ -2386,7 +2386,7 @@ def _cooling_case(rng: random.Random, path: Any, number: int) -> dict[str, Any]:
     }  # fmt: skip
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_the_cooling_is_judged_as_cooling_py_judges_it(tmp_path: Any) -> None:
     """services/cooling.py with cooling_data.py, cooling_advice.py and cooling_text.py: the
     rows of a database with the time each holds, the recommendations since FanControl was
@@ -2427,7 +2427,7 @@ def test_the_cooling_is_judged_as_cooling_py_judges_it(tmp_path: Any) -> None:
     assert all(count >= 2 for count in seen.values()), seen
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_devices_are_told_as_devices_py_tells_them() -> None:
     """services/devices.py and devices_windows.py: the ids of `usb_ignore`, sizes in words,
     what a drive's descriptors say, the USB devices that are told about, and a watcher's
@@ -2574,7 +2574,7 @@ def test_devices_are_told_as_devices_py_tells_them() -> None:
     assert all(count >= 5 for count in seen.values()), seen
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_the_waveshare_display_is_fed_as_waveshare_py_feeds_it() -> None:
     """devices/waveshare.py and services/waveshare.py: frames, Qt's maps written and read back,
     frames found in what a port gives piece by piece, the ports the display may be on, the
@@ -2749,7 +2749,7 @@ def test_the_waveshare_display_is_fed_as_waveshare_py_feeds_it() -> None:
     assert all(count >= 5 for count in seen.values()), seen
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_the_demo_is_made_up_as_demo_py_makes_it_up() -> None:
     """The Python app's sensors/demo.py's demo_snapshot at fixed times (kept: golden.py): every
     reading in its order (the waves, the drives and programs, the sun, the song, the
@@ -2779,7 +2779,7 @@ def test_the_demo_is_made_up_as_demo_py_makes_it_up() -> None:
     assert len(ours["pictures"]) == 3
 
 
-@pytest.mark.kept
+@pytest.mark.snapshot
 def test_serial_panels_are_found_among_the_ports_as_serial_link_py_finds_them() -> None:
     """The Python app's devices/serial_link.py (kept: golden.py): the port of a serial panel by
     its USB ids and serial number, for a model, for any and for a port that is named; the

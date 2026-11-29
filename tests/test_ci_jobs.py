@@ -204,7 +204,7 @@ def test_the_crates_comparisons_are_split_into_parts_each_test_in_one():
     ci = WORKFLOW.read_text(encoding="utf-8")
     compare = job(ci, "rust-compare")
     parts = re.findall(
-        r"- name: The crates against what the Python app answered \((\d) of 3\)\n"
+        r"- name: The crates compared \((\d) of 3\)\n"
         r"        if: matrix\.part == 'crates-(\d)'\n(?:.*\n)*?        run: (.+)",
         compare,
     )

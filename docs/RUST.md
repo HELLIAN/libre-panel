@@ -98,9 +98,8 @@ all of it. It is the reference every Rust piece is checked against:
 | devices | TURZX (from the engine), Hongtai and the MAJESTY, Waveshare, udisp, BeadaPanel, NZXT, virtual, monitor | devices/ |
 | sensors | Linux and Windows sensors, history, demo | sensors/, sensorservice/, the C# service |
 | services | game mode, notices, AI activity, downloads, memory, timer, cooling, power, autopilot, weather, media, audio | services/, weather/ |
-| server | the app's HTTP server and its API | editor/ (server side) |
-| ui | the app's pages in Rust (WebAssembly), the same HTML and CSS | editor/app (JavaScript) |
-| app | the program: command line, config, log, single instance, tray, window, autostart, light mode | the top-level modules |
+| net | a file from an http or https address, as urllib fetches one: the system's certificates, redirects, the proxy the environment or Windows names (for sensors, services and the app: weather, Home Assistant, updates, community themes) | urllib.request |
+| app | the program: command line, config, log, single instance, tray, window, autostart, light mode, and the app's server with its HTTP API (`rust/app/src/server.rs`; the pages it serves are HTML and JavaScript in `data/editor` and `data/pages`) | the top-level modules, editor/ (server side) |
 | desktop | the app's window and the tray icon, programs of their own (WebView2, WebKitGTK, the system's tray) | window.py, gtk_window.py, tray.py |
 | check | `lp-check`, the comparison program for the tests | — |
 | web | the website's live panel: the crates that draw a panel's frames, built for the browser as WebAssembly, in a workspace of its own ([WEBSITE.md](WEBSITE.md)) | — |

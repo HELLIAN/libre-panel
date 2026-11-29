@@ -31,7 +31,7 @@ def pytest_runtest_logreport(report):
 
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):
-    """Whether the test itself passed, for what it kept (golden.py)."""
+    """Whether the test itself passed, for what it records (golden.py)."""
     outcome = yield
     report = outcome.get_result()
     if report.when == "call":
@@ -40,7 +40,7 @@ def pytest_runtest_makereport(item, call):
 
 @pytest.fixture(autouse=True)
 def _golden(request, tmp_path_factory):
-    """lp-check's answers to the test, against those kept (golden.py), or kept anew."""
+    """lp-check's answers to the test, against its snapshot (golden.py), or recorded anew."""
     import golden
 
     if not golden._places:
@@ -48,7 +48,7 @@ def _golden(request, tmp_path_factory):
         golden.places(tmp=tmp_path_factory.getbasetemp(), data=root / "data", repo=root)
     mark = request.node.get_closest_marker
     kept = (
-        mark("kept") is not None
+        mark("snapshot") is not None
         and not golden.live_here(mark("live"))
         and golden.kept_here(mark("c_library"))
     )
@@ -57,8 +57,9 @@ def _golden(request, tmp_path_factory):
     unasked, untold = golden.unasked(), golden.untold()
     passed = getattr(request.node, "_golden_passed", False)
     golden.end(passed)
-    assert not passed or unasked == 0, f"{unasked} of the calls kept for this test were not made"
-    assert not passed or not untold, f"not asked for, of what the Python app told: {untold}"
+    assert not passed or unasked == 0, f"{unasked} of the calls in its snapshot were not made"
+    # (what the cases were made of, golden.told: one not asked for means other cases)
+    assert not passed or not untold, f"not asked for, of what was told when made: {untold}"
 
 
 # On GitHub Actions a test that hangs ends the run after ten minutes, with every thread's stack

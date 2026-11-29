@@ -1,16 +1,22 @@
-"""The answers the comparisons got from lp-check while the Python app still checked them, kept
-(docs/RUST.md, R12 the switch): each answer, once it was the same as the Python app's, as a
-digest in tests/golden/<system>/<test file>.json, by test, call and case. A comparison that no
-longer has the Python app to ask (marked ``kept``) checks lp-check's answers against them
-(``rust_check.run`` does); the others go on asking what they compare with (Pillow, Python's
-own library, the modules the plugin host keeps), and their answers may depend on the computer
-(its zones, the time a file was written) as kept ones may not.
+"""Snapshots of the app's answers: what lp-check answered each test as last recorded, as a
+digest in tests/golden/<system>/<test file>.json, by test, call and case. They were first the
+Python app's answers (the Rust crates were held to them until it was removed, docs/RUST.md,
+R12 the switch); since then they are recorded anew from the Rust app where a change is meant
+to be seen. A test marked ``snapshot`` checks lp-check's answers against them
+(``rust_check.run`` does): it passes while the app still answers as it did when they were
+recorded, and says which cases answer otherwise. The other comparisons go on asking what they
+compare with (Pillow, Python's own library, the modules the plugin host keeps), and their
+answers may depend on the computer (its zones, the time a file was written) as a snapshot's
+may not.
 
-``LP_GOLDEN=record`` keeps the answers of the marked tests that run (the Python app's
-comparisons passing, or else what the Rust app answers now, for a change meant to be seen): a
-test's kept answers are written anew as a whole, the other tests' stay. ``LP_GOLDEN_OUT``
-names a folder where the answers of every test that passed are written as well (CI keeps them
-as a file of its run, golden-<system>: what a test would keep, before it is marked).
+A change that is meant to be seen is accepted by recording the snapshots anew:
+``LP_GOLDEN=record`` where the tests run, for that system's (a test marked ``c_library`` only
+on CI's computers, ``kept_here``), or CI's run by hand with "answers" for both systems, whose
+files ``python tests/golden.py take <folder>`` takes in. A recorded test's answers are written
+anew as a whole, the other tests' stay.
+``LP_GOLDEN_OUT`` names a folder where the answers of every test that passed are written as
+well (CI keeps them as a file of its run, golden-<system>: what a test would record, before it
+is marked).
 
 What depends on where a test ran is taken out first: its temporary folder, the app's files,
 the repository (each a word in angle brackets, with the path's separators as "/")."""
@@ -36,7 +42,7 @@ _test: dict[str, Any] = {"file": None, "name": None, "kept": False, "calls": 0, 
                          "told": {}}  # fmt: skip
 _files: dict[str, dict[str, Any]] = {}  # the kept answers by test file, as read or recorded
 _out: dict[str, dict[str, Any]] = {}  # the answers written to OUT by test file
-_given: dict[str, Any] = {}  # what was taken from the Python app, by name, as read
+_given: dict[str, Any] = {}  # what the cases were made of (given/), by name, as read
 
 
 def places(**named: Path | str) -> None:
@@ -146,7 +152,7 @@ def _kept(file: str) -> dict[str, Any]:
 
 def begin(file: str, name: str, kept: bool) -> None:
     """A test begins (its file's name without .py, its name with its parameters; whether it is
-    checked against what was kept)."""
+    checked against its snapshot)."""
     made = [] if (RECORDING and kept) or OUT else None
     _test.update(file=file, name=name, kept=kept, calls=0, made=made, told={})
 
@@ -199,12 +205,15 @@ def answered(answers: list[Any]) -> None:
     kept = _kept(_test["file"]).get(_test["name"])
     # (asked for with the first answer, not before the test: one that leaves a system out
     # has nothing kept there, and no answer either)
-    assert kept is not None, "nothing was kept for this test (LP_GOLDEN=record keeps it)"
-    assert call < len(kept), f"call {call} of {_test['name']}: none was kept"
+    assert kept is not None, "this test has no snapshot (LP_GOLDEN=record records one)"
+    assert call < len(kept), f"call {call} of {_test['name']}: its snapshot has none"
     differ = [n for n, (ours, theirs) in enumerate(zip(digests, kept[call], strict=False))
               if ours != theirs]  # fmt: skip
     assert len(digests) == len(kept[call]), (call, len(digests), len(kept[call]))
-    assert not differ, f"call {call}: cases {differ[:20]} answer otherwise than they did"
+    assert not differ, (
+        f"call {call}: cases {differ[:20]} answer otherwise than the snapshot"
+        " (a change meant to be seen: LP_GOLDEN=record, golden.py)"
+    )
 
 
 def kept_here(mark: Any) -> bool:
@@ -225,8 +234,8 @@ def live_here(mark: Any, system: str = sys.platform) -> bool:
 
 
 def _marked(path: Path, system: str) -> set[str]:
-    """The tests of a test file that are checked against kept answers on ``system``: those
-    marked ``kept``, or all of a file that is, without those marked ``live`` there."""
+    """The tests of a test file that are checked against snapshots on ``system``: those
+    marked ``snapshot``, or all of a file that is, without those marked ``live`` there."""
     import ast
 
     def marks(node: ast.FunctionDef, name: str) -> list[ast.AST]:
@@ -248,18 +257,20 @@ def _marked(path: Path, system: str) -> set[str]:
     whole = any(
         isinstance(node, ast.Assign)
         and any(isinstance(t, ast.Name) and t.id == "pytestmark" for t in node.targets)
-        and any(isinstance(n, ast.Attribute) and n.attr == "kept" for n in ast.walk(node.value))
+        and any(isinstance(n, ast.Attribute) and n.attr == "snapshot" for n in ast.walk(node.value))
         for node in body
     )
     tests = [n for n in body if isinstance(n, ast.FunctionDef) and n.name.startswith("test_")]
-    return {t.name for t in tests if (whole or marks(t, "kept")) and not live(t)}
+    return {t.name for t in tests if (whole or marks(t, "snapshot")) and not live(t)}
 
 
 def take(folder: Path) -> list[str]:
-    """What the tests marked ``kept`` answered, taken from ``folder`` (a run's golden-<system>
+    """What the tests marked ``snapshot`` answered, taken from ``folder`` (a run's golden-<system>
     files, unpacked: <system>/<test file>.json) into tests/golden: theirs anew, every other
-    test's let go. Only answers a run checked against the Python app belong there, so they come
-    from its files (CI keeps them), never from a record of what the Rust app answers now."""
+    test's let go. This is how a change meant to be seen is recorded for both systems at once:
+    CI's run by hand with "answers" runs the comparisons unchecked on each system's runner and
+    keeps what they answered; its files are the snapshots as that commit answers. A test that
+    failed there wrote nothing, and keeps its old snapshot here."""
     said = []
     tests = FOLDER.parent.parent
     for system in ("linux", "win32"):
