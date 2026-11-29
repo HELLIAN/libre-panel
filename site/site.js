@@ -564,13 +564,12 @@
       for (const model of found) {
         const item = document.createElement("li");
         const name = document.createElement("b");
-        name.textContent = model.label;
+        name.textContent = model.shown;
         const chip = document.createElement("span");
         chip.className = `state ${model.driver === "supported" ? "ok" : "wait"}`;
         chip.textContent = words[model.driver] || model.driver;
         const more = document.createElement("small");
-        const port = /^USB serial/.test(model.protocol) ? words.port : "USB";
-        more.textContent = [model.vendor, `${model.width} × ${model.height}`, port, model.usb.join(" ")].filter(Boolean).join(" · ");
+        more.textContent = [model.vendor, `${model.width} × ${model.height}`, model.port, model.usb.join(" ")].filter(Boolean).join(" · ");
         item.append(name, chip, more);
         list.appendChild(item);
       }
@@ -581,10 +580,15 @@
       fetch(finder.dataset.panels)
         .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
         .then((data) => {
-          models = data.map((model) => ({
-            ...model,
-            hay: plain([model.label, model.vendor, model.inch, `${model.width}x${model.height}`, model.protocol, model.usb.join(" "), model.id].join(" ")),
-          }));
+          // (the catalog's names are English: a round panel is found and shown by the page's
+          // word for it too, and a panel by how it is plugged in)
+          const round = words.round || "round";
+          models = data.map((model) => {
+            const shown = model.label.replace(/\bround\b/, round);
+            const port = /^USB serial/.test(model.protocol) ? words.port : "USB";
+            const said = [model.label, shown, model.vendor, model.inch, `${model.width}x${model.height}`, model.protocol, port, model.usb.join(" "), model.id];
+            return { ...model, shown, port, hay: plain(said.join(" ")) };
+          });
           models.sort((a, b) => (a.driver === b.driver ? 0 : a.driver === "supported" ? -1 : 1) || a.label.localeCompare(b.label, undefined, { numeric: true }));
           finder.hidden = false;
           const fold = document.getElementById("makers");

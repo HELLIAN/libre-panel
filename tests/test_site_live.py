@@ -127,6 +127,38 @@ def test_the_german_page_draws_the_panel_in_german(site):
         expect(stage.get_by_role("radio", name="Hoher Kontrast", exact=True)).to_be_visible()
 
 
+def test_the_finder_finds_a_panel_by_its_name_size_shape_port_and_usb_id(site):
+    with opened(site + "de/") as page:
+        finder = page.locator("#finder")
+        expect(finder.locator(".finder-list li").first).to_be_visible(timeout=20_000)
+        expect(page.locator("#makers")).not_to_have_attribute("open", "")  # (its lists fold away)
+        # (as the page has it, not as its capitals show it)
+        counted = finder.locator(".finder-count").text_content()
+        every = int(re.match(r"(\d+) Modelle", counted)[1])
+        names = finder.locator(".finder-list li b")
+
+        def found(asked: str) -> list[str]:
+            finder.locator("input").fill(asked)
+            expect(finder.locator(".finder-count")).to_have_text(
+                re.compile(rf"^\d+ von {every} Modellen$")
+            )
+            return names.all_text_contents()
+
+        # the catalog's names are English: a round panel is found by the page's word for it
+        round_ones = found("rund")
+        assert round_ones and all("rund" in name for name in round_ones)
+        assert found("9,2") == ['Turing 9.2"', 'Lian Li Universal Screen 9.2"']
+        assert found("1cbe:0092") == ['Turing 9.2"']
+        assert 'Turing 3.5"' in found("com-port")
+        assert found("gibt es nicht") == []
+        expect(finder.locator(".finder-none")).to_be_visible()
+        # the verified ones alone
+        finder.locator("input").fill("")
+        finder.get_by_role("radio", name="Verifiziert", exact=True).click()
+        expect(finder.locator(".finder-list .state.wait")).to_have_count(0)
+        assert 0 < names.count() < every
+
+
 def test_where_the_panel_cannot_run_the_page_shows_its_clip_and_says_so(site):
     with opened(site, before=NO_PANEL) as page:
         expect(page.locator("html")).to_have_class(re.compile(r"\bno-live\b"))
