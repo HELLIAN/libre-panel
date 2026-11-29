@@ -26,6 +26,12 @@ The ids of the old page's sections that others may have linked (`#several`, `#ru
 `#privacy`, `#origin`, every feature's) are still there: a link to something inside a tab opens
 the tab, and a link to something folded away unfolds it (`site.js`).
 
+On a phone (600 px and less) the hero is in another order: the headline, the panel with its
+controls, then what Libre Panel is and the downloads, which nobody uses from a phone, and the
+numbers. The stylesheet orders it so (the hero's boxes dissolved, `order` on their parts), and
+`site.js` moves the parts in the page to match, so that focus and a screen reader go the way
+the eye does; without script the order seen is the same and the page's is the wide one.
+
 The bar on top names the sections and marks the one being read; the line under it is how far
 down the page the reader is. On a window too narrow for the sections beside the name (1180 px
 and less) they are a second row under the bar, to be swept sideways, and the one being read

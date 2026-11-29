@@ -462,8 +462,23 @@ h3 { font-size: 24px; letter-spacing: -0.005em; }
 @media (max-width: 600px) {
   :root { --bar: 98px; --bar-row: 58px; }
   body { font-size: 16px; }
-  .hero { padding-top: 26px; }
-  .news { border-radius: 18px; padding: 8px 12px; }
+  /* On a phone the panel stands right under the headline, with what the page says of it as a
+     line between: nobody installs from a phone, so the downloads follow, and the numbers
+     close. The hero's two boxes are dissolved for it and their parts are ordered here;
+     site.js puts the page itself in the same order, so that focus and a screen reader go the
+     way the eye does. */
+  .hero { display: flex; flex-direction: column; padding-top: 22px; }
+  .hero > .wrap, .hero-copy { display: contents; }
+  .hero-copy > *, .hero .numbers { margin-left: var(--gutter); margin-right: var(--gutter); }
+  .hero-copy > h1 { order: 1; }
+  .hero-copy > .news { order: 2; display: block; margin: 14px var(--gutter) 0; padding: 0; border: 0; border-radius: 0; background: none; font-size: 15px; line-height: 1.5; color: var(--muted); text-wrap: balance; }
+  .hero-copy > .news .dot { display: none; }
+  .hero-copy > .news a { margin-left: 4px; white-space: nowrap; }
+  .hero .stage { order: 3; margin: 20px var(--gutter) 0; }
+  .hero-copy > .lead { order: 4; margin: 26px var(--gutter) 0; }
+  .hero-copy > .actions { order: 5; }
+  .hero-copy > .fineprint { order: 6; }
+  .hero .numbers { order: 7; }
   .device { padding: 6px; border-radius: 14px; }
   .screen { border-radius: 9px; }
   .console-status { flex-wrap: wrap; }

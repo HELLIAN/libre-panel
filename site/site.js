@@ -610,6 +610,32 @@
 
   // -- the page -----------------------------------------------------------------------------------
 
+  // On a phone the panel stands right under the headline and the downloads follow it (the
+  // stylesheet orders them so). The page takes the same order here, so that focus and a
+  // screen reader go the way the eye does, and its own again on a wider window.
+  (() => {
+    const copy = document.querySelector(".hero-copy");
+    const stage = document.getElementById("live");
+    const title = copy ? copy.querySelector("h1") : null;
+    if (!title || !stage || !window.matchMedia) return;
+    const narrow = window.matchMedia("(max-width: 600px)");
+    const after = all(".lead, .actions, .fineprint", copy);
+    const rest = document.createElement("div");
+    rest.className = copy.className;
+    function placed() {
+      if (narrow.matches) {
+        copy.prepend(title);
+        stage.after(rest);
+        rest.append(...after);
+      } else if (rest.isConnected) {
+        copy.append(title, ...after);
+        rest.remove();
+      }
+    }
+    if (narrow.addEventListener) narrow.addEventListener("change", placed);
+    placed();
+  })();
+
   // Where the reader is: a line of light under the bar, and the section's tab.
   (() => {
     const bar = document.querySelector(".progress");

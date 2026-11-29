@@ -179,6 +179,36 @@ def test_on_a_narrow_window_the_sections_are_a_row_under_the_bar(site):
         expect(page.locator("#themes h2")).to_be_in_viewport()
 
 
+# The hero's parts in the order they are seen (from the top) and in the page's own.
+ORDER = """() => {
+    const parts = {title: '.hero h1', panel: '#live', lead: '.hero .lead',
+                   downloads: '.hero .actions', numbers: '.hero .numbers'};
+    const found = Object.entries(parts).map(([name, part]) => [name, document.querySelector(part)]);
+    const top = (one) => one[1].getBoundingClientRect().top;
+    const seen = [...found].sort((a, b) => top(a) - top(b));
+    const after = (a, b) => a[1].compareDocumentPosition(b[1]) & Node.DOCUMENT_POSITION_FOLLOWING;
+    const page = [...found].sort((a, b) => (after(a, b) ? -1 : 1));
+    return seen.map((one) => one[0]).join(' ') + ' | ' + page.map((one) => one[0]).join(' ');
+}"""
+
+
+def test_on_a_phone_the_panel_stands_under_the_headline_and_the_page_follows(site):
+    with opened(site, window=(390, 760)) as page:
+        # nobody installs from a phone: the panel first, then what it is and the downloads; and
+        # the page's own order is the one seen, for focus and a screen reader
+        phone = "title panel lead downloads numbers"
+        page.wait_for_function(f"({ORDER})() === '{phone} | {phone}'")
+        stage = page.locator("#live")
+        expect(stage.locator(".device")).to_be_in_viewport(ratio=1)
+        expect(stage).to_have_class(re.compile(r"\bis-live\b"), timeout=60_000)
+        # on a wide window the downloads lead again, and the panel went on drawing
+        page.set_viewport_size({"width": 1280, "height": 800})
+        wide = "title lead downloads panel numbers"
+        page.wait_for_function(f"({ORDER})() === '{wide} | {wide}'")
+        expect(stage).to_have_class(re.compile(r"\bis-live\b"))
+        expect(stage.locator(".live-stat")).to_have_text(re.compile(r"\d+ fps$"), timeout=20_000)
+
+
 def test_focus_shows_what_has_not_risen_into_view_yet(site):
     with opened(site) as page:
         # what is further down rises into place when it comes into view; focus that gets there
