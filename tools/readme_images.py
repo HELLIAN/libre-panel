@@ -493,7 +493,8 @@ def panels_picture(language: str, narrow: bool = False) -> Image.Image:
         return tuple(round(c + (v - c) * share) for c, v in zip(CARD, colour, strict=True))
 
     def kind(connects: str) -> str:
-        return "video" if "," in connects else "usb" if connects.startswith("USB") else "com"
+        video = "video" in connects.lower()  # ("USB, video mode", "USB, Videomodus")
+        return "video" if video else "usb" if connects.startswith("USB") else "com"
 
     room = card_w - 2 * pad - dot * 2 - 18
     cards = []

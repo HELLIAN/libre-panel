@@ -142,11 +142,14 @@ written beside the program (`site/live/licenses`). The time zones in the data ar
 machine's (zoneinfo's folders, else the `tzdata` package). The files are kept in the repository, as the pictures and clips
 are, and made anew for a release (RELEASING.md); the website's workflow only puts the site
 together. `panels.json` is held against the catalog by `tests/test_pages.py`: after a model is
-added or confirmed, `--only catalog` writes it anew. A confirmed model also moves to the
-verified ones in the lists by maker, which are written by hand: the READMEs' table of
-supported panels and the columns under the finder on both pages (the same test names each
-supported model's place in them). The READMEs show that table as a picture too, drawn of
-it: after a change to the table,
+added or confirmed, `--only catalog` writes it anew. The lists by maker are made of it:
+`python tools/panel_lists.py --write` writes the READMEs' table of supported panels and the
+columns under the finder on both pages (between their `<!-- panel-lists: ... -->` marks), a
+model among the verified ones when its `driver` is "supported"; `--check` says which are out
+of date, and so does the test. How each model is called, and in which maker's row, is kept in
+that tool's tables, in English and German, with what is not supported yet: a new model needs
+its line there (the test fails until every model of the catalog is in them once). The READMEs
+show that table as a picture too, drawn of it: after a change to the table,
 `python tools/readme_images.py --only panels.png panels-de.png panels-phone.png panels-phone-de.png`
 draws it anew (a picture of another table than the README's fails the test).
 

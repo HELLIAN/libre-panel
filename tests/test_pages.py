@@ -8,6 +8,7 @@ import json
 import re
 import shutil
 import struct
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -370,32 +371,6 @@ def test_on_a_phone_the_live_panel_starts_as_one_that_fills_the_width(pages):
         assert picture.size == size
 
 
-# How the lists of panels by maker (the READMEs' table, the website's columns) name each panel
-# the catalog calls supported: a word of its row, and what the row says of it (a size as in
-# English; where the two languages say it in words, both). A model that becomes supported
-# needs a line here, and the lists need it among the verified ones.
-VERIFIED = {
-    "turing-8.8-usb": ("Turing / TURZX", '8.8"'),
-    "turing-9.2-usb": ("Turing / TURZX", '9.2"'),
-    "turing-12.3-usb": ("Turing / TURZX", '12.3"'),
-    "turing-3.5": ("Turing Smart Screen", '3.5"'),
-    "turing-8.8": ("Turing Smart Screen", '8.8"'),
-    "jonsbo-zc360-screen": (
-        "JONSBO",
-        ("each screen its own panel", "jedes Display ein eigenes Panel"),
-    ),
-    "jonsbo-ds339": ("JONSBO", "DS339"),
-    "jonsbo-ds916": ("JONSBO", "DS916"),
-    "lianli-universal-8.8": ("Lian Li", 'Universal Screen 8.8"'),
-    "majesty-9.16": ("MAJESTY", '9.16"'),
-    "thermalright-trofeo-9.16": ("Thermalright", 'Trofeo Vision 9.16"'),
-    "waveshare-2.8-udisp": ("Waveshare", '2.8"'),
-    "weact-0.96": ("WeAct", '0.96"'),
-    "aigo-xingcanchen": ("AIGO", "Xingcanchen"),
-    "valkyrie-b360gt-vk": ("Valkyrie", "B360-GT VK"),
-}
-
-
 def listed(page: str) -> list[tuple[str, str, str]]:
     """The panels a README or a page of the website lists by maker: each row's maker, what it
     says is verified and what it says is not yet."""
@@ -411,31 +386,90 @@ def listed(page: str) -> list[tuple[str, str, str]]:
     ]
 
 
-def test_the_lists_of_panels_call_verified_what_the_catalog_calls_supported():
-    """A panel is verified when its owner's report says it runs: the catalog then calls it
-    supported (and `python tools/web_panel.py --only catalog` the finder's list), and the
-    READMEs' table and the website's columns list it among the verified, no longer among
-    those not yet."""
-    catalog = json.loads((LIVE / "panels.json").read_text(encoding="utf-8"))
-    assert set(VERIFIED) == {model["id"] for model in catalog if model["driver"] == "supported"}
+@pytest.fixture(scope="module")
+def panel_lists():
+    with pytest.MonkeyPatch.context() as patch:
+        patch.syspath_prepend(str(TOOLS))
+        import panel_lists
+
+        yield panel_lists
+
+
+def test_the_lists_of_panels_by_maker_are_as_the_tool_writes_them(panel_lists, tmp_path):
+    """The READMEs' table of supported panels and the website's columns by maker are written
+    by tools/panel_lists.py from the catalog: after a model is added or confirmed,
+    `python tools/web_panel.py --only catalog` and `python tools/panel_lists.py --write`."""
+    assert panel_lists.stale() == []
+    for page in (*panel_lists.READMES, *panel_lists.SITE):
+        assert len(listed(page)) >= 17, page
+        (tmp_path / page).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / page, tmp_path / page)
+    # a list changed by hand is told
+    readme = tmp_path / "README.md"
+    readme.write_text(readme.read_text("utf-8").replace('9.2", 12.3"', '9.2"'), "utf-8")
+    assert panel_lists.stale(root=tmp_path) == ["README.md: table"]
+
+
+def test_every_model_of_the_catalog_is_worded_once_in_each_list(panel_lists):
+    drivers = panel_lists.catalog()
+    for rows in (panel_lists.README_ROWS, panel_lists.SITE_ROWS):
+        named = Counter(
+            model
+            for row in rows.values()
+            for panel in row.panels
+            for model in panel_lists.ids(panel)
+        )
+        assert named == Counter(set(drivers)), sorted(set(named) ^ set(drivers))
+    for order in panel_lists.SITE_ORDER.values():
+        assert sorted(order) == sorted(panel_lists.SITE_ROWS)
+    # a model new to the catalog cannot be left out of the lists
+    with pytest.raises(ValueError, match="new-model is in the table 0 times"):
+        panel_lists.lists({**drivers, "new-model": "unverified"})
+    # how a row says its panels connect is what the catalog says of them: a COM port for a
+    # serial panel, USB for the others (the README's JONSBO row has both)
+    ports = panel_lists.serial()
+    assert "jonsbo-ds916" in ports and "jonsbo-ds339" not in ports
+    for rows in (panel_lists.README_ROWS, panel_lists.SITE_ROWS):
+        assert panel_lists.misconnected(rows, ports) == []
+    assert panel_lists.misconnected(panel_lists.README_ROWS, ports - {"jonsbo-ds916"}) == [
+        "jonsbo says 'USB, DS916 as COM port': its serial panels []",
+        "jonsbo says 'USB, DS916 als COM-Port': its serial panels []",
+    ]
+
+
+def test_a_models_column_follows_its_driver(panel_lists):
+    """Each model stands among the verified in the lists when the catalog calls it supported,
+    among those not yet verified otherwise, and moves when it is confirmed."""
+    drivers = panel_lists.catalog()
     lists = (
-        ("README.md", 0),
-        ("README.de.md", 1),
-        ("site/index.html", 0),
-        ("site/de/index.html", 1),
+        ("README.md", 0, panel_lists.README_ROWS),
+        ("README.de.md", 1, panel_lists.README_ROWS),
+        ("site/index.html", 0, panel_lists.SITE_ROWS),
+        ("site/de/index.html", 1, panel_lists.SITE_ROWS),
     )
-    for page, german in lists:
-        rows = listed(page)
-        assert len(rows) >= 17, page
-        for model, (word, mark) in VERIFIED.items():
-            if isinstance(mark, tuple):
-                mark = mark[german]
-            elif german:
-                mark = re.sub(r"(\d)\.(\d)", r"\1,\2", mark)
-            verified = [f"{maker} {said}" for maker, said, _ in rows if word in f"{maker} {said}"]
-            assert any(mark in said for said in verified), (page, model, mark)
-            not_yet = [later for maker, said, later in rows if word in f"{maker} {said}"]
-            assert not any(mark in later for later in not_yet), (page, model, mark)
+    for page, language, rows in lists:
+        shown = listed(page)
+        for row in rows.values():
+            name = panel_lists.said(row.name, language)
+            yes = [said for maker, said, _ in shown if maker == name]
+            no = [later for maker, _, later in shown if maker == name]
+            for panel in row.panels:
+                family = f"(?:{panel[2]} )?" if len(panel) > 2 else ""
+                words = re.escape(panel_lists.said(panel[1], language))
+                each = re.compile(rf"(?:^|[,;] ){family}{words}(?:$|[,;] )")
+                supported = {drivers[model] for model in panel_lists.ids(panel)} == {"supported"}
+                assert any(map(each.search, yes)) == supported, (page, panel)
+                assert any(map(each.search, no)) != supported, (page, panel)
+    # confirmed, a model moves to the verified ones, in its place among its row's panels
+    made = panel_lists.lists({**drivers, "turing-2.1-usb": "supported", "vmax-4.6": "supported"})
+    table = made["README.md"]["table"]
+    assert '| **Turing / TURZX** | 2.1" round, 8.8", 9.2", 12.3" | 1.6", 2.8" round,' in table
+    assert '| **VMAX** | 4.6" | – | USB |' in table
+    assert "<b>VMAX</b>" in made["site/de/index.html"]["verified"]
+    assert "<b>VMAX</b>" not in made["site/de/index.html"]["unverified"]
+    # panels named together are confirmed together, or named apart
+    with pytest.raises(ValueError, match="name them apart"):
+        panel_lists.lists({**drivers, "beadapanel-2": "supported"})
 
 
 def test_the_readmes_picture_of_every_panel_shows_the_panels_the_live_panel_offers(pages):

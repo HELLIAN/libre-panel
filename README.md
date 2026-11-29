@@ -405,11 +405,13 @@ Find yours by name, size, port or USB id with the
 <summary><b>The same as a table</b>, to search and to copy</summary>
 <br>
 
+<!-- panel-lists: table (written by tools/panel_lists.py) -->
+
 | Brand | Verified on real panels | Supported, not yet verified | Connects as |
 |---|---|---|---|
 | **Turing / TURZX** | 8.8", 9.2", 12.3" | 1.6", 2.1" round, 2.8" round, 4.6", 5.2", 8" | USB, video mode |
 | **Turing Smart Screen** | 3.5", 8.8" | 2.1" round, 5" | COM port |
-| **JONSBO** | ZC-360, each screen its own panel; DS339, DS916 | ZC-360 as one picture, TF3-360SC | USB |
+| **JONSBO** | ZC-360, each screen its own panel; DS339, DS916 | ZC-360 as one picture, TF3-360SC | USB, DS916 as COM port |
 | **Waveshare USB Monitor** | 2.8", as a USB display | – | USB |
 | **UsbPCMonitor** | – | 3.5", 5", 7" | COM port |
 | **XuanFang** | – | 3.5" | COM port |
@@ -427,6 +429,8 @@ Find yours by name, size, port or USB id with the
 
 **Not supported yet:** GUITION 3.5", Fuldho 3.5", AX206 picture frames, and Lian Li's TL LCD,
 Galahad II LCD and Lancool 207.
+
+<!-- panel-lists: end -->
 
 </details>
 
