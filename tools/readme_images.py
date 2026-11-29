@@ -22,6 +22,7 @@ import argparse
 import base64
 import contextlib
 import functools
+import hashlib
 import io
 import json
 import math
@@ -33,8 +34,10 @@ import tempfile
 import threading
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL.PngImagePlugin import PngInfo
 
 # this checkout's Libre Panel draws them: lp-check, built in rust/ (tools/lp_check.py)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -82,6 +85,14 @@ BUTTONS = {
     "button-windows-de.png": ("de", "setup"), "button-linux-de.png": ("de", "appimage"),
     "button-live-de.png": ("de", "live"),
 }  # fmt: skip
+# The READMEs' table of supported panels as a picture, drawn of the table itself (which
+# stays in the README, folded away under it): in each README's language, and for a narrow
+# window, where the wide one's words would be too small to read. (language, narrow)
+PANEL_LISTS = {
+    "panels.png": ("en", False), "panels-de.png": ("de", False),
+    "panels-phone.png": ("en", True), "panels-phone-de.png": ("de", True),
+}  # fmt: skip
+READMES = {"en": "README.md", "de": "README.de.md"}
 # What the button to the live panel says: its line, and the small one under it.
 LIVE_BUTTON = {
     "en": ("Try it live", "The real renderer, in your browser"),
@@ -96,7 +107,7 @@ def pictures() -> list[str]:
     website may show from docs/images."""
     return (
         [f"{theme_id}.png" for theme_id in THEMES] + list(ON_PANELS) + list(COMPOSED)
-        + list(APP_SHOTS) + list(TILES) + list(BUTTONS) + list(ICONS)
+        + list(APP_SHOTS) + list(TILES) + list(BUTTONS) + list(ICONS) + list(PANEL_LISTS)
     )  # fmt: skip
 
 
@@ -423,6 +434,152 @@ def live_panels() -> Image.Image:
     _, y = put("round", x, edge, side)
     _, y = put("small", x, y + 36, side)
     put("stick", x + (side - 160) // 2, foot - 80 - 2 * border, 160)
+    return img.convert("RGB")
+
+
+def panels_table(language: str) -> dict[str, Any]:
+    """The README's table of supported panels: the words over its columns of panels (verified,
+    not yet verified), its rows (the maker, the verified ones, the others, how they connect;
+    "–" where there are none), and the sentence of what is not supported yet (its first words,
+    the rest)."""
+    text = (ROOT / READMES[language]).read_text(encoding="utf-8")
+    table = re.search(r"^\| (?:Brand|Marke) \|(.*)\|\n\|[-|]+\|\n((?:\|.*\n)+)", text, re.M)
+    missing = re.search(r"^\*\*([^*\n]+):\*\* ((?:.+\n)+?)\n", text[table.end() :], re.M)
+    assert table and missing, f"{READMES[language]}: no table of supported panels"
+    head = [cell.strip() for cell in table.group(1).split("|")]
+    rows = re.findall(r"^\| \*\*(.+?)\*\* \| (.*?) \| (.*?) \| (.*?) \|$", table.group(2), re.M)
+    return {"head": head[:2], "rows": rows,
+            "none": (missing.group(1), " ".join(missing.group(2).split()))}  # fmt: skip
+
+
+def panels_digest(language: str) -> str:
+    """What the table says, as one word: kept in each picture drawn of it (PNG text
+    "libre-panel-table"), so that a picture of an older table can be told from the table."""
+    said = json.dumps(panels_table(language), ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(said.encode("utf-8")).hexdigest()
+
+
+def panels_picture(language: str, narrow: bool = False) -> Image.Image:
+    """The README's table of supported panels as a picture: a card for each maker with how
+    its panels connect, the ones verified on real panels by a lit dot and the ones supported
+    but not yet verified by a ring; over them what dot and ring mean, and last what is not
+    supported yet. Three cards abreast, or one under another for a ``narrow`` window."""
+    said = panels_table(language)
+    w, edge, gap, pad = (1000, 40, 22, 30) if narrow else (2000, 56, 28, 34)
+    columns = 1 if narrow else 3
+    name_font = font("Barlow-SemiBold", 44 if narrow else 40)
+    body = font("Barlow-Medium", 36 if narrow else 31)
+    chip_font = font("Barlow-SemiBold", 28 if narrow else 25)
+    legend = font("Barlow-Medium", 34 if narrow else 30)
+    line, dot = round(body.size * 1.32), round(body.size * 0.42)
+    card_w = (w - 2 * edge - (columns - 1) * gap) // columns
+    measure = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    ok, later, quiet = (52, 211, 153), (245, 196, 107), (122, 135, 153)
+    CARD = (14, 20, 27)  # noqa: N806
+    chips = {"video": ACCENT, "usb": (163, 174, 255), "com": (160, 174, 194)}
+
+    def wrapped(text: str, room: float, fnt: ImageFont.FreeTypeFont) -> list[str]:
+        lines = [""]
+        for word in text.split():
+            longer = f"{lines[-1]} {word}".strip()
+            if not lines[-1] or measure.textlength(longer, font=fnt) <= room:
+                lines[-1] = longer
+            else:
+                lines.append(word)
+        return lines
+
+    def tinted(colour: tuple[int, int, int], share: float) -> tuple[int, ...]:
+        """``colour`` over a card, ``share`` of it showing."""
+        return tuple(round(c + (v - c) * share) for c, v in zip(CARD, colour, strict=True))
+
+    def kind(connects: str) -> str:
+        return "video" if "," in connects else "usb" if connects.startswith("USB") else "com"
+
+    room = card_w - 2 * pad - dot * 2 - 18
+    cards = []
+    for maker, verified, others, connects in said["rows"]:
+        chip_w = measure.textlength(connects, font=chip_font) + 28
+        name = wrapped(maker, card_w - 2 * pad - chip_w - 16, name_font)
+        parts = [(colour, wrapped(text, room, body))
+                 for colour, text in ((ok, verified), (later, others)) if text != "–"]  # fmt: skip
+        height = (pad + len(name) * round(name_font.size * 1.18) + 14
+                  + sum(len(lines) * line + 10 for _, lines in parts) + pad - 10)  # fmt: skip
+        cards.append((height, maker, name, connects, parts))
+    title, rest = said["none"]
+    none = wrapped(rest, card_w - 2 * pad, body)
+    none_h = pad + round(name_font.size * 1.18) + 14 + len(none) * line + pad
+    rows = [cards[i : i + columns] for i in range(0, len(cards), columns)]
+    spare = columns - len(rows[-1])  # (the last row's room: what is not supported goes there)
+    heights = [max(card[0] for card in row) for row in rows]
+    if spare:
+        heights[-1] = max(heights[-1], none_h)
+    top = edge + round(legend.size * 1.3) + (30 if narrow else 36)
+    if narrow:  # (dot and ring, each on a line of its own)
+        top += round(legend.size * 1.5)
+    h = top + sum(heights) + gap * (len(heights) - 1) + (0 if spare else gap + none_h) + edge
+    img = background(w, h, glow=(0.5, 0.0)).convert("RGBA")
+    d = ImageDraw.Draw(img)
+
+    def sign(x: float, y: float, colour: tuple[int, int, int], lit: bool, r: int) -> None:
+        box = [x, y - r, x + 2 * r, y + r]
+        if lit:
+            d.ellipse(box, fill=(*colour, 255))
+        else:
+            d.ellipse(box, outline=(*colour, 255), width=max(3, r // 3))
+
+    # what dot and ring mean
+    x, y = edge + 6, edge + legend.size // 2
+    for number, (colour, words) in enumerate(zip((ok, later), said["head"], strict=True)):
+        sign(x, y, colour, number == 0, dot + 2)
+        d.text((x + 2 * dot + 20, y), words, font=legend, fill=(*TX_1, 255), anchor="lm")
+        if narrow:
+            x, y = edge + 6, y + round(legend.size * 1.5)
+        else:
+            x += 2 * dot + 20 + d.textlength(words, font=legend) + 70
+
+    def card(x: int, y: int, height: int, dim: bool = False) -> None:
+        d.rounded_rectangle([x, y, x + card_w, y + height], 22,
+                            fill=(10, 14, 19, 255) if dim else (*CARD, 255),
+                            outline=(29, 39, 51, 255), width=2)  # fmt: skip
+
+    y = top
+    for row, height in zip(rows, heights, strict=True):
+        for column, (_, _maker, name, connects, parts) in enumerate(row):
+            x = edge + column * (card_w + gap)
+            card(x, y, height)
+            at = y + pad
+            for each in name:
+                d.text((x + pad, at), each, font=name_font, fill=(*TX_1, 255))
+                at += round(name_font.size * 1.18)
+            colour = chips[kind(connects)]
+            chip_w = d.textlength(connects, font=chip_font) + 28
+            chip_h = chip_font.size + 18
+            box = [x + card_w - pad - chip_w, y + pad + 2, x + card_w - pad, y + pad + 2 + chip_h]
+            d.rounded_rectangle(box, chip_h // 2, fill=(*tinted(colour, 0.13), 255),
+                                outline=(*tinted(colour, 0.42), 255), width=2)  # fmt: skip
+            d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), connects, font=chip_font,
+                   fill=(*colour, 255), anchor="mm")  # fmt: skip
+            at += 14
+            for colour, lines in parts:
+                lit = colour == ok
+                sign(x + pad, at + line / 2 - 2, colour, lit, dot)
+                for each in lines:
+                    d.text((x + pad + 2 * dot + 18, at), each, font=body,
+                           fill=(*(TX_1 if lit else (190, 202, 218)), 255))  # fmt: skip
+                    at += line
+                at += 10
+        y += height + gap
+    # what is not supported yet: beside the last makers where there is room, else under them
+    if spare:
+        x, y, height = edge + len(rows[-1]) * (card_w + gap), y - gap - heights[-1], heights[-1]
+    else:
+        x, height = edge, none_h
+    card(x, y, height, dim=True)
+    d.text((x + pad, y + pad), title, font=name_font, fill=(*quiet, 255))
+    at = y + pad + round(name_font.size * 1.18) + 14
+    for each in none:
+        d.text((x + pad, at), each, font=body, fill=(*quiet, 255))
+        at += line
     return img.convert("RGB")
 
 
@@ -1364,6 +1521,11 @@ def main() -> None:
             editor_shots(out)
         except ImportError:
             print("Playwright is not installed: the editor pictures are left as they are")
+    for name, (language, narrow) in PANEL_LISTS.items():
+        if wanted(name):
+            told = PngInfo()
+            told.add_text("libre-panel-table", panels_digest(language))
+            panels_picture(language, narrow).save(out / name, optimize=True, pnginfo=told)
     for name, icon in ICONS.items():
         if wanted(name):
             (out / name).write_text(icon_tile(icon), encoding="utf-8")

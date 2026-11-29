@@ -405,6 +405,17 @@ zur Seite, wenn seine Messwerte fehlen, und kostet nichts, solange kein Theme es
 Finde deins nach Name, Größe, Anschluss oder USB-ID mit dem
 [Panel-Finder](https://syntensa.github.io/libre-panel/de/#panels) auf der Website, oder in dieser Liste nach Hersteller.
 
+<p>
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/images/panels-phone-de.png">
+    <img src="docs/images/panels-de.png" width="100%" alt="Die Panels, die Libre Panel ansteuert, nach Hersteller, jeweils mit ihrem Anschluss: mit leuchtendem Punkt die auf echten Panels verifizierten, mit Ring die unterstützten, noch nicht verifizierten. Dasselbe folgt als Tabelle.">
+  </picture>
+</p>
+
+<details>
+<summary><b>Dasselbe als Tabelle</b>, zum Suchen und Kopieren</summary>
+<br>
+
 | Marke | Verifiziert auf echten Panels | Unterstützt, noch nicht verifiziert | Verbunden als |
 |---|---|---|---|
 | **Turing / TURZX** | 8,8", 9,2", 12,3" | 1,6", 2,1" rund, 2,8" rund, 4,6", 5,2", 8" | USB, Videomodus |
@@ -427,6 +438,8 @@ Finde deins nach Name, Größe, Anschluss oder USB-ID mit dem
 
 **Noch nicht unterstützt:** GUITION 3,5", Fuldho 3,5", AX206-Bilderrahmen sowie TL LCD,
 Galahad II LCD und Lancool 207 von Lian Li.
+
+</details>
 
 **Du hast ein unverifiziertes?** Der Panel-Test in der App (*Zustand → Diagnose*, oder
 `libre-panel doctor`) prüft es von Anfang bis Ende und schreibt einen Bericht ohne
