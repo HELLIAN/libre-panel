@@ -2,9 +2,12 @@
 // rust/web) drawing the app's themes into the page's canvas, off the page's thread.
 //
 // The program is WebAssembly on WASI. What it reads is in memory here: the app's themes and
-// fonts and the demo's readings (panel.pack.gz, tools/web_panel.py); its clock is the
-// visitor's; it writes nothing. The page tells it which theme on which panel, the load, and
-// when to draw (site.js): nothing is drawn while the panel is out of sight.
+// fonts and the demo's readings (panel.pack.gz, tools/web_panel.py); its clock and its time
+// zone are the visitor's; it writes nothing. The page tells it which theme on which panel,
+// the load, and when to draw (site.js): nothing is drawn while the panel is out of sight.
+//
+// What only some themes read and is heavy (the earth's maps) is not in the pack: the pack
+// lists it (later.json), and it is fetched when such a theme is first shown.
 "use strict";
 
 // -- a WASI (preview 1) for a program that only reads ---------------------------------------
@@ -16,7 +19,8 @@ function makeWasi(files, options) {
   const ERR = { ok: 0, badf: 8, inval: 28, noent: 44, nosys: 52, notdir: 54 };
   const DIR = 3, FILE = 4, CHAR = 2;
   const dirs = new Map([["/", new Set()]]);
-  for (const path of files.keys()) {
+  /// A file's folders, from the top down to its own: what a listing and a stat find.
+  function listed(path) {
     const parts = path.split("/").filter(Boolean);
     let at = "/";
     for (let i = 0; i < parts.length; i++) {
@@ -25,6 +29,7 @@ function makeWasi(files, options) {
       if (i < parts.length - 1 && !dirs.has(at)) dirs.set(at, new Set());
     }
   }
+  for (const path of files.keys()) listed(path);
   const open = new Map([[3, { path: "/", dir: true, pos: 0 }]]);
   const encoder = new TextEncoder(), decoder = new TextDecoder();
   let nextFd = 4;
@@ -212,6 +217,7 @@ function makeWasi(files, options) {
       memory = instance.exports.memory;
       if (instance.exports._initialize) instance.exports._initialize();
     },
+    listed,
   };
 }
 
@@ -239,6 +245,20 @@ function unpack(data) {
   return files;
 }
 
+/// A time zone's file (TZif, version 1) for a zone that keeps one offset from UTC, in seconds
+/// east of it: 44 bytes of header (the name, the version and six counts), then one kind of
+/// time (its offset, no summer time, its name the first) and the letters of that name.
+function fixedZone(seconds) {
+  const data = new Uint8Array(44 + 6 + 4);
+  const view = new DataView(data.buffer);
+  data.set([0x54, 0x5a, 0x69, 0x66]); // "TZif"
+  view.setUint32(36, 1); // kinds of time
+  view.setUint32(40, 4); // letters of names
+  view.setInt32(44, seconds);
+  data.set([0x2d, 0x30, 0x30, 0], 50); // "-00": a zone without a name of its own
+  return data;
+}
+
 /// A file of the site as its bytes; one that is gzip (a server may have opened it already)
 /// opened here.
 async function fetched(url) {
@@ -255,6 +275,13 @@ async function fetched(url) {
 /// The program started on its files: what the page asks of it, as functions.
 async function makePanel(program, files, options) {
   options = options || {};
+  // The visitor's time zone, where a computer keeps its own: what a theme works out of the
+  // moment itself (the earth's light, the time in other places) starts from the visitor's
+  // clock. It keeps the offset that clock has now.
+  if (!files.has("/etc/localtime")) {
+    const east = "offset" in options ? options.offset : -new Date().getTimezoneOffset() * 60;
+    files.set("/etc/localtime", fixedZone(east));
+  }
   const wasi = makeWasi(files, options);
   const { instance } = await WebAssembly.instantiate(program, wasi.imports);
   wasi.start(instance);
@@ -279,6 +306,14 @@ async function makePanel(program, files, options) {
     /// A theme on a panel; what is shown: {theme, width, height, round, transition}.
     show(what, now) { return asked(x.lp_show, what, now); },
     load(value) { x.lp_load(value); },
+    /// A file that came after the start: the program finds it from now on.
+    add(path, data) {
+      files.set(path, data);
+      wasi.listed(path);
+    },
+    /// What went wrong while the theme on show drew, each once (a widget left out, a picture
+    /// not read).
+    warnings: () => (x.lp_warnings && !x.lp_warnings() ? JSON.parse(said()) : []),
     /// The processor's load the panel shows, 0 to 1; below 0 where it has none.
     level: () => (x.lp_level ? x.lp_level() : -1),
     /// The frame at `now` (seconds): its RGBA pixels in the program's memory, for at once.
@@ -438,8 +473,50 @@ if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScop
   let running = false, timer = 0, interval = 40, due = 0;
   let shown = null;
   let times = [], drawn = 0, since = 0, level = -1;
+  // The program's clock (what its motion goes by) is the worker's, less the time it stood
+  // still: while a theme was opened and its first frame made. That frame takes many times a
+  // later one (the theme's letters and lights are made for the first time, up to half a
+  // second), and a clock that went on meanwhile would be past the beginning of the
+  // transition into the theme, or past all of a short one, before its second frame.
+  let stood = 0, opening = false;
+  const clock = (ms) => (ms - stood) / 1000;
 
   const tell = (message, transfer) => self.postMessage(message, transfer || []);
+
+  // What comes later (the pack's later.json), by the kind of widget that reads it: its
+  // files with their lengths, and the themes with such a widget, by their folders' names.
+  let base = "", later = {}, choice = 0;
+  const here = new Set(), coming = new Map();
+
+  /// The files `theme` reads that are not here yet, each with its length. The program
+  /// chooses the theme's version for the panel's size, so what any version of it reads is
+  /// asked for.
+  function missing(theme) {
+    const found = new Map();
+    for (const { files, themes } of Object.values(later)) {
+      if (!themes.some((name) => name === theme || name.startsWith(theme + "-"))) continue;
+      for (const [path, bytes] of Object.entries(files)) if (!here.has(path)) found.set(path, bytes);
+    }
+    return found;
+  }
+
+  /// A file of the site into the program's files, fetched once (again after it failed).
+  function bring(path) {
+    if (!coming.has(path)) {
+      const fetching = fetched(base + path).then(
+        (data) => {
+          panel.add("/" + path, data);
+          here.add(path);
+        },
+        (error) => {
+          coming.delete(path);
+          throw error;
+        },
+      );
+      coming.set(path, fetching);
+    }
+    return coming.get(path);
+  }
 
   function draw() {
     timer = 0;
@@ -447,7 +524,7 @@ if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScop
     const began = performance.now();
     let frame;
     try {
-      frame = panel.frame(began / 1000, wallClock());
+      frame = panel.frame(clock(began), wallClock());
     } catch (error) {
       running = false;
       tell({ type: "error", message: String(error.message || error) });
@@ -487,8 +564,15 @@ if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScop
     // late does not slow the beat), and never without its rest
     const now = performance.now();
     const spent = now - began;
-    if (due < began - interval) due = began; // (begun anew, or fallen behind)
-    due = Math.max(due + interval, now + spent * REST);
+    if (opening) {
+      // (a theme's first frame: the clock stood still for it, and the next follows on the beat)
+      opening = false;
+      stood += spent;
+      due = now + interval;
+    } else {
+      if (due < began - interval) due = began; // (begun anew, or fallen behind)
+      due = Math.max(due + interval, now + spent * REST);
+    }
     timer = setTimeout(draw, due - now);
   }
 
@@ -522,7 +606,11 @@ if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScop
         fetched(message.base + "panel.pack.gz"),
       ]);
       const loaded = performance.now();
-      panel = await makePanel(program, unpack(pack), { language: message.language });
+      const files = unpack(pack);
+      panel = await makePanel(program, files, { language: message.language });
+      base = message.base;
+      const list = files.get("/later.json");
+      if (list) later = JSON.parse(new TextDecoder().decode(list));
       tell({
         type: "ready",
         bytes: program.length + pack.length,
@@ -531,19 +619,18 @@ if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScop
       });
     },
     show(message) {
-      const began = performance.now();
-      const before = shown;
-      shown = panel.show(message.what, began / 1000);
-      // (another shape: the light is laid out anew; the same: it follows the change softly)
-      fresh = !before || before.width !== shown.width || before.height !== shown.height;
-      // the first frame at once: the page shows the theme as soon as it is there
-      const wasRunning = running;
-      running = true;
-      if (timer) clearTimeout(timer);
-      draw();
-      running = wasRunning;
-      pace();
-      tell({ type: "shown", shown, ms: Math.round(performance.now() - began), id: message.id });
+      const mine = ++choice;
+      const files = missing(message.what.theme);
+      if (!files.size) return reveal(message);
+      // Its pictures first: the panel goes on with what it shows until they are here, and a
+      // newer choice takes this one's place. Without them (a connection that broke) the theme
+      // shows what it can, as the renderer draws it wherever a picture is missing.
+      const bytes = [...files.values()].reduce((sum, each) => sum + each, 0);
+      tell({ type: "fetching", id: message.id, bytes });
+      const then = () => {
+        if (mine === choice) inTurn(() => reveal(message), message.id);
+      };
+      Promise.all([...files.keys()].map(bring)).then(then, then);
     },
     load(message) { panel.load(message.value); },
     glow(message) { glowing = Boolean(message.on); },
@@ -554,15 +641,42 @@ if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScop
     },
   };
 
+  /// A theme on a panel, with the app's transition from what the panel shows.
+  function reveal(message) {
+    const began = performance.now();
+    const before = shown;
+    shown = panel.show(message.what, clock(began));
+    stood += performance.now() - began;
+    // (another shape: the light is laid out anew; the same: it follows the change softly)
+    fresh = !before || before.width !== shown.width || before.height !== shown.height;
+    // the first frame at once: the page shows the theme as soon as it is there
+    const wasRunning = running;
+    running = true;
+    opening = true;
+    if (timer) clearTimeout(timer);
+    draw();
+    opening = false; // (a frame that failed)
+    running = wasRunning;
+    pace();
+    tell({ type: "shown", shown, ms: Math.round(performance.now() - began), id: message.id });
+    // (and what it could not draw, once it has drawn a while: for whoever looks after the page)
+    const mine = choice;
+    setTimeout(() => {
+      if (mine !== choice || !panel) return;
+      const warnings = panel.warnings();
+      if (warnings.length) tell({ type: "warned", theme: shown.theme, warnings, id: message.id });
+    }, 3000);
+  }
+
+  // In turn: a theme is not shown before the program has started.
   let queue = Promise.resolve();
+  function inTurn(work, id) {
+    queue = queue.then(work).catch((error) => tell({ type: "error", message: String(error.message || error), id }));
+  }
   self.onmessage = (event) => {
     const handler = handlers[event.data.type];
-    if (!handler) return;
-    // (in turn: a theme is not shown before the program has started)
-    queue = queue
-      .then(() => handler(event.data))
-      .catch((error) => tell({ type: "error", message: String(error.message || error), id: event.data.id }));
+    if (handler) inTurn(() => handler(event.data), event.data.id);
   };
 }
 
-if (typeof module !== "undefined") module.exports = { makeWasi, unpack, makePanel, wallClock };
+if (typeof module !== "undefined") module.exports = { makeWasi, unpack, makePanel, wallClock, fixedZone };

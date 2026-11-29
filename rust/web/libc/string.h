@@ -1,4 +1,4 @@
-/* What FreeType asks of <string.h>. */
+/* What FreeType and libjpeg ask of <string.h>. */
 #ifndef LP_STRING_H
 #define LP_STRING_H
 #include <stddef.h>

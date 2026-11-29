@@ -1,17 +1,23 @@
 """Make the website's live panel: Libre Panel's renderer for a browser, and what it shows.
 
-    python tools/web_panel.py [--freetype DIR] [--out site/live] [--only program|data|catalog]
+    python tools/web_panel.py [--freetype DIR] [--jpeg DIR] [--out site/live]
+                              [--only program|data|catalog]
 
 The website's panel is no clip: the page runs the crates that draw a panel's frames, built as
 WebAssembly (rust/web, docs/WEBSITE.md). This makes its three files in site/live:
 
-- panel.wasm.gz: the program. FreeType, which the app loads as a library where it runs, is
-  compiled into it from its sources (the release the app's downloads carry, fetched from
-  FreeType's own site and checked; ``--freetype`` names a folder that has them already).
+- panel.wasm.gz: the program. FreeType and libjpeg-turbo's decoder, which the app loads as
+  libraries where it runs, are compiled into it from their sources (the releases the app's
+  downloads carry, fetched from their own sites and checked; ``--freetype`` and ``--jpeg``
+  name folders that have them already). Their licences go beside it, into licenses/, as the
+  app's downloads carry them.
 - panel.pack.gz: the files it reads, kept in memory by the page: the app's themes and fonts,
-  the German words, and the demo's readings as the app itself tells them (lp-check, built in
-  rust/): a snapshot with its histories, four minutes of it second by second, and the
-  pictures of what plays.
+  the German words, the time zones of a world clock's places, and the demo's readings as the
+  app itself tells them (lp-check, built in rust/): a snapshot with its histories, four
+  minutes of it second by second, and the pictures of what plays. It also lists what is too
+  heavy to load for every visitor (later.json: the earth's maps, for the themes with a
+  globe); the page fetches those when such a theme is first shown, from where the website's
+  build puts them (tools/check_pages.py).
 - panels.json: the catalog of the panels, for the page's panel finder (``--only catalog``
   writes it alone, after a model was added or confirmed).
 
@@ -56,6 +62,34 @@ FREETYPE_SOURCES = (
     "truetype/truetype.c", "sfnt/sfnt.c", "psnames/psnames.c", "smooth/smooth.c",
     "raster/raster.c", "autofit/autofit.c", "gzip/ftgzip.c",
 )  # fmt: skip
+# libjpeg-turbo as the app's downloads carry it: its sources, from its own releases.
+JPEG = "3.2.0"
+JPEG_URL = (
+    "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/"
+    f"{JPEG}/libjpeg-turbo-{JPEG}.tar.gz"
+)
+JPEG_SHA256 = "6f30092cef9fb839779646608f4ee14ae3cbac989c47fa05e841b0841f09878e"
+# What reads a picture of 8 bits a sample, as its own build lists it. That build makes these
+# for 12 and 16 bits too (rust/web/jpeg/absent.c stands in their place), and what writes a
+# picture: the website has no use for either.
+JPEG_SOURCES = (
+    "jcomapi.c", "jerror.c", "jmemmgr.c", "jmemnobs.c", "jdapimin.c", "jdhuff.c", "jdphuff.c",
+    "jdlhuff.c", "jdinput.c", "jdmarker.c", "jdmaster.c", "wrapper/jutils-8.c",
+    "wrapper/jdapistd-8.c", "wrapper/jdcoefct-8.c", "wrapper/jdcolor-8.c",
+    "wrapper/jddctmgr-8.c", "wrapper/jddiffct-8.c", "wrapper/jdlossls-8.c",
+    "wrapper/jdmainct-8.c", "wrapper/jdmerge-8.c", "wrapper/jdpostct-8.c",
+    "wrapper/jdsample-8.c", "wrapper/jidctflt-8.c", "wrapper/jidctfst-8.c",
+    "wrapper/jidctint-8.c", "wrapper/jidctred-8.c", "wrapper/jquant1-8.c",
+    "wrapper/jquant2-8.c",
+)  # fmt: skip
+# The licences of the two, by the names the app's downloads give them: where each is in its
+# sources.
+LICENCES = {
+    "LICENSE-freetype.txt": "LICENSE.TXT",
+    "FTL-freetype.txt": "docs/FTL.TXT",
+    "LICENSE-libjpeg-turbo.md": "LICENSE.md",
+    "README-libjpeg.ijg": "README.ijg",
+}
 
 # The demo the panel shows: from this moment on (a Friday morning; the page's own clock is on
 # the panel), a second a row. The same moment each time: the same files unless the app's demo
@@ -69,6 +103,14 @@ HISTORY = 900
 FONTS = ("Barlow-Regular", "Barlow-Medium", "Barlow-SemiBold", "Barlow-Bold",
          "BarlowCondensed-Medium", "BarlowCondensed-SemiBold")  # fmt: skip
 LANGUAGES = ("en", "de")
+# The places a world clock shows where a theme names none (the modules' default_items for
+# "world"), and where the program looks a time zone up (the first of zoneinfo's folders).
+ZONES = ("America/New_York", "Europe/London", "Asia/Tokyo", "Australia/Sydney")
+ZONEINFO = "usr/share/zoneinfo"
+# What a kind of widget reads that the pack leaves to be fetched when a theme with one is
+# shown: a folder under data/. The earth's four maps are 1.2 MB, half as much again as the
+# rest of the data, for one theme of seventeen.
+LATER = {"earth": "assets/earth"}
 PACK_MAGIC = b"LPK1"
 
 
@@ -81,52 +123,65 @@ def said(command: list[str], **kwargs: Any) -> None:
 # -- the program -------------------------------------------------------------------------------
 
 
-def freetype_sources(work: Path, given: Path | None) -> Path:
-    """FreeType's sources: the folder given, else its release fetched and checked."""
+def sources(work: Path, given: Path | None, name: str, url: str, sha256: str, holds: str) -> Path:
+    """A library's sources (``holds``: a file of theirs): the folder given, else its release
+    fetched and checked."""
     if given is not None:
-        if not (given / "src" / "base" / "ftbase.c").is_file():
-            raise SystemExit(f"{given} does not hold FreeType's sources")
+        if not (given / holds).is_file():
+            raise SystemExit(f"{given} does not hold the sources of {name}")
         return given
-    archive = work / f"freetype-{FREETYPE}.tar.xz"
-    with urllib.request.urlopen(FREETYPE_URL, timeout=120) as answer:
+    with urllib.request.urlopen(url, timeout=120) as answer:
         data = answer.read()
-    if hashlib.sha256(data).hexdigest() != FREETYPE_SHA256:
-        raise SystemExit(f"{FREETYPE_URL} is not the file this was written for (its SHA-256)")
+    if hashlib.sha256(data).hexdigest() != sha256:
+        raise SystemExit(f"{url} is not the file this was written for (its SHA-256)")
+    archive = work / url.rsplit("/", 1)[1]
     archive.write_bytes(data)
     with tarfile.open(archive) as files:
         files.extractall(work, filter="data")
-    return work / f"freetype-{FREETYPE}"
+    return work / name
 
 
-def build_freetype(sources: Path, out: Path) -> None:
-    """libfreetype.a in ``out``, for WebAssembly: each part compiled against the few C headers
-    of rust/web/freetype (the WASI target's C library comes with Rust, without headers)."""
+def library(out: Path, name: str, files: list[Path], flags: list[str]) -> None:
+    """lib``name``.a in ``out``, for WebAssembly: each file compiled against the few C headers
+    of rust/web/libc (the WASI target's C library comes with Rust, without headers)."""
     resource = subprocess.run(["clang", "-print-resource-dir"], capture_output=True,
                               encoding="utf-8", check=True).stdout.strip()  # fmt: skip
-    ours = WEB / "freetype"
     objects = []
-    for source in FREETYPE_SOURCES:
-        made = out / (Path(source).stem + ".o")
+    for file in files:
+        made = out / f"{name}-{file.stem}.o"
         said(["clang", "--target=wasm32-wasi", "-O2", "-ffreestanding", "-nostdinc",
-              "-isystem", f"{resource}/include", "-isystem", str(ours / "libc"),
-              f"-I{ours / 'config'}", f"-I{sources / 'include'}", "-DFT2_BUILD_LIBRARY",
-              "-DFT_CONFIG_MODULES_H=<ftmodule.h>", "-c", str(sources / "src" / source),
-              "-o", str(made)])  # fmt: skip
+              "-isystem", f"{resource}/include", "-isystem", str(WEB / "libc"), *flags,
+              "-c", str(file), "-o", str(made)])  # fmt: skip
         objects.append(str(made))
-    archive = out / "libfreetype.a"
+    archive = out / f"lib{name}.a"
     archive.unlink(missing_ok=True)
     said(["llvm-ar", "rcs", str(archive), *objects])
 
 
-def build_program(work: Path, freetype: Path | None) -> bytes:
-    """The renderer as WebAssembly: rust/web built with FreeType in it."""
-    library = work / "freetype-lib"
-    library.mkdir()
-    build_freetype(freetype_sources(work, freetype), library)
+def build_program(work: Path, freetype: Path | None, jpeg: Path | None) -> dict[str, bytes]:
+    """The renderer as WebAssembly (panel.wasm): rust/web built with FreeType and
+    libjpeg-turbo's decoder in it; and the licences of those two, as their sources have them."""
+    libraries = work / "libraries"
+    libraries.mkdir()
+    found_freetype = found = sources(
+        work, freetype, f"freetype-{FREETYPE}", FREETYPE_URL, FREETYPE_SHA256, "src/base/ftbase.c"
+    )
+    library(libraries, "freetype", [found / "src" / file for file in FREETYPE_SOURCES],
+            [f"-I{WEB / 'freetype' / 'config'}", f"-I{found / 'include'}",
+             "-DFT2_BUILD_LIBRARY", "-DFT_CONFIG_MODULES_H=<ftmodule.h>"])  # fmt: skip
+    found = sources(work, jpeg, f"libjpeg-turbo-{JPEG}", JPEG_URL, JPEG_SHA256, "src/jdapimin.c")
+    # (its configuration as rust/web/jpeg has it; no environment to read its memory's limit of)
+    files = [*(found / "src" / file for file in JPEG_SOURCES), WEB / "jpeg" / "absent.c"]
+    library(libraries, "jpeg", files,
+            [f"-I{WEB / 'jpeg'}", f"-I{found / 'src'}", "-DNO_GETENV", "-DNO_PUTENV"])  # fmt: skip
     target = Path(os.environ.get("CARGO_TARGET_DIR") or WEB / "target")
-    env = {**os.environ, "LP_WEB_FREETYPE": str(library), "CARGO_TARGET_DIR": str(target)}
+    env = {**os.environ, "LP_WEB_LIBS": str(libraries), "CARGO_TARGET_DIR": str(target)}
     said(["cargo", "build", "--release", "--locked"], cwd=WEB, env=env)
-    return (target / "wasm32-wasip1" / "release" / "lp_web.wasm").read_bytes()
+    made = {"panel.wasm": (target / "wasm32-wasip1" / "release" / "lp_web.wasm").read_bytes()}
+    for name, file in LICENCES.items():
+        folder = found if "jpeg" in name else found_freetype
+        made[f"licenses/{name}"] = (folder / file).read_bytes()
+    return made
 
 
 # -- what it shows ---------------------------------------------------------------------------
@@ -182,6 +237,47 @@ def demo(pictures: Path) -> dict[str, bytes]:
     return files
 
 
+def reads(data: Any, kind: str) -> bool:
+    """Whether a theme's data has a widget of this kind in it, or the module that lays one
+    out."""
+    if isinstance(data, dict):
+        if data.get("type") == kind or (data.get("type"), data.get("module")) == ("module", kind):
+            return True
+        return any(reads(value, kind) for value in data.values())
+    return isinstance(data, list) and any(reads(value, kind) for value in data)
+
+
+def later(themes: Path) -> dict[str, Any]:
+    """What the page fetches only when a theme that reads it is shown, by the kind of widget
+    that reads it: its files (each one's path under data/ with its length) and the themes
+    with such a widget (every version of one, by its folder's name)."""
+    listed = {}
+    for kind, folder in LATER.items():
+        files = sorted((ROOT / "data" / folder).iterdir())
+        listed[kind] = {
+            "files": {f"{folder}/{file.name}": file.stat().st_size for file in files},
+            "themes": [
+                theme.parent.name
+                for theme in sorted(themes.glob("*/theme.json"))
+                if reads(json.loads(theme.read_text(encoding="utf-8")), kind)
+            ],
+        }
+    return listed
+
+
+def zone(key: str) -> bytes:
+    """A time zone's file as this machine has it: in one of zoneinfo's folders, else in the
+    tzdata package."""
+    import zoneinfo
+    from importlib import resources
+
+    for folder in zoneinfo.TZPATH:
+        if (Path(folder) / key).is_file():
+            return (Path(folder) / key).read_bytes()
+    *package, name = key.split("/")
+    return resources.files(".".join(["tzdata", "zoneinfo", *package])).joinpath(name).read_bytes()
+
+
 def data_files(work: Path) -> dict[str, bytes]:
     """Every file the program reads, by its path in the page's memory."""
     files: dict[str, bytes] = {}
@@ -193,6 +289,10 @@ def data_files(work: Path) -> dict[str, bytes]:
             files[f"themes/{file.relative_to(themes).as_posix()}"] = file.read_bytes()
     for code in LANGUAGES[1:]:
         files[f"locale/{code}.json"] = (ROOT / "data" / "locale" / f"{code}.json").read_bytes()
+    for key in ZONES:
+        files[f"{ZONEINFO}/{key}"] = zone(key)
+    listed = json.dumps(later(themes), separators=(",", ":"))
+    files["later.json"] = listed.encode("utf-8")
     pictures = work / "pictures"
     pictures.mkdir()
     files.update(demo(pictures))
@@ -233,6 +333,7 @@ def squeezed(data: bytes) -> bytes:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--freetype", type=Path, help="FreeType's sources, unpacked")
+    parser.add_argument("--jpeg", type=Path, help="libjpeg-turbo's sources, unpacked")
     parser.add_argument("--out", type=Path, default=ROOT / "site" / "live")
     parser.add_argument(
         "--only", choices=("program", "data", "catalog"), help="make only this part"
@@ -242,9 +343,13 @@ def main(argv: list[str] | None = None) -> int:
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
         if args.only in (None, "program"):
-            program = build_program(work, args.freetype)
+            made = build_program(work, args.freetype, args.jpeg)
+            program = made.pop("panel.wasm")
             (args.out / "panel.wasm.gz").write_bytes(squeezed(program))
             print(f"panel.wasm.gz: {len(program)} bytes of program")
+            (args.out / "licenses").mkdir(exist_ok=True)
+            for name, text in made.items():
+                (args.out / name).write_bytes(text)
         if args.only in (None, "data"):
             files = data_files(work)
             (args.out / "panel.pack.gz").write_bytes(squeezed(pack(files)))

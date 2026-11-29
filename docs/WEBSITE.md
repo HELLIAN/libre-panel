@@ -62,8 +62,9 @@ WebAssembly, and it draws the app's own themes into a canvas, frame by frame.
 | Piece | Where | What it does |
 |---|---|---|
 | The program | `rust/web` (`lp-web`) → `site/live/panel.wasm.gz` | `lp-theme`, `lp-render` and what they stand on, as they are, for `wasm32-wasip1`. A theme is found and laid out for a panel as the app's main loop does it; a switch plays one of the app's transitions; under the load the visitor sets, a processor past 95 °C lights the alarm's edge. |
-| FreeType | compiled into the program | The app loads FreeType as a library where it runs. For the browser its sources (2.14.3, the release the downloads carry) are compiled with clang and linked in; `rust/web/shims/libloading` stands in for the crate that would load it, through a `[patch]` of `rust/web`'s own workspace, so the app's build never sees any of this. |
-| The data | `site/live/panel.pack.gz` | What the program reads, kept in memory by the page: the app's themes with their versions for each panel size, the six fonts they are set in, the German words, and the demo's readings as the app itself tells them (a snapshot with its histories, four minutes second by second, the pictures of what plays). |
+| FreeType and libjpeg-turbo | compiled into the program | The app loads them as libraries where it runs. For the browser their sources (FreeType 2.14.3 and libjpeg-turbo 3.2.0, the releases the downloads carry) are compiled with clang and linked in: FreeType's parts for the app's fonts, and of libjpeg-turbo what reads a picture of 8 bits a sample (`rust/web/jpeg` has its three configuration headers, and stand-ins for the parts for 12 and 16 bits). `rust/web/shims/libloading` stands in for the crate that would load them, through a `[patch]` of `rust/web`'s own workspace, so the app's build never sees any of this. Their licences are beside the program (`site/live/licenses`). |
+| The data | `site/live/panel.pack.gz` | What the program reads, kept in memory by the page: the app's themes with their versions for each panel size, the six fonts they are set in, the German words, the time zones of the four places a world clock shows by itself, and the demo's readings as the app itself tells them (a snapshot with its histories, four minutes second by second, the pictures of what plays). And a list of what comes later (`later.json`). |
+| What comes later | `site/live/assets/earth` on the website (the build takes it from `data/assets/earth`) | The earth's four maps, 1.2 MB: half as much again as the data, for the one theme with a globe. The data lists them with their lengths and the themes that read them; the worker fetches them when such a theme is first shown (the page says so; the panel goes on with what it shows meanwhile), once. |
 | The catalog | `site/live/panels.json` | Every panel model with its size, USB ids and how far its driver is: the panel finder's list, and the count the page states. |
 | The worker | `site/live/panel.js` | A WASI (preview 1) in memory for a program that only reads, the program started on the data, and the loop that draws: into the page's canvas, which it was handed (`OffscreenCanvas`), off the page's thread. |
 | The page's side | `site/site.js` | The controls (theme, panel, load, transition, pause), the frame that takes the panel's shape, the dock, and when the panel may draw. |
@@ -76,10 +77,23 @@ scene and the engine's words stay, USB and serial ports do not exist in a browse
 - **The readings** are the demo's (`--demo`), told by the second and round again after four
   minutes; the clock is the visitor's. *Load* sets the processor's and graphics card's work,
   heat, power and fans over them; left alone, the knob follows the demo.
+- **The time zone** is the visitor's too. What a theme works out of the moment itself (where
+  the sun stands over the earth, the time in other places) needs more than the clock's
+  face: the worker gives the program a time zone's file that keeps the offset the visitor's
+  clock has now, where a computer has its own (`/etc/localtime`). Terra's globe is seen from
+  above the visitor's part of the earth, as the app's is without a place set.
+- **A switch plays its transition from the beginning**: a theme's first frame takes many
+  times a later one (its letters and lights are made for the first time: up to half a second
+  here), and after a frame the worker rests. The program's clock stands still while that
+  frame is made, so the transition starts when the frame is there; a clock that went on had
+  a third of a morph over before its second frame, and all of a fade.
 - **What the page does not bring**: the app's pictures of fans (`data/assets/light3d/fan`,
   147 of them, 3.8 MB: more than the program and all its other data together). A row of fans
   shows its names and numbers without the turning fans, as the renderer draws it wherever
-  those pictures are missing; everything else of a theme is as on a panel.
+  those pictures are missing; everything else of a theme is as on a panel. The renderer
+  warns of every part it leaves out: the worker passes that on (the page writes it to the
+  browser's console), and `tests/test_site_live.py` asks the program after every theme the
+  page offers on every panel it offers, and holds it to this one thing.
 - **A theme on a panel** is what the app would show there: `lumen-v2` on the round 2.1" is
   `lumen-v2-480x480`, on a bar on end `lumen-v2-vertical`, on a 3.5" the theme laid out anew.
   The page's `live-offer` (a JSON block in each page) names the themes and panels its
@@ -121,9 +135,11 @@ python tools/web_panel.py --only data        # the themes, fonts, readings and t
 python tools/web_panel.py --only catalog     # panels.json alone
 ```
 
-It needs clang and llvm-ar with the wasm32 target. FreeType's sources are fetched from
-FreeType's own site and checked against the SHA-256 in the script; `--freetype DIR` names a
-folder that has them already. The files are kept in the repository, as the pictures and clips
+It needs clang and llvm-ar with the wasm32 target. The sources of FreeType and libjpeg-turbo
+are fetched from their own sites and checked against the SHA-256 in the script; `--freetype
+DIR` and `--jpeg DIR` name folders that have them already. The licences of the two are
+written beside the program (`site/live/licenses`). The time zones in the data are this
+machine's (zoneinfo's folders, else the `tzdata` package). The files are kept in the repository, as the pictures and clips
 are, and made anew for a release (RELEASING.md); the website's workflow only puts the site
 together. `panels.json` is held against the catalog by `tests/test_pages.py`: after a model is
 added or confirmed, `--only catalog` writes it anew. A confirmed model also moves to the
@@ -135,9 +151,11 @@ it: after a change to the table,
 draws it anew (a picture of another table than the README's fails the test).
 
 CI checks that `rust/web` still compiles for the browser with the renderer as it is
-(`cargo clippy` there; it does not link, so it needs no FreeType), and
+(`cargo clippy` there; it does not link, so it needs neither library), and
 `tests/test_site_live.py` runs the published site in Chromium: the panel draws, its controls
-steer it, the German page draws in German, and the clip stands in where it cannot run.
+steer it, the German page draws in German, the globe comes with its maps, no theme misses
+anything but the fans, the time zone is the visitor's, a transition plays from its
+beginning, and the clip stands in where it cannot run.
 
 ## Changing the page
 
