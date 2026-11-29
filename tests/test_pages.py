@@ -232,6 +232,39 @@ def test_the_live_panel_offers_the_apps_own_themes_and_panels():
             assert theme in (*asked["themes"], *asked["more"]), (theme, panel)
 
 
+def test_on_a_phone_the_live_panel_starts_as_one_that_fills_the_width(pages):
+    """A bar across a phone is a strip. There the panel starts as another (the offer's
+    "narrow"), and until it draws the window shows that panel's picture in a frame of its
+    shape: the page's source for it, the stylesheet's shape and the frames the recipe draws
+    are all the catalog's size of that panel."""
+    import readme_images
+    from PIL import Image
+
+    catalog = json.loads((LIVE / "panels.json").read_text(encoding="utf-8"))
+    english, german = offered("site/index.html"), offered("site/de/index.html")
+    assert english["narrow"] == german["narrow"]
+    (panel,) = [each for each in english["panels"] if each["id"] == english["narrow"]]
+    theme = english["panels"][0]["themes"][0]
+    assert panel["themes"][0] == theme  # the same theme as on a wide window, on another panel
+    assert panel["orientation"] == "landscape"
+    (model,) = [model for model in catalog if model["id"] == panel["model"]]
+    size = (model["width"], model["height"])
+    (name,) = [
+        name
+        for name, (shown, on, frames) in readme_images.ON_PANELS.items()
+        if (shown, on, frames) == (theme, panel["model"], size)
+    ]
+    source = (
+        '<source media="(max-width: 600px)" srcset="{up}images/{name}" width="{w}" height="{h}">'
+    )
+    for page, up in zip(pages_of(), ("", "../"), strict=True):
+        assert source.format(up=up, name=name, w=size[0], h=size[1]) in page
+    css = (ROOT / "site" / "site.css").read_text(encoding="utf-8")
+    assert f".device {{ --ar: {size[0]} / {size[1]}; }}" in css
+    with Image.open(ROOT / "docs" / "images" / name) as picture:
+        assert picture.size == size
+
+
 def pages_of() -> list[str]:
     return [
         (ROOT / page).read_text(encoding="utf-8")

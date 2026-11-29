@@ -150,6 +150,18 @@
     let worker = null, ready = false, running = null, asked = 0, shown = null, context = null;
     let last = null; // what the panel shows: the theme and panel of the last choice that opened
 
+    // On a phone the panel starts as one that fills the width (the stylesheet gives the frame
+    // its shape and its picture there). Until it has started, it follows the window.
+    const narrow = window.matchMedia("(max-width: 600px)");
+    function preset() {
+      if (worker) return;
+      const first = (narrow.matches && panels.get(offer.narrow)) || offer.panels[0];
+      if (first === state.panel) return;
+      state.panel = first;
+      state.theme = first.themes[0];
+      chips();
+    }
+
     const tell = (message, transfer) => worker && worker.postMessage(message, transfer || []);
     const say = (line) => {
       if (text) text.textContent = line;
@@ -289,6 +301,14 @@
           button.setAttribute("aria-checked", String(on));
           button.tabIndex = on || (!held && index === 0) ? 0 : -1;
         });
+        // (the choice in sight where the row is longer than its room: it may have been made
+        // elsewhere, by a Live button further down or for a phone's window)
+        const chosen = box.querySelector('.pick[aria-checked="true"]');
+        if (chosen && box.scrollWidth > box.clientWidth + 1) {
+          const row = box.getBoundingClientRect();
+          const at = chosen.getBoundingClientRect();
+          if (at.left < row.left || at.right > row.right) box.scrollLeft += at.left - row.left - (row.width - at.width) / 2;
+        }
       }
       all("[data-live-show]").forEach((button) => {
         const same = button.dataset.theme === state.theme && (!button.dataset.panel || button.dataset.panel === state.panel.id);
@@ -466,6 +486,8 @@
       });
     });
 
+    preset();
+    if (narrow.addEventListener) narrow.addEventListener("change", preset);
     chips();
     if (select) select.value = state.transition;
     if (output) output.textContent = words.demo;

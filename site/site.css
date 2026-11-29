@@ -179,10 +179,10 @@ h1 em { font-style: normal; color: var(--accent); text-shadow: 0 0 40px rgba(46,
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7) inset;
 }
 .screen > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.screen > .still { position: absolute; left: -2.083%; top: -10.417%; width: 104.167%; height: 120.833%; max-width: none; }
+.screen .still { position: absolute; left: -2.083%; top: -10.417%; width: 104.167%; height: 120.833%; max-width: none; }
 .screen > canvas { opacity: 0; transition: opacity 0.7s ease; }
 .is-live .screen > canvas, .dock .screen > canvas { opacity: 1; }
-.is-live .screen > .still { visibility: hidden; }
+.is-live .screen .still { visibility: hidden; }
 
 .console {
   margin: 18px auto 0; max-width: 1180px;
@@ -479,6 +479,11 @@ h3 { font-size: 24px; letter-spacing: -0.005em; }
   .hero-copy > .actions { order: 5; }
   .hero-copy > .fineprint { order: 6; }
   .hero .numbers { order: 7; }
+  /* A bar across a phone is a strip 86 px high. The panel starts as the 5" there (site.js,
+     the page's live-offer), which fills the width: until it draws, the frame has that panel's
+     shape and shows that panel's picture, whole (the bar's has its clip's margin around it). */
+  .device { --ar: 800 / 480; }
+  .screen .still { left: 0; top: 0; width: 100%; height: 100%; }
   .device { padding: 6px; border-radius: 14px; }
   .screen { border-radius: 9px; }
   .console-status { flex-wrap: wrap; }

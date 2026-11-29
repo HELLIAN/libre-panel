@@ -201,6 +201,9 @@ def test_on_a_phone_the_panel_stands_under_the_headline_and_the_page_follows(sit
         stage = page.locator("#live")
         expect(stage.locator(".device")).to_be_in_viewport(ratio=1)
         expect(stage).to_have_class(re.compile(r"\bis-live\b"), timeout=60_000)
+        # a bar would be a strip here: the panel started as the 5", which fills the width
+        expect(stage.locator(".live-text")).to_have_text('Lumen v2 · 5" · 800 × 480')
+        expect(stage.get_by_role("radio", name='5"', exact=True)).to_be_checked()
         # on a wide window the downloads lead again, and the panel went on drawing
         page.set_viewport_size({"width": 1280, "height": 800})
         wide = "title lead downloads panel numbers"
@@ -236,6 +239,31 @@ def test_where_the_panel_cannot_run_the_page_shows_its_clip_and_says_so(site):
         expect(page.locator(".news.recorded-only")).to_be_visible()
         expect(page.locator("#how")).to_be_hidden()
         expect(page.locator(".theme-live").first).to_be_hidden()
+
+
+def test_on_a_phone_the_waiting_panel_shows_the_picture_of_the_one_it_starts_as(site):
+    with opened(site, window=(390, 760), reduced_motion="reduce") as page:
+        stage = page.locator("#live")
+        expect(stage.locator(".live-text")).to_contain_text("waits for you")
+        still = stage.locator(".still")
+        expect(still).to_be_visible()
+        # the 5"'s own picture, whole, in a frame of the 5"'s shape, and the 5" is the choice
+        page.wait_for_function("document.querySelector('#live .still').naturalWidth > 0")
+        shown = still.evaluate(
+            "still => [still.currentSrc, still.naturalWidth, still.naturalHeight]"
+        )
+        assert shown[0].endswith("/images/lumen-v2-five.png") and shown[1:] == [800, 480]
+        frame, picture = stage.locator(".screen").bounding_box(), still.bounding_box()
+        assert abs(frame["width"] / frame["height"] - 800 / 480) < 0.01
+        assert all(abs(frame[side] - picture[side]) < 1 for side in ("x", "y", "width", "height"))
+        expect(stage.get_by_role("radio", name='5"', exact=True)).to_be_checked()
+        expect(stage).not_to_have_class(re.compile(r"\bis-live\b"))  # nothing was loaded
+        # on a wide window it is the bar's again, as long as nothing has started
+        page.set_viewport_size({"width": 1280, "height": 800})
+        expect(stage.get_by_role("radio", name='9.2" bar', exact=True)).to_be_checked()
+        page.wait_for_function(
+            "document.querySelector('#live .still').currentSrc.endsWith('/media/light.png')"
+        )
 
 
 def test_asked_for_less_motion_the_panel_waits_for_the_visitor(site):

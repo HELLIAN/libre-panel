@@ -32,6 +32,16 @@ numbers. The stylesheet orders it so (the hero's boxes dissolved, `order` on the
 `site.js` moves the parts in the page to match, so that focus and a screen reader go the way
 the eye does; without script the order seen is the same and the page's is the wide one.
 
+The panel also starts as another one there. A 9.2" bar across a phone is a strip 86 px high,
+so on a phone the live panel starts as the 5" (`"narrow"` in the page's `live-offer`), which
+fills the width. Until it draws (while it loads, or waits where less motion or less data is
+asked for) the frame has that panel's shape and shows that panel's picture: the stylesheet's
+`--ar` and the `<source>` of the still's `<picture>`, for the same 600 px. The picture is
+`docs/images/lumen-v2-five.png`, Lumen v2 as the app lays it out for the 5" and as the page's
+program draws it (`tools/readme_images.py`, `ON_PANELS`); `tests/test_pages.py` holds the
+three against the catalog's size of that panel. Once the panel has started, what it shows is
+the visitor's choice, whatever the window does.
+
 The bar on top names the sections and marks the one being read; the line under it is how far
 down the page the reader is. On a window too narrow for the sections beside the name (1180 px
 and less) they are a second row under the bar, to be swept sideways, and the one being read
@@ -66,6 +76,10 @@ scene and the engine's words stay, USB and serial ports do not exist in a browse
 - **The readings** are the demo's (`--demo`), told by the second and round again after four
   minutes; the clock is the visitor's. *Load* sets the processor's and graphics card's work,
   heat, power and fans over them; left alone, the knob follows the demo.
+- **What the page does not bring**: the app's pictures of fans (`data/assets/light3d/fan`,
+  147 of them, 3.8 MB: more than the program and all its other data together). A row of fans
+  shows its names and numbers without the turning fans, as the renderer draws it wherever
+  those pictures are missing; everything else of a theme is as on a panel.
 - **A theme on a panel** is what the app would show there: `lumen-v2` on the round 2.1" is
   `lumen-v2-480x480`, on a bar on end `lumen-v2-vertical`, on a 3.5" the theme laid out anew.
   The page's `live-offer` (a JSON block in each page) names the themes and panels its

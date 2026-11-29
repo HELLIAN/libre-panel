@@ -239,6 +239,8 @@ def check_site(site: Path) -> list[str]:
             if rel and href and set(rel.group(1).split()) & {"stylesheet", "preload", "icon"}:
                 loads.add(href.group(1))
         loads |= set(re.findall(r'\bposter="([^"]+)"', text))
+        for sources in re.findall(r'\bsrcset="([^"]+)"', text):
+            loads |= {part.strip().split(" ")[0] for part in sources.split(",") if part.strip()}
         loads |= set(_CSS_URL.findall(text))
         for address in sorted(loads):
             if not _local(address) and not address.startswith("#"):

@@ -17,8 +17,9 @@
   whole catalog (by name, size, maker or USB id), the themes large with what each is made
   for, and what is behind it (out of the box, sensors, services, privacy, the Rust rewrite)
   folded until asked for. Old links into the page still lead to their place. On a phone the
-  panel stands right under the headline, and the sections are a row under the bar to sweep
-  through, with the one being read marked.
+  panel stands right under the headline and starts as the 5", which fills the width where a
+  bar would be a strip, and the sections are a row under the bar to sweep through, with the
+  one being read marked.
 
 **Faster**
 - **Rings across a round panel cost about half.** A ring gauge's track with its ticks and the
