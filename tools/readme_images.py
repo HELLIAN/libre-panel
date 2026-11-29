@@ -57,15 +57,36 @@ ON_PANELS = {"lumen-v2-five.png": ("lumen-v2", "turing-5", (800, 480))}
 COMPOSED = ("hero.png", "gallery.png", "social-preview.png", "studio-adapts.png", "vertical.png",
             "module-sizes.png", "weather-sizes.png", "looks.png", "module-layouts.png",
             "module-catalog.png", "module-layouts-more.png", "more-panels.png",
-            "panels-at-once.png", "round-screens.png", "zc360-screens.png")  # fmt: skip
+            "panels-at-once.png", "round-screens.png", "zc360-screens.png",
+            "live-panels.png", "hero-phone.png", "hero-phone-de.png")  # fmt: skip
+# Lumen v2 on every panel the website's live panel offers (the page's live-offer): the theme's
+# version for the panel or the theme itself, the model and its frames as it is mounted.
+LIVE_PANELS = {
+    "bar": ("lumen-v2", "turing-9.2-usb", (1920, 480)),
+    "wide": ("lumen-v2-1920x720", "turing-12.3-usb", (1920, 720)),
+    "end": ("lumen-v2-vertical", "turing-9.2-usb", (480, 1920)),
+    "five": ("lumen-v2", "turing-5", (800, 480)),
+    "small": ("lumen-v2", "turing-3.5", (480, 320)),
+    "round": ("lumen-v2-480x480", "turing-2.1-usb", (480, 480)),
+    "stick": ("lumen-v2-160x80", "weact-0.96", (160, 80)),
+}
 APP_SHOTS = ("editor-new.png", "editor.png", "editor-drag.png", "palette.png", "start.png",
              "settings.png")  # fmt: skip
-# The README's own parts: the website's download buttons in each language of the README (they
-# need Playwright), and the icons of its overview, drawn from the app's own (ui/icons.js).
+# The README's own parts: the website's download buttons in each language of the README, and
+# beside them one to the website itself, where the panel runs live, made of the page's own
+# parts (they need Playwright); and the icons of its overview, drawn from the app's own
+# (ui/icons.js).
 BUTTONS = {
     "button-windows.png": ("en", "setup"), "button-linux.png": ("en", "appimage"),
+    "button-live.png": ("en", "live"),
     "button-windows-de.png": ("de", "setup"), "button-linux-de.png": ("de", "appimage"),
+    "button-live-de.png": ("de", "live"),
 }  # fmt: skip
+# What the button to the live panel says: its line, and the small one under it.
+LIVE_BUTTON = {
+    "en": ("Try it live", "The real renderer, in your browser"),
+    "de": ("Live ausprobieren", "Der echte Renderer, im Browser"),
+}
 ICONS = {f"icon-{name}.svg": name for name in ("pulse", "layers", "palette", "blocks", "check",
                                                 "lock")}  # fmt: skip
 
@@ -154,13 +175,15 @@ def render(theme_id: str, factor: int = 1, drop: tuple[str, ...] = ()) -> Image.
     return drawn([frame])[0]["picture"]
 
 
-def on_panel(theme_id: str, model: str, size: tuple[int, int]) -> Image.Image:
+def on_panel(
+    theme_id: str, model: str, size: tuple[int, int], as_the_page: bool = True
+) -> Image.Image:
     """A built-in theme on a panel whose frames are ``size``, as the app's loop lays it out
     for that panel (theme/adapt's laid_out: the nearest of the theme's versions on those
-    frames), drawn on the demo's readings at :data:`WHEN` with what the website's live panel
-    has to draw with: the fonts, and not the app's pictures of fans (3.8 MB, which the page
-    does not bring: a row of fans shows its names and numbers there, as the renderer draws
-    it wherever those pictures are missing)."""
+    frames), drawn on the demo's readings at :data:`WHEN`. ``as_the_page``: with what the
+    website's live panel has to draw with, the fonts and not the app's pictures of fans (3.8
+    MB, which the page does not bring: a row of fans shows its names and numbers there, as
+    the renderer draws it wherever those pictures are missing); else as the app draws it."""
     case = {"op": "theme_adapt", "fonts_dir": str(ROOT / "data" / "fonts"),
             "builtin": str(ROOT / "data" / "themes"),
             "laid_out": [{"folder": str(theme_folder(theme_id)), "size": list(size),
@@ -173,8 +196,10 @@ def on_panel(theme_id: str, model: str, size: tuple[int, int]) -> Image.Image:
         folder, fonts = Path(work) / "theme", Path(work) / "fonts"
         folder.mkdir()
         (folder / "theme.json").write_text(made["dict"], encoding="utf-8")
-        shutil.copytree(ROOT / "data" / "fonts", fonts)  # (away from data/assets)
-        return drawn([{"folder": str(folder), "snapshot": snapshot()}], fonts)[0]["picture"]
+        if as_the_page:
+            shutil.copytree(ROOT / "data" / "fonts", fonts)  # (away from data/assets)
+        frame = {"folder": str(folder), "snapshot": snapshot()}
+        return drawn([frame], fonts if as_the_page else None)[0]["picture"]
 
 
 def font(name: str, size: int) -> ImageFont.FreeTypeFont:
@@ -295,6 +320,109 @@ def hero(bar2x: Image.Image) -> Image.Image:
     h = dev.height - 2 * m + 2 * 56
     img = background(w, h, glow=(0.5, 1.1)).convert("RGBA")
     img.alpha_composite(dev, ((w - dev.width) // 2, 56 - m))
+    return img.convert("RGB")
+
+
+def hero_phone(language: str) -> Image.Image:
+    """The top of the README on a narrow window, where the wide one (the clip "hero": the
+    headline in a line over a 9.2" bar) is a strip with words too small to read: the mark and
+    name, the headline in two lines with its lit words, the line under it, and Lumen v2 on the
+    5", which fills the width, as the website's live panel starts on a phone."""
+    import media_scene  # (the headline's words and colours are the clip's)
+
+    before, lit, after, line = media_scene.HEADLINES[language]
+    text, muted, accent = media_scene.TEXT, media_scene.MUTED, media_scene.LIT
+    w, edge, border = 1000, 50, 14
+    theme_id, model, size = ON_PANELS["lumen-v2-five.png"]
+    screen = on_panel(theme_id, model, size, as_the_page=False)
+    wide = w - 2 * edge - 2 * border
+    screen = screen.resize((wide, round(wide * screen.height / screen.width)), Image.LANCZOS)
+    measure = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    lines = (before.strip(), lit + after)
+    big_size = 96
+    while True:
+        big = font("Barlow-Bold", big_size)
+        if max(measure.textlength(each, font=big) for each in lines) <= w - 2 * edge:
+            break
+        big_size -= 2
+    small = font("Barlow-Regular", 34)
+    under: list[str] = [""]
+    for word in line.split():  # (the line under it, in as many lines as it takes)
+        longer = f"{under[-1]} {word}".strip()
+        if measure.textlength(longer, font=small) <= w - 2 * edge:
+            under[-1] = longer
+        else:
+            under.append(word)
+    name_font = font("Barlow-SemiBold", 44)
+    top, name_h, lead = 56, 64, round(big_size * 1.1)
+    head_at = top + name_h + 44
+    under_at = head_at + 2 * lead + 26
+    panel_at = under_at + len(under) * 46 + 44
+    h = panel_at + screen.height + 2 * border + 64
+    img = background(w, h, glow=(0.5, 1.0)).convert("RGBA")
+    d = ImageDraw.Draw(img)
+    mark = Image.open(ROOT / "data/assets/libre-panel.png").convert("RGBA")
+    mark = mark.resize((name_h, name_h), Image.LANCZOS)
+    name_w = d.textlength("Libre Panel", font=name_font)
+    left = (w - mark.width - 18 - name_w) / 2
+    img.alpha_composite(mark, (round(left), top))
+    d.text((left + mark.width + 18, top + name_h / 2), "Libre Panel", font=name_font,
+           fill=(*text, 255), anchor="lm")  # fmt: skip
+    text_center(d, w / 2, head_at, lines[0], big, (*text, 255))
+    lit_w, after_w = d.textlength(lit, font=big), d.textlength(after, font=big)
+    x = (w - lit_w - after_w) / 2
+    glow = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    ImageDraw.Draw(glow).text((x, head_at + lead), lit, font=big, fill=(*accent, 200))
+    img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(18)))
+    d.text((x, head_at + lead), lit, font=big, fill=(*accent, 255))
+    d.text((x + lit_w, head_at + lead), after, font=big, fill=(*text, 255))
+    for number, each in enumerate(under):
+        text_center(d, w / 2, under_at + number * 46, each, small, (*muted, 255))
+    pad = shadow_margin(border)
+    img.alpha_composite(device(screen, border), (edge - pad, panel_at - pad))
+    return img.convert("RGB")
+
+
+def live_panels() -> Image.Image:
+    """Lumen v2 on every panel the website's live panel offers, each in its bezel: the 9.2"
+    bar over the 12.3" and the 5", and beside them the round 2.1", the 3.5", the 0.96" stick
+    and a bar on end. No words in it: one picture for every language."""
+    shots = {
+        key: on_panel(theme_id, model, size, as_the_page=False)
+        for key, (theme_id, model, size) in LIVE_PANELS.items()
+    }
+    w, h, border, edge, gap = 2000, 802, 10, 56, 44
+    img = background(w, h, glow=(0.36, 0.0)).convert("RGBA")
+    pad = shadow_margin(border)
+
+    def put(key: str, x: int, y: int, width: int) -> tuple[int, int]:
+        """The panel ``key`` with its screen ``width`` wide, its bezel's corner at (x, y);
+        where its bezel ends."""
+        shot = shots[key]
+        screen = shot.resize((width, round(width * shot.height / shot.width)), Image.LANCZOS)
+        img.alpha_composite(device(screen, border, key == "round"), (x - pad, y - pad))
+        return x + screen.width + 2 * border, y + screen.height + 2 * border
+
+    # the bars' side: the 9.2" across, the 12.3" and the 5" under it, their feet on one line
+    right, low = put("bar", edge, edge, 1280)
+    wide_w = 760
+    wide_h = round(wide_w * 720 / 1920) + 2 * border
+    five_w = right - (edge + wide_w + 2 * border + gap) - 2 * border
+    five_h = round(five_w * 480 / 800) + 2 * border
+    foot = low + gap + wide_h
+    put("wide", edge, foot - wide_h, wide_w)
+    put("five", edge + wide_w + 2 * border + gap, foot - five_h, five_w)
+    # beside them: the round one, the 3.5" and the stick in a column, and the bar on end
+    tall_h = foot - edge - 2 * border
+    tall_w = round(tall_h * 480 / 1920)
+    put("end", w - edge - tall_w - 2 * border, edge, tall_w)
+    column = right + gap
+    room = w - edge - tall_w - 2 * border - gap - column  # (the column's width, bezel and all)
+    side = 286
+    x = column + (room - side - 2 * border) // 2
+    _, y = put("round", x, edge, side)
+    _, y = put("small", x, y + 36, side)
+    put("stick", x + (side - 160) // 2, foot - 80 - 2 * border, 160)
     return img.convert("RGB")
 
 
@@ -1010,6 +1138,8 @@ TILES = {
     "tile-agents.png": ("images", "agents.png", (0, 0, 0.5, 1)),
     "tile-sizes.png": ("images", "gallery.png", (0, 0.43, 1, 1)),
     "tile-app.png": ("media", "app-drag-module.png", (0, 0, 1, 0.889)),
+    "tile-light.png": ("media", "light.png", (0.38, 0.05, 0.98, 0.95)),
+    "tile-transitions.png": ("media", "morph.png", (0.30, 0.05, 0.86, 0.95)),
 }  # fmt: skip
 
 
@@ -1081,8 +1211,23 @@ def icon_tile(name: str) -> str:
     )
 
 
-ISOLATE_BUTTONS = """() => {
+ISOLATE_BUTTONS = """(words) => {
   const actions = document.querySelector('.hero .actions');
+  // a third one, of the page's own parts (its button, its sign of the panel being live): to
+  // the page itself
+  const live = actions.querySelector('a.btn-lg:not(.btn-primary)').cloneNode(false);
+  live.className = 'btn btn-lg live-btn';
+  live.removeAttribute('data-os');
+  live.dataset.asset = 'live';
+  live.style.marginTop = '0';
+  const dot = document.createElement('span');
+  dot.className = 'live-dot';
+  dot.style.cssText = 'width:12px;height:12px;margin:0 5px';
+  const said = document.createElement('span');
+  said.textContent = words[0];
+  said.appendChild(document.createElement('small')).textContent = words[1];
+  live.append(dot, said);
+  actions.appendChild(live);
   const holder = document.createElement('div');
   holder.id = '__buttons';
   holder.appendChild(actions);
@@ -1106,7 +1251,7 @@ Object.defineProperty(navigator, 'userAgentData', {get: () => undefined});"""
 def buttons(out: Path) -> None:
     """The website's two download buttons (for Windows, for Linux), in English and German, each
     as it is on the website's first screen for a visitor on Windows, its glow with it, on a
-    clear background."""
+    clear background; and beside them the button to the website's live panel."""
     import check_pages
     from playwright.sync_api import sync_playwright
 
@@ -1122,7 +1267,7 @@ def buttons(out: Path) -> None:
                     index = site / ("de" if language == "de" else "") / "index.html"
                     page.add_init_script(AS_ON_WINDOWS)
                     page.goto(index.as_uri())
-                    page.evaluate(ISOLATE_BUTTONS)
+                    page.evaluate(ISOLATE_BUTTONS, list(LIVE_BUTTON[language]))
                     page.wait_for_timeout(200)
                     for name, (lang, asset) in BUTTONS.items():
                         if lang != language:
@@ -1207,6 +1352,9 @@ def main() -> None:
         "panels-at-once.png": panels_at_once,
         "round-screens.png": round_screens,
         "zc360-screens.png": zc360_screens,
+        "live-panels.png": live_panels,
+        "hero-phone.png": lambda: hero_phone("en"),
+        "hero-phone-de.png": lambda: hero_phone("de"),
     }
     for name, make in made.items():
         if wanted(name):

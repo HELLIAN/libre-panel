@@ -145,7 +145,11 @@ steer it, the German page draws in German, and the clip stands in where it canno
   theme is in the data; a new one after `--only data`).
 - The two download buttons on top (`.hero .actions`, each link with its `data-asset`) are the
   README's too: `tools/readme_images.py` takes their pictures from the page, as a visitor on
-  Windows sees it (the page puts the visitor's own system first).
+  Windows sees it (the page puts the visitor's own system first), and makes a third beside
+  them of the page's own parts (its button, its sign that the panel is live), which leads
+  from the README to this page. The README's grid of features leads to the tabs here by their
+  ids, and its picture of Lumen v2 on every panel shows the panels of `live-offer`
+  (`tests/test_pages.py`).
 - Try it: `python tools/check_pages.py --build _site && python -m http.server -d _site`.
 - Numbers on the page are counted or measured, not rounded up: the panel models and makers
   are those of `panels.json`, the sizes of the program and its data those of the files

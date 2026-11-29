@@ -333,6 +333,34 @@ def test_the_lists_of_panels_call_verified_what_the_catalog_calls_supported():
             assert not any(mark in later for later in not_yet), (page, model, mark)
 
 
+def test_the_readmes_picture_of_every_panel_shows_the_panels_the_live_panel_offers(pages):
+    """docs/images/live-panels.png leads to the website's live panel: it shows Lumen v2 on
+    the panels that panel offers, each as it is mounted there."""
+    import readme_images
+
+    catalog = {
+        model["id"]: (model["width"], model["height"])
+        for model in json.loads((LIVE / "panels.json").read_text(encoding="utf-8"))
+    }
+    offer = offered("site/index.html")["panels"]
+    assert [panel["id"] for panel in offer] == list(readme_images.LIVE_PANELS)
+    for panel in offer:
+        theme, model, frames = readme_images.LIVE_PANELS[panel["id"]]
+        assert model == panel["model"], panel
+        wide, high = catalog[model]
+        assert frames == ((high, wide) if panel["orientation"] == "portrait" else (wide, high))
+        assert theme.startswith(offer[0]["themes"][0]), theme  # the theme, or its version
+        assert (ROOT / "data" / "themes" / theme / "theme.json").is_file(), theme
+    for page in ("README.md", "README.de.md"):
+        text = (ROOT / page).read_text(encoding="utf-8")
+        assert 'src="docs/images/live-panels.png"' in text, page
+        # and on a narrow window the top is the phone's own
+        assert re.search(
+            r'<source media="\(max-width: 600px\)" srcset="docs/images/hero-phone(-de)?\.png">',
+            text,
+        ), page
+
+
 def pages_of() -> list[str]:
     return [
         (ROOT / page).read_text(encoding="utf-8")

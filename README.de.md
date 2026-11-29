@@ -2,6 +2,7 @@
 
 <p>
   <picture>
+    <source media="(max-width: 600px)" srcset="docs/images/hero-phone-de.png">
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/hero-de.png">
     <img src="docs/media/hero-de.gif" width="100%" alt="Libre Panel. Die Werte deines PCs als bewegtes Licht. Frei und quelloffen, für die kleinen USB-Displays im Gehäuse deines PCs. Darunter Lumen v2, das eigene Theme von Libre Panel, im Videomodus auf einem 9,2-Zoll-Panel, mit weichem Licht, das hinter seinen Karten treibt: was gerade läuft, mit Cover, die Uhrzeit mit der Last als vorbeiziehendes Licht, vier drehende Lüfter und leuchtende Ringe für CPU, GPU und RAM">
   </picture>
@@ -15,21 +16,16 @@
 </p>
 
 <p align="center">
-  <b>Neu in 0.9: komplett in Rust neu geschrieben.</b> Ein Drittel weniger Arbeitsspeicher, bis
-  zu 38 % weniger Prozessorlast und ein schnellerer Start, bei Pixel für Pixel denselben Bildern
-  auf dem Panel (<a href="#in-rust-neu-geschrieben">die Zahlen</a>).
-</p>
-
-<p align="center">
-  <a href="https://github.com/syntensa/libre-panel/releases/latest"><img src="docs/images/button-windows-de.png" width="299" alt="Download für Windows: das Setup, für Windows 10 und 11, 64 Bit"></a>
-  <a href="https://github.com/syntensa/libre-panel/releases/latest"><img src="docs/images/button-linux-de.png" width="260" alt="Download für Linux: das AppImage, x86-64"></a>
+  <a href="https://syntensa.github.io/libre-panel/de/"><img src="docs/images/button-live-de.png" width="253" alt="Live ausprobieren: der echte Renderer von Libre Panel, im Browser"></a>
+  <a href="https://github.com/syntensa/libre-panel/releases/latest"><img src="docs/images/button-windows-de.png" width="260" alt="Download für Windows: das Setup, für Windows 10 und 11, 64 Bit"></a>
+  <a href="https://github.com/syntensa/libre-panel/releases/latest"><img src="docs/images/button-linux-de.png" width="236" alt="Download für Linux: das AppImage, x86-64"></a>
   <br>
   <sub>
     <a href="https://github.com/syntensa/libre-panel/releases/latest">Portables Zip</a> ·
     <a href="https://github.com/syntensa/libre-panel/releases/latest">Linux-Tarball</a> ·
     <a href="#mit-python">Mit Python</a> ·
     <a href="CHANGELOG.md">Was ist neu</a> ·
-    <a href="https://syntensa.github.io/libre-panel/de/">Website, mit einem Panel zum Ausprobieren</a>
+    <a href="https://syntensa.github.io/libre-panel/de/">Website</a>
   </sub>
 </p>
 
@@ -42,7 +38,7 @@
 
 <p align="center">
   <b>
-    <a href="#in-rust-neu-geschrieben">Neu in 0.9</a> ·
+    <a href="#live-ausprobieren">Live ausprobieren</a> ·
     <a href="#funktionen">Funktionen</a> ·
     <a href="#die-app">Die App</a> ·
     <a href="#themes">Themes</a> ·
@@ -54,36 +50,22 @@
   </b>
 </p>
 
-<br>
-
-<table>
+<table align="center">
 <tr>
 <td width="33%" align="center" valign="top">
-<a href="#bis-zu-50-bilder-pro-sekunde"><img src="docs/images/icon-pulse.svg" width="56" height="56" alt=""></a><br>
-<b>Bis zu 50 Bilder pro Sekunde</b><br>
-<sub>Zahlen zählen, Ringe gleiten, Lüfter drehen, auf den TURZX-USB-Panels.</sub>
-<br><br>
-<a href="#die-app"><img src="docs/images/icon-blocks.svg" width="56" height="56" alt=""></a><br>
-<b>Bau dir deins</b><br>
-<sub>35 Module aufs Panel ziehen, einen Look wählen und es mit allen teilen.</sub>
-</td>
-<td width="33%" align="center" valign="top">
-<a href="#mehrere-panels-zugleich"><img src="docs/images/icon-layers.svg" width="56" height="56" alt=""></a><br>
-<b>Bis zu vier Panels</b><br>
-<sub>Jedes mit eigenem Theme, im selben Takt; Companions zeigen, was das erste weglässt.</sub>
-<br><br>
 <a href="#alles-ist-dabei"><img src="docs/images/icon-check.svg" width="56" height="56" alt=""></a><br>
 <b>Läuft sofort</b><br>
-<sub>Sensoren, Bildraten in Spielen und Videomodus ohne weiteres Programm.</sub>
+<sub>Kein anderes Programm nötig.</sub>
 </td>
 <td width="33%" align="center" valign="top">
-<a href="#bildschirme-für-musik-wetter-und-uhrzeit"><img src="docs/images/icon-palette.svg" width="56" height="56" alt=""></a><br>
-<b>Bildschirme für jeden Moment</b><br>
-<sub>Musik, Wetter, Uhrzeit, Spiele und KI-Werkzeuge, von selbst oder im Wechsel.</sub>
-<br><br>
+<a href="#die-app"><img src="docs/images/icon-blocks.svg" width="56" height="56" alt=""></a><br>
+<b>Selbst gestalten</b><br>
+<sub>35 Module, ein Look, dein Theme.</sub>
+</td>
+<td width="33%" align="center" valign="top">
 <a href="#datenschutz"><img src="docs/images/icon-lock.svg" width="56" height="56" alt=""></a><br>
 <b>Privat von Grund auf</b><br>
-<sub>Kein Konto, keine Telemetrie: Nichts verlässt deinen PC, was du nicht eingeschaltet hast.</sub>
+<sub>Kein Konto, keine Telemetrie.</sub>
 </td>
 </tr>
 </table>
@@ -94,38 +76,99 @@
   Thermaltake · AIGO · Valkyrie · <a href="#unterstützte-panels">alle Panels</a></sub>
 </p>
 
-## In Rust neu geschrieben
+## Live ausprobieren
 
-> *„Schreib's doch einfach in Rust neu!“* – der älteste Witz des Internets. Nur ist es keiner
-> mehr: Seit 0.9 ist **Libre Panel in Rust geschrieben**.
+<p><a href="https://syntensa.github.io/libre-panel/de/"><img src="docs/images/live-panels.png" width="100%" alt="Lumen v2, das eigene Theme von Libre Panel, auf jedem Panel, das das Live-Panel anbietet, jedes in seinem Rahmen: eine 9,2-Zoll-Leiste mit dem, was läuft, der Uhrzeit über der Last der letzten Minute, den Lüftern und leuchtenden Ringen für CPU, GPU und RAM; darunter das 12,3-Zoll- und das 5-Zoll-Panel; daneben das runde 2,1-Zoll-Panel mit seinen Ringen um die Uhrzeit, das 3,5-Zoll-Panel, der 0,96-Zoll-Stick mit der Uhrzeit und einem Ring und eine Leiste hochkant"></a></p>
 
-Das Zeichnen, die Treiber aller 54 Panel-Modelle, die Sensoren, die Dienste, der Server der App,
-ihr Fenster und Tray: rund 200.000 Zeilen Rust. Dein Panel zeigt dieselben Bilder, Pixel für
-Pixel; dein PC tut viel weniger dafür. Einstellungen und Themes bleiben, wie sie sind.
-
-| 12,3", 25 fps | 0.8.0 | 0.9.0 | Gespart |
-|---|---|---|---|
-| Lumen | 32–36 % CPU, 145–156 MB | **21–23 % CPU, 104 MB** | 34 % CPU, 30 % RAM |
-| Arena | 37–38 % CPU, 147–150 MB | **30–33 % CPU, 99 MB** | 17 % CPU, 34 % RAM |
-| Encore | 12 % CPU, 134 MB | **7 % CPU, 92–94 MB** | 38 % CPU, 31 % RAM |
-
-<sub>App und Engine von Libre Panel zusammen, durch die Engine bis zum Panel: Prozessor in % eines
-Kerns, privater Speicher; die Demo-Werte, je eine Minute, abwechselnd auf demselben
-Linux-Rechner. Das erste Bild steht 0,4 bis 1,0 s nach dem Start auf dem Panel statt nach 0,7 bis
-2,0 s.</sub>
-
-**Belegt, nicht versprochen.** Die Python-App bleibt als Referenz im Repository: 525
-Vergleichstests prüfen das neue Programm bei jeder Änderung gegen sie, und jedes der 99
-eingebauten Themes, stehend und bewegt, stimmt Pixel für Pixel mit ihr überein
-([alles zu 0.9.0](CHANGELOG.md), englisch).
+**Das Panel auf der [Website](https://syntensa.github.io/libre-panel/de/) ist kein Video.** Es ist der eigene Renderer von Libre
+Panel, als WebAssembly gebaut, und zeichnet in deinem Browser. Wähle ein Theme und ein Panel,
+vom 0,96"-Stick bis zum 12,3", rund oder hochkant; wähle, wie ein Bildschirm in den nächsten
+übergeht; und schiebe die Last hoch, bis der Prozessor zu heiß wird und der Rand des Panels
+rot pulsiert, wie auf dem echten. Ohne Installation.
 
 ## Funktionen
 
-Jeder Clip zeigt Libre Panel selbst, mit Demo-Werten.
+<table>
+<tr>
+<td width="50%" valign="top">
+<a href="https://syntensa.github.io/libre-panel/de/#video-mode"><img src="docs/images/tile-video-mode.png" width="100%" alt="Lumens leuchtende Ringe für CPU, GPU und RAM aus der Nähe"></a><br>
+<b>Videomodus</b><br>
+<sub>Bis zu 50 Bilder pro Sekunde: Zahlen zählen, Ringe gleiten, und Lüfter drehen sich.</sub>
+</td>
+<td width="50%" valign="top">
+<a href="https://syntensa.github.io/libre-panel/de/#light"><img src="docs/images/tile-light.png" width="100%" alt="Lumen v2 mit seinem Licht hinter den Karten, die Ringe von einem Arbeitsschub hochgetrieben"></a><br>
+<b>Bewegtes Licht</b><br>
+<sub>Ein weiches Licht zieht hinter den Karten über all deine Panels und wird mit der Last wärmer.</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="https://syntensa.github.io/libre-panel/de/#transitions"><img src="docs/images/tile-transitions.png" width="100%" alt="Die Verwandlung auf halbem Weg: die Uhrzeit und die Ringe von Lumen v2 unterwegs zu ihren Plätzen in Arena v2"></a><br>
+<b>Übergänge</b><br>
+<sub>Bei der Verwandlung fliegt, was beide Bildschirme zeigen, an seinen neuen Platz und in seine neue Größe.</sub>
+</td>
+<td width="50%" valign="top">
+<a href="https://syntensa.github.io/libre-panel/de/#cards"><img src="docs/images/tile-cards.png" width="100%" alt="Lumens Kartenplatz mit dem Wetter: jetzt und die nächsten Stunden"></a><br>
+<b>Karten</b><br>
+<sub>Ein Platz, mehrere Karten: was läuft, das Wetter, der Tag, eine Uhr, der Mond, deine Termine.</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="https://syntensa.github.io/libre-panel/de/#notices"><img src="docs/images/tile-notices.png" width="100%" alt="Die Lautstärke über Lumen als Ring, der sich füllt, die Zahl darin"></a><br>
+<b>Hinweise</b><br>
+<sub>Die Lautstärke im Look deiner Wahl; ein neuer Titel, ein erreichter Grenzwert, eigene Skripte.</sub>
+</td>
+<td width="50%" valign="top">
+<a href="https://syntensa.github.io/libre-panel/de/#game"><img src="docs/images/tile-game.png" width="100%" alt="Arena im Spielmodus: die Bildrate groß, ihr 1%-Tief und die Framezeit"></a><br>
+<b>Spielmodus</b><br>
+<sub>Ein Auftritt für jedes Spiel, die Bildrate mit ihren Tiefs und ein Rundenbericht.</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="https://syntensa.github.io/libre-panel/de/#screens"><img src="docs/images/tile-screens.png" width="100%" alt="Encore, der Bildschirm für Musik: das Cover groß, seine Farben hinter dem Titel"></a><br>
+<b>Bildschirme</b><br>
+<sub>Für Musik, das Wetter und die Uhrzeit: Encore, Nimbus und Almanac.</sub>
+</td>
+<td width="50%" valign="top">
+<a href="https://syntensa.github.io/libre-panel/de/#screens-in-turn"><img src="docs/images/tile-screens-in-turn.png" width="100%" alt="Nimbus, der Bildschirm für das Wetter: jetzt, die nächsten Stunden und die nächsten Tage"></a><br>
+<b>Abfolge</b><br>
+<sub>Fünf Minuten dies, zehn Minuten das, und wieder von vorn.</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="https://syntensa.github.io/libre-panel/de/#ai"><img src="docs/images/tile-agents.png" width="100%" alt="Agents: Claude Code bei der Arbeit, mit den Kosten des Tages und dem Verbrauch von fünf Stunden und sieben Tagen"></a><br>
+<b>KI-Aktivität</b><br>
+<sub>Was Claude Code und Codex gerade tun, was der Tag gekostet hat, wie viel der Limits verbraucht ist.</sub>
+</td>
+<td width="50%" valign="top">
+<a href="https://syntensa.github.io/libre-panel/de/#several"><img src="docs/images/tile-panels.png" width="100%" alt="Drei Panels zugleich: eine 9,2-Zoll-Leiste mit Lumen, ihr Companion und ein 3,5-Zoll-Panel"></a><br>
+<b>Mehrere Panels zugleich</b><br>
+<sub>Bis zu vier, jedes mit eigenem Theme, in einem Takt; Companions zeigen, was das erste auslässt.</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="https://syntensa.github.io/libre-panel/de/#sizes"><img src="docs/images/tile-vertical.png" width="100%" alt="Die Bildschirme von Libre Panel für eine Leiste, die hochkant steht, nebeneinander"></a><br>
+<b>Jedes Panel</b><br>
+<sub>Von 0,96 bis 12,3 Zoll, rund und hochkant: Jedes Theme legt sich neu aus.</sub>
+</td>
+<td width="50%" valign="top">
+<a href="https://syntensa.github.io/libre-panel/de/#start-screen"><img src="docs/images/tile-start-screen.png" width="100%" alt="Das Bootlogo des Panels: Zeichen und Name von Libre Panel"></a><br>
+<b>Startbildschirm</b><br>
+<sub>Das eigene Bootlogo und der Standby-Clip des Panels, im Look von Libre Panel.</sub>
+</td>
+</tr>
+</table>
+
+<p align="center"><sub>Jedes Bild ist Libre Panel selbst, mit Demo-Werten. Eine Kachel öffnet ihren Clip auf der Website.</sub></p>
+
+<details>
+<summary><b>Jede davon in ein paar Sätzen</b>, dazu das Panel als Monitor, der Player und der Startbildschirm</summary>
 
 ### Bis zu 50 Bilder pro Sekunde
-
-<p><img src="docs/media/close-up-rings.gif" width="100%" alt="Die Ringe von Lumen für CPU, GPU und RAM aus der Nähe, in doppelter Größe, im Videomodus: leuchtende Bögen füllen sich mit der Last, und die Zahlen gleiten zum nächsten Messwert"></p>
 
 TURZX-USB-Panels haben einen Videodecoder, und Libre Panel füttert ihn mit bis zu 50 Bildern
 pro Sekunde: Zahlen zählen zum nächsten Messwert, Ringe und Balken gleiten, Verläufe scrollen
@@ -134,9 +177,9 @@ Licht in gefrästen Rillen. Standard sind 25 Bilder pro Sekunde, flüssig und f�
 deutlich leichter; alle anderen Panels bekommen Standbilder, gesendet nur dort, wo sich etwas
 ändert.
 
-### Licht, das sich bewegt
+[Der Clip, auf der Website](https://syntensa.github.io/libre-panel/de/#video-mode)
 
-<p><img src="docs/media/light.gif" width="100%" alt="Lumen v2 im Videomodus auf einem 9,2-Zoll-Panel: Weiche Lichtflecken treiben hinter den Karten; eine Last treibt die Ringe hoch, und das Licht wird wärmer, die Enden der Ringe atmen, der neueste Punkt jedes Verlaufs schlägt mit jedem Messwert, und alles beruhigt sich wieder"></p>
+### Licht, das sich bewegt
 
 Lumen, Arena und Encore gibt es in einer zweiten Version mit eigenem Licht: weiche Flecken, die
 hinter den Karten treiben, über alle deine Panels wie über eins, und wärmer werden, während der
@@ -145,9 +188,9 @@ Theme bewegt sich das Licht ein wenig: Das Ende eines Rings atmet, der neueste P
 Verlaufs schlägt mit jedem Messwert, und das Cover leuchtet in seinen eigenen Farben. Jede Art
 lässt sich unter *Einstellungen → Panel → Bewegtes Licht* abschalten.
 
-### Karten im Wechsel
+[Der Clip, auf der Website](https://syntensa.github.io/libre-panel/de/#light)
 
-<p><img src="docs/media/card-turns.gif" width="100%" alt="Das Kartenfach von Lumen, seine Karten im Wechsel: Was gerade läuft, macht in einer Überblendung dem Wetter Platz, ein Zifferblatt schiebt das Wetter nach links hinaus, der Tag mit seinem Monat steigt an die Stelle der Uhr, und ein Lichtstrahl wischt hinüber zu dem, was gerade läuft"></p>
+### Karten im Wechsel
 
 Ein Kartenfach auf Lumen, mehrere Karten: was gerade läuft, mit Cover, das Wetter mit bewegten
 Symbolen und den nächsten Stunden, der Tag, ein Zifferblatt, der Mond oder deine Termine. Die
@@ -155,9 +198,9 @@ erste, die etwas zu zeigen hat, ist zu sehen, oder sie wechseln sich ab, jede f�
 Von einer zur nächsten geht das Fach, wie du willst: mit einer Lichtlinie, einer Überblendung,
 einem Schub zur Seite oder nach oben oder einem Lichtstrahl, der darüberwischt.
 
-### Von einem Bildschirm zum nächsten
+[Der Clip, auf der Website](https://syntensa.github.io/libre-panel/de/#cards)
 
-<p><img src="docs/media/morph.gif" width="100%" alt="Verwandlung auf einem 9,2-Zoll-Panel: Lumen v2 macht Arena v2 Platz, und was beide zeigen, fliegt an seinen neuen Platz und in seine neue Größe: Die Uhrzeit schrumpft in die Ecke, die Ringe für CPU und GPU rücken hinüber, und der Rest von Arena erscheint um sie herum; dann auf demselben Weg zurück zu Lumen v2"></p>
+### Von einem Bildschirm zum nächsten
 
 Ein neuer Bildschirm kommt, wie du willst. Bei der *Verwandlung* fliegt, was beide Bildschirme
 zeigen (die Uhrzeit, ein Ring, das Cover, das Logo eines Spiels), an seinen neuen Platz und in
@@ -166,9 +209,9 @@ neuen Bildschirms nacheinander herein, ein *Komet* fliegt mit leuchtendem Schwei
 ein *Portal* öffnet sich auf den neuen Bildschirm. Mit mehr als einem Panel laufen Schübe,
 Wischer und die Lichtlinie über alle wie über einen Bildschirm.
 
-### Hinweise
+[Der Clip, auf der Website](https://syntensa.github.io/libre-panel/de/#transitions)
 
-<p><img src="docs/media/volume-looks.gif" width="100%" alt="Die Lautstärke über Lumen in ihren vier Looks nacheinander: eine Leiste am unteren Rand, Pegel, die steigen, ein Ring, der sich füllt, mit der Zahl darin, und eine große Zahl in der Mitte"></p>
+### Hinweise
 
 Dreh an der Lautstärke, und sie erscheint über jedem Screen, im Look deiner Wahl: als *Leiste*
 am Rand, als *Pegel*, die steigen, als *Ring*, der sich füllt, oder *Groß*. Ein neuer Titel mit
@@ -176,9 +219,9 @@ Cover, ein Sensor über einer Grenze, die du festlegst, ein angesteckter Control
 und deine eigenen Skripte (`libre-panel notify "Rendern fertig"`) bekommen kurze Hinweise in
 den Farben des Themes.
 
-### Spielmodus
+[Der Clip, auf der Website](https://syntensa.github.io/libre-panel/de/#notices)
 
-<p><img src="docs/media/game-entrance.gif" width="100%" alt="Ein Spiel startet auf Lumen: Der Bildschirm schließt sich zu einer Lichtlinie, der Name des Spiels, Starfall, leuchtet über GAME MODE auf, und Arena öffnet sich: die FPS groß mit 1-%-Low, Frametime und was sie bremst, ihr Verlauf Frame für Frame, CPU und GPU, jeder Kern und die Temperaturen; endet das Spiel, geht es auf demselben Weg zurück zu Lumen"></p>
+### Spielmodus
 
 Starte ein Spiel, und der Bildschirm schließt sich zu einer Linie, der Name des Spiels leuchtet
 auf, und **Arena** öffnet sich: die FPS mit jedem Frame, wie er gemessen wurde, das 1-%-Low,
@@ -186,14 +229,12 @@ die Frametime und wer sie bremst. Das Spiel kommt aus deinem Launcher (Steam, Ep
 Ubisoft Connect, EA app, Battle.net, Xbox-App, Heroic, Lutris und mehr), die FPS von
 PresentMon, RTSS oder MangoHud.
 
-<p><img src="docs/media/round-report.gif" width="100%" alt="Nach einem Spiel öffnet sich der Rundenbericht aus einer Lichtlinie: die durchschnittlichen FPS gegen die letzten Runden, 1-%- und 0,1-%-Low, Frametime und längster Frame, wie sehr GPU, CPU oder FPS-Limit gebremst haben, der Anteil der Runde je FPS-Bereich, die Temperaturen über die Runde und die Höchstwerte von Temperatur, Leistung und Grafikspeicher gegen den Schnitt"></p>
-
 Nach einer Runde vergleicht ein optionaler **Rundenbericht** sie mit deinen letzten zehn: die
 Lows, der längste Frame, was gebremst hat und wie warm es wurde.
 
-### Bildschirme für Musik, Wetter und Uhrzeit
+[Der Clip, auf der Website](https://syntensa.github.io/libre-panel/de/#game)
 
-<p><img src="docs/media/screens-in-turn.gif" width="100%" alt="Abfolge: Almanac, dann Nimbus, dann Encore, jeder für seine Zeit, einer nach dem anderen aus einer Lichtlinie geöffnet, und wieder von vorn"></p>
+### Bildschirme für Musik, Wetter und Uhrzeit
 
 **Encore** ist für Musik, mit dem Cover groß und seinen Farben hinter dem ganzen Bildschirm;
 **Nimbus** fürs Wetter, mit den nächsten Tagen und dem Mond; **Almanac** ist eine Uhr mit dem
@@ -201,9 +242,9 @@ Monat und **Almanac Analog** ein Zifferblatt mit gleitendem Sekundenzeiger. Enco
 solange ein Titel läuft, und Almanac, wenn du weggehst, oder die Bildschirme wechseln sich ab:
 fünf Minuten dies, zehn Minuten das, und wieder von vorn.
 
-### Was deine KI-Werkzeuge gerade tun
+[Der Clip, auf der Website](https://syntensa.github.io/libre-panel/de/#screens)
 
-<p><img src="docs/media/ai-card.gif" width="100%" alt="KI-Aktivität auf Lumen: Die Wetter-Karte macht von selbst Claude Code bei der Arbeit Platz, mit seinem bewegten Zeichen, dem Werkzeug bei der Arbeit, seiner Sitzung, den Kosten des Tages und wie viel von fünf Stunden, sieben Tagen und dem Kontext verbraucht ist; dann wartet es auf dich, in Bernstein"></p>
+### Was deine KI-Werkzeuge gerade tun
 
 Claude Code und Codex auf diesem PC: arbeitet, wartet auf dich oder ruht, mit dem Werkzeug bei
 der Arbeit, den Kosten des Tages und wie viel von den Limits des Abos verbraucht ist. Auf Lumen
@@ -211,9 +252,9 @@ kommt die KI-Karte von selbst, während eines davon arbeitet; **Agents** gibt ih
 Bildschirm. Nichts verlässt diesen PC
 ([KI-Aktivität](docs/CONFIGURATION.md#ai-activity), englisch).
 
-### Mehrere Panels zugleich
+[Der Clip, auf der Website](https://syntensa.github.io/libre-panel/de/#ai)
 
-<p><img src="docs/media/panels-light.gif" width="100%" alt="Zwei 9,2-Zoll-Leisten übereinander: Lumen v2 mit dem Titel, der Uhrzeit und den Ringen, darunter Lumen v2 Companion mit jedem Kern, den Temperaturen mit drehenden Lüftern, den Laufwerken und den Prozessen; ein weiches Licht treibt über beide wie über einen Bildschirm, und eine Last steigt auf beiden im selben Takt und wärmt es"></p>
+### Mehrere Panels zugleich
 
 Bis zu vier Panels, jedes mit eigenem Theme, auf denselben Messwerten und im selben Takt; das
 Licht der v2-Themes und die Übergänge laufen über sie wie über einen Bildschirm. Ein Panel neben
@@ -224,9 +265,9 @@ erreicht ein Sensor seine kritische Grenze, pulsiert der Rand jedes Panels rot. 
 Lüfter-Displays eines JONSBO ZC-360 sind drei eigene Panels
 ([mehrere Panels zugleich](docs/CONFIGURATION.md#more-panels-at-once), englisch).
 
-### Das Panel als Monitor
+[Der Clip, auf der Website](https://syntensa.github.io/libre-panel/de/#several)
 
-<p><img src="docs/media/screen-monitor.gif" width="100%" alt="Der Monitor eines Schreibtischs mit der Seite Bildschirm der App, darunter ein 12,3-Zoll-Panel als eigener Monitor: Ein Browserfenster mit der Website von Libre Panel wird vom Monitor hinunter aufs Panel gezogen, so groß wie das Panel gemacht und zu den Funktionen gescrollt, dann wieder hinaufgezogen"></p>
+### Das Panel als Monitor
 
 **Bildschirm** in der App bringt einen Bildschirm des Computers aufs Panel: einen deiner
 Monitore, einen Teil davon, ein Fenster oder einen eigenen Monitor, auf den der Desktop sich
@@ -234,18 +275,18 @@ erweitert und auf den Fenster gehen wie auf jeden anderen. Unter Windows (mit de
 Virtual Display Driver, aus der App eingerichtet) und unter Linux mit X11 und Wayland. Ein
 TURZX-Panel im Videomodus bekommt ihn direkt als Videostrom.
 
-### Der Player
+[Der Clip, auf der Website](https://syntensa.github.io/libre-panel/de/#app)
 
-<p><img src="docs/media/player.gif" width="100%" alt="Der Player der App: Ein Klick auf Night drive in der Bibliothek spielt es auf einem 12,3-Zoll-Panel ab, und die App zeigt das Bild des Panels, während das Video läuft, mit Schieberegler, Pause, Nächstem und Stopp; als Nächstes kommt Northern lights, dann ein animiertes Bild einer Lavalampe, und Stopp gibt dem Panel sein Theme zurück"></p>
+### Der Player
 
 Deine Videos, GIFs und Bilder auf einem Panel statt seines Themes: In den **Player** ziehen,
 eins anklicken, und die Bibliothek spielt von dort an, jedes Bild in seinem Moment. Anhalten,
 weiterspringen und spulen, während die App das eigene Bild des Panels zeigt, immer wieder oder
 gemischt; beim Stoppen kommt das Theme zurück.
 
-### Der eigene Startbildschirm des Panels
+[Der Clip, auf der Website](https://syntensa.github.io/libre-panel/de/#app)
 
-<p><img src="docs/media/start-screen.gif" width="100%" alt="Die eigenen Bildschirme des 9,2-Zoll-Panels: das Startlogo mit Zeichen und Namen von Libre Panel, das Licht des Standby-Clips, das von der Mitte aus über die Leiste läuft, dann die Clips der anderen Looks: Vorhänge eines Polarlichts, ein Herzschlag, Leiterbahnen, die in einen Chip laufen, ein Nachthimmel mit Mond, die Balken eines Equalizers und ein schwaches Zeichen auf Schwarz"></p>
+### Der eigene Startbildschirm des Panels
 
 TURZX-USB-Panels zeigen beim Einschalten ein eigenes Logo und spielen beim Start des PCs einen
 Clip. Libre Panel zeichnet beides im Look deiner Wahl (dem eigenen, Polarlicht, Puls, Platine,
@@ -263,20 +304,17 @@ deutlichen Warnung auf eigenes Risiko ausprobierst, und bittet dich danach, das 
 teilen, damit das Modell für alle freigegeben werden kann. Was auf einem Panel liegt, lässt
 sich immer abfragen, und ein Bootlogo wieder entfernen: dann zeigt das Panel sein Werkslogo.
 
-### Jede Größe, rund und hochkant
+[Der Clip, auf der Website](https://syntensa.github.io/libre-panel/de/#start-screen)
 
-<table>
-<tr>
-<td width="50%" valign="top"><img src="docs/media/small-panel.gif" width="100%" alt="Libre Default auf einem 3,5-Zoll-Panel: die Uhrzeit, leuchtende Ringe für CPU und Arbeitsspeicher, die sich füllen, CPU-Temperatur, Laufwerk und Netzwerk, ein scrollender CPU-Verlauf und eine kleine Karte in der Ecke, die vom laufenden Titel zum Wetter wechselt"></td>
-<td width="50%" valign="top"><img src="docs/images/round-screens.png" width="100%" alt="Die Screens von Libre Panel für die runden Panels mit 480×480, in runden Rahmen: Lumen, Encore, Nimbus, Almanac, Arena und der runde Bericht"></td>
-</tr>
-</table>
+### Jede Größe, rund und hochkant
 
 Vom 0,96"-Stick bis zum 12,3"-Display: Jedes Theme passt auf jedes Panel und ordnet sich dafür
 neu an. Die runden Panels bekommen eigene Bildschirme, für den Kreis angelegt, und auf einer
 hochkant montierten Leiste wird jeder Bildschirm neu angeordnet statt gedreht.
 
-<p><img src="docs/images/vertical.png" width="100%" alt="Die Screens von Libre Panel für eine Leiste, die hochkant steht, nebeneinander: Lumen mit dem Titel, der Uhrzeit, der Last, den Lüftern und den Ringen; Studio mit großer Uhr, der Karte und einer Zeile je Ring; Encore mit großem Cover und der Lautstärke als Pegel; Nimbus mit dem Wetter, den nächsten Tagen und dem Mond; Almanac mit den Stunden über den Minuten; Almanac Analog mit Zifferblatt; Arena mit FPS, CPU, GPU, Kernen und Temperaturen; der Rundenbericht in vier Karten untereinander"></p>
+[Der Clip, auf der Website](https://syntensa.github.io/libre-panel/de/#sizes)
+
+</details>
 
 ## Die App
 
@@ -284,10 +322,10 @@ hochkant montierten Leiste wird jeder Bildschirm neu angeordnet statt gedreht.
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/media/app-look.gif" width="100%" alt="Look: ein Klick auf die Farbwelt Neon färbt ganz Lumen um, und ein Testhinweis zeigt, wie Hinweise aussehen werden"><br>
+<td width="50%" valign="top"><img src="docs/media/app-look.png" width="100%" alt="Look: ein Klick auf die Farbwelt Neon färbt ganz Lumen um, und ein Testhinweis zeigt, wie Hinweise aussehen werden"><br>
 <b>Look</b>: sechs Farbwelten und wie Ringe, Balken, Verläufe und Schrift gezeichnet werden: als
 Licht, Facette, Acryl oder flach.</td>
-<td width="50%" valign="top"><img src="docs/media/app-command-palette.gif" width="100%" alt="Strg+K: die Eingabe neon findet den Look Neon zwischen Themes, Panels und Bausteinen, und Enter setzt ihn für das ganze Panel"><br>
+<td width="50%" valign="top"><img src="docs/media/app-command-palette.png" width="100%" alt="Strg+K: die Eingabe neon findet den Look Neon zwischen Themes, Panels und Bausteinen, und Enter setzt ihn für das ganze Panel"><br>
 <b>Strg+K</b> findet jeden Befehl, jedes Theme, Modul, jeden Sensor und jede Einstellung mit ein
 paar Buchstaben.</td>
 </tr>
@@ -309,9 +347,11 @@ paar Buchstaben.</td>
 
 ## Themes
 
-<p><img src="docs/media/themes-tour.gif" width="100%" alt="Die eigenen Bildschirme von Libre Panel auf einer 9,2-Zoll-Leiste, einer nach dem anderen durch die Röhre: Lumen, Studio mit seiner großen Uhr, Encore mit dem Cover groß, Nimbus mit dem Wetter, Almanac mit dem Monat, Terra mit der Erde, die sich dreht, Arena für Spiele, und wieder Lumen"></p>
-
 <p align="center"><img src="docs/images/gallery.png" width="100%" alt="Die eigenen Themes von Libre Panel auf ihren Panels: Lumen und Studio auf 9,2-Zoll-Leisten, darunter Slate (5 Zoll), Libre Default (3,5 Zoll), Orbit (rund), Column (3,5 Zoll hochkant) und Pico (0,96 Zoll)"></p>
+
+<details>
+<summary><b>Jedes Theme</b>, und wofür es gemacht ist</summary>
+<br>
 
 | Theme | Gemacht für | Was es zeigt |
 |---|---|---|
@@ -329,6 +369,8 @@ paar Buchstaben.</td>
 | **Pico** | 0,96" | CPU mit Temperatur, und Arbeitsspeicher |
 | **Companions** | ein Panel neben dem ersten | Lumen, Arena, Encore und Almanac Companion: was das erste Panel weglässt |
 | **High Contrast** | jede Größe von 2,1" bis 12,3" | Weiß auf Schwarz in sehr großen Ziffern, auch von weitem lesbar |
+
+</details>
 
 Jedes Theme passt auf jedes andere Panel und ordnet sich dafür neu an. Themes sind schlichtes
 JSON mit ihren Bildern und Schriften und können keinen Code ausführen
@@ -359,6 +401,9 @@ zur Seite, wenn seine Messwerte fehlen, und kostet nichts, solange kein Theme es
 </details>
 
 ## Unterstützte Panels
+
+Finde deins nach Name, Größe, Anschluss oder USB-ID mit dem
+[Panel-Finder](https://syntensa.github.io/libre-panel/de/#panels) auf der Website, oder in dieser Liste nach Hersteller.
 
 | Marke | Verifiziert auf echten Panels | Unterstützt, noch nicht verifiziert | Verbunden als |
 |---|---|---|---|
@@ -558,6 +603,31 @@ Anfragen mit einem geheimen Token, der bei jedem Start neu ist.
   Seriennummern und keine persönlichen Pfade in seinen Bericht.
 </details>
 
+## In Rust neu geschrieben
+
+> *„Schreib's doch einfach in Rust neu!“* – der älteste Witz des Internets. Nur ist es keiner
+> mehr: Seit 0.9 ist **Libre Panel in Rust geschrieben**.
+
+Das Zeichnen, die Treiber aller 54 Panel-Modelle, die Sensoren, die Dienste, der Server der App,
+ihr Fenster und Tray: rund 200.000 Zeilen Rust. Dein Panel zeigt dieselben Bilder, Pixel für
+Pixel; dein PC tut viel weniger dafür. Einstellungen und Themes bleiben, wie sie sind.
+
+| 12,3", 25 fps | 0.8.0 | 0.9.0 | Gespart |
+|---|---|---|---|
+| Lumen | 32–36 % CPU, 145–156 MB | **21–23 % CPU, 104 MB** | 34 % CPU, 30 % RAM |
+| Arena | 37–38 % CPU, 147–150 MB | **30–33 % CPU, 99 MB** | 17 % CPU, 34 % RAM |
+| Encore | 12 % CPU, 134 MB | **7 % CPU, 92–94 MB** | 38 % CPU, 31 % RAM |
+
+<sub>App und Engine von Libre Panel zusammen, durch die Engine bis zum Panel: Prozessor in % eines
+Kerns, privater Speicher; die Demo-Werte, je eine Minute, abwechselnd auf demselben
+Linux-Rechner. Das erste Bild steht 0,4 bis 1,0 s nach dem Start auf dem Panel statt nach 0,7 bis
+2,0 s.</sub>
+
+**Belegt, nicht versprochen.** Die Python-App bleibt als Referenz im Repository: 525
+Vergleichstests prüfen das neue Programm bei jeder Änderung gegen sie, und jedes der 99
+eingebauten Themes, stehend und bewegt, stimmt Pixel für Pixel mit ihr überein
+([alles zu 0.9.0](CHANGELOG.md), englisch).
+
 ## FAQ
 
 <details>
@@ -621,7 +691,7 @@ TURZX-USB-Panels stellst du ihn zum Ausprobieren auf *an*. Mit einer Python-Inst
 installierst du ffmpeg selbst (Windows: `winget install ffmpeg`; Linux: das Paket deiner
 Distribution) oder nennst es an derselben Stelle. Der Videomodus speichert nichts auf dem
 Panel: Das Einzige, was Libre Panel dort je speichert, ist ein Startbildschirm, auf deinen
-Klick ([mehr](#der-eigene-startbildschirm-des-panels)). Die seriellen Panels bekommen
+Klick ([mehr](docs/CONFIGURATION.md#the-panels-start-screen)). Die seriellen Panels bekommen
 Standbilder, von denen nur die geänderten Teile gesendet werden
 ([Einzelheiten](docs/CONFIGURATION.md#video)).
 </details>
@@ -677,7 +747,7 @@ auf einen Klick, und das hat einmal geschadet: Ein 9,2"-Panel startet immer wied
 sein Startbildschirm mit 0.9.1 geschrieben wurde, das eine Datei auf ein Panel zwang, auf dem
 kein Platz mehr war. Seit 0.9.4 schreibt Libre Panel nur auf das 9,2" und das 12,3", Dateien
 für einen Platz, der sicher da ist, und prüft jedes Schreiben davor und danach
-([mehr](#der-eigene-startbildschirm-des-panels)). Firmware-Updates bleiben Sache der
+([mehr](docs/CONFIGURATION.md#the-panels-start-screen)). Firmware-Updates bleiben Sache der
 Hersteller-App.
 </details>
 
