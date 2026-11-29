@@ -394,6 +394,17 @@ nothing while no theme shows it.
 Find yours by name, size, port or USB id with the
 [panel finder](https://syntensa.github.io/libre-panel/#panels) on the website, or in this list by maker.
 
+<p>
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/images/panels-phone.png">
+    <img src="docs/images/panels.png" width="100%" alt="The panels Libre Panel drives, by maker, each with how its panels connect: with a lit dot the ones verified on real panels, with a ring the ones supported but not yet verified. The same follows as a table.">
+  </picture>
+</p>
+
+<details>
+<summary><b>The same as a table</b>, to search and to copy</summary>
+<br>
+
 | Brand | Verified on real panels | Supported, not yet verified | Connects as |
 |---|---|---|---|
 | **Turing / TURZX** | 8.8", 9.2", 12.3" | 1.6", 2.1" round, 2.8" round, 4.6", 5.2", 8" | USB, video mode |
@@ -416,6 +427,8 @@ Find yours by name, size, port or USB id with the
 
 **Not supported yet:** GUITION 3.5", Fuldho 3.5", AX206 picture frames, and Lian Li's TL LCD,
 Galahad II LCD and Lancool 207.
+
+</details>
 
 **Own an unverified one?** The panel test in the app (*Status → Diagnose*, or `libre-panel
 doctor`) checks it end to end and writes a report without serial numbers; one click opens a

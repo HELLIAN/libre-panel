@@ -361,6 +361,46 @@ def test_the_readmes_picture_of_every_panel_shows_the_panels_the_live_panel_offe
         ), page
 
 
+def test_the_picture_of_the_supported_panels_is_drawn_of_the_readmes_table(pages):
+    """The READMEs show their table of supported panels as a picture, and keep the table
+    under it, folded away: the picture is drawn of that table (tools/readme_images.py), wide
+    and for a narrow window, and says which table it was drawn of. After a change to the
+    table: `python tools/readme_images.py --only panels.png panels-de.png panels-phone.png
+    panels-phone-de.png`."""
+    import numpy as np
+    import readme_images
+    from PIL import Image
+
+    for language, page in readme_images.READMES.items():
+        table = readme_images.panels_table(language)
+        assert [tuple(row[:3]) for row in table["rows"]] == listed(page)  # every maker's row
+        assert len(table["head"]) == 2 and all(table["none"])
+        text = (ROOT / page).read_text(encoding="utf-8")
+        for name, (of, narrow) in readme_images.PANEL_LISTS.items():
+            if of != language:
+                continue
+            shown = f'srcset="docs/images/{name}"' if narrow else f'src="docs/images/{name}"'
+            assert shown in text, (page, name)
+            with Image.open(ROOT / "docs" / "images" / name) as kept:
+                assert kept.text.get("libre-panel-table") == readme_images.panels_digest(of), (
+                    f"{name} was drawn of another table: make it anew"
+                )
+                assert kept.width == (1000 if narrow else 2000)
+    # drawn: a card for each maker, a lit dot where panels are verified, a ring where not yet
+    table = readme_images.panels_table("en")
+    wide, narrow = (readme_images.panels_picture("en", flag) for flag in (False, True))
+    assert wide.width == 2000 and narrow.width == 1000 and narrow.height > 2 * wide.height
+    drawn = np.asarray(wide, np.int16)
+    lit = np.all(drawn == (52, 211, 153), axis=-1).sum()
+    ring = np.all(drawn == (245, 196, 107), axis=-1).sum()
+    verified = sum(1 for row in table["rows"] if row[1] != "–") + 1  # (and the one that says so)
+    others = sum(1 for row in table["rows"] if row[2] != "–") + 1
+    assert verified * 300 < lit < verified * 900, lit  # a dot of 13 px across each
+    assert others * 60 < ring < others * 600, ring
+    german = readme_images.panels_picture("de")
+    assert german.size != wide.size or np.asarray(german).tobytes() != np.asarray(wide).tobytes()
+
+
 def pages_of() -> list[str]:
     return [
         (ROOT / page).read_text(encoding="utf-8")

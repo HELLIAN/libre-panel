@@ -129,7 +129,10 @@ together. `panels.json` is held against the catalog by `tests/test_pages.py`: af
 added or confirmed, `--only catalog` writes it anew. A confirmed model also moves to the
 verified ones in the lists by maker, which are written by hand: the READMEs' table of
 supported panels and the columns under the finder on both pages (the same test names each
-supported model's place in them).
+supported model's place in them). The READMEs show that table as a picture too, drawn of
+it: after a change to the table,
+`python tools/readme_images.py --only panels.png panels-de.png panels-phone.png panels-phone-de.png`
+draws it anew (a picture of another table than the README's fails the test).
 
 CI checks that `rust/web` still compiles for the browser with the renderer as it is
 (`cargo clippy` there; it does not link, so it needs no FreeType), and
