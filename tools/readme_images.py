@@ -1068,9 +1068,16 @@ ISOLATE_BUTTONS = """() => {
 }"""
 
 
+# The page puts its visitor's own system first (site.js): the pictures are the page as a
+# visitor on Windows sees it, wherever they are made.
+AS_ON_WINDOWS = """Object.defineProperty(navigator, 'platform', {get: () => 'Win32'});
+Object.defineProperty(navigator, 'userAgentData', {get: () => undefined});"""
+
+
 def buttons(out: Path) -> None:
     """The website's two download buttons (for Windows, for Linux), in English and German, each
-    as it is on the website's first screen, its glow with it, on a clear background."""
+    as it is on the website's first screen for a visitor on Windows, its glow with it, on a
+    clear background."""
     import check_pages
     from playwright.sync_api import sync_playwright
 
@@ -1084,6 +1091,7 @@ def buttons(out: Path) -> None:
                     page = browser.new_page(viewport={"width": 1280, "height": 600},
                                             device_scale_factor=2, bypass_csp=True)  # fmt: skip
                     index = site / ("de" if language == "de" else "") / "index.html"
+                    page.add_init_script(AS_ON_WINDOWS)
                     page.goto(index.as_uri())
                     page.evaluate(ISOLATE_BUTTONS)
                     page.wait_for_timeout(200)

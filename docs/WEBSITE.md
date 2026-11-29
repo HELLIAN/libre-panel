@@ -111,6 +111,9 @@ steer it, the German page draws in German, and the clip stands in where it canno
   named in both pages; `python tools/check_pages.py` says what is missing.
 - A theme or panel in the live console: the `live-offer` block of both pages (every built-in
   theme is in the data; a new one after `--only data`).
+- The two download buttons on top (`.hero .actions`, each link with its `data-asset`) are the
+  README's too: `tools/readme_images.py` takes their pictures from the page, as a visitor on
+  Windows sees it (the page puts the visitor's own system first).
 - Try it: `python tools/check_pages.py --build _site && python -m http.server -d _site`.
 - Numbers on the page are counted or measured, not rounded up: the panel models and makers
   are those of `panels.json`, the sizes of the program and its data those of the files
