@@ -401,10 +401,9 @@ fn refused_with_rights(name: &str) -> Refusal {
     refusal(said.unwrap_or_else(|why| why.msg), 403)
 }
 
-/// What writing nothing (None) to config.toml comes to: Python's own error, as the app
-/// shows it.
+/// What writing nothing (a null in a list or a table) to config.toml comes to.
 fn unwritable() -> Refusal {
-    refusal("TypeError: cannot write NoneType to config.toml", 500)
+    refusal("cannot write nothing to config.toml", 500)
 }
 
 /// `value` as JSON can say it: nan is nothing (dates are their texts already).
@@ -2327,20 +2326,17 @@ fn check_switch(name: &str, value: &Value) -> Answer<Change> {
 }
 
 fn wrong_kind(name: &str, value: &Value, kind: &str) -> Refusal {
-    let got = match value {
-        Value::Bool(_) => "a boolean",
-        other => other.type_name(),
-    };
-    bad(format!("{name}: expected <class '{kind}'>, got {got}"))
+    let got = lp_theme::model::what(value);
+    bad(format!("{name}: expected {kind}, got {got}"))
 }
 
 /// The cards of the card slots (config.card_choice), in the order they are asked.
 fn rule_cards(name: &str, value: &Value) -> Answer<Value> {
     let Value::List(lines) = value else {
-        return Err(wrong_kind(name, value, "list"));
+        return Err(wrong_kind(name, value, "a list"));
     };
     if let Some(other) = lines.iter().find(|line| line.as_str().is_none()) {
-        return Err(wrong_kind(&format!("{name}[]"), other, "str"));
+        return Err(wrong_kind(&format!("{name}[]"), other, "a text"));
     }
     let lines = toml_of(value).unwrap_or(Toml::Array(Vec::new()));
     match lp_config::card_choice(&lines, name) {

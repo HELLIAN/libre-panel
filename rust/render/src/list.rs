@@ -133,7 +133,7 @@ fn natural(key: &str) -> Result<Vec<Part>> {
     let flush_text = |text: &mut String, parts: &mut Vec<Part>| -> Result<()> {
         if !text.is_empty() && text.chars().all(lp_py::isdigit) {
             return Err(Failed(format!(
-                "invalid literal for int() with base 10: {}",
+                "a name to sort by: its digits {} are no number",
                 lp_py::repr(text)
             )));
         }
@@ -886,7 +886,7 @@ impl Renderer {
     ) -> Result<Rc<Piece>> {
         let size = fan_grid(w, items.len())?.4;
         let Some([r, g, b, _]) = self.colour_of(w, "color2")? else {
-            return Err(Failed("'NoneType' object is not subscriptable".into()));
+            return Err(Failed::no_colour("color2"));
         };
         let colour = [r, g, b].map(|v| v.clamp(0, 255) as u8);
         // (its ring where it shows levels)

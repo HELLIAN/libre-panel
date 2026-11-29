@@ -20,10 +20,10 @@ pub const STEPS: i64 = 500;
 /// round(x) of a float, as a float (Python's errors for NaN and the infinities).
 fn whole(x: f64) -> Result<f64> {
     if x.is_nan() {
-        return Err(Failed("cannot convert float NaN to integer".into()));
+        return Err(Failed::not_a_number());
     }
     if x.is_infinite() {
-        return Err(Failed("cannot convert float infinity to integer".into()));
+        return Err(Failed::infinite());
     }
     Ok(lp_py::round(x))
 }

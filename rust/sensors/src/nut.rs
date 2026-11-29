@@ -271,7 +271,7 @@ pub fn fetch(options: &Options) -> Result<HashMap<String, String>, String> {
         if name.is_empty() {
             let found = client.listing("UPS")?;
             let first = found.first().ok_or("upsd knows no UPS")?;
-            name = first.get(1).ok_or("list index out of range")?.clone();
+            name = first.get(1).ok_or("upsd names no UPS in its list")?.clone();
         }
         client.listing(&format!("VAR {name}"))
     };

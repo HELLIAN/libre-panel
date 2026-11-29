@@ -8,6 +8,37 @@ use lp_pixels::Image;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Failed(pub String);
 
+impl Failed {
+    /// A number that came to NaN where a whole one is needed (a field or a reading of no
+    /// finite number, a range of no span).
+    pub fn not_a_number() -> Failed {
+        Failed("a number came to NaN where a whole number is needed".into())
+    }
+
+    /// A number that came to infinity where a whole one is needed.
+    pub fn infinite() -> Failed {
+        Failed("a number came to infinity where a whole number is needed".into())
+    }
+
+    /// A number that came to NaN or to infinity where a whole one is needed.
+    pub fn not_finite(x: f64) -> Failed {
+        match x.is_nan() {
+            true => Failed::not_a_number(),
+            false => Failed::infinite(),
+        }
+    }
+
+    /// A division by 0: a size or a span of none.
+    pub fn by_zero() -> Failed {
+        Failed("a division by 0 (a size or a span of nothing)".into())
+    }
+
+    /// A colour the widget needs that it has none of (`key`: its field).
+    pub fn no_colour(key: &str) -> Failed {
+        Failed(format!("{key}: expected a colour, got nothing"))
+    }
+}
+
 impl std::fmt::Display for Failed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)

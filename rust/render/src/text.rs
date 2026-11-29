@@ -479,8 +479,8 @@ impl Renderer {
         let Some(glyph) = geometry else {
             return Ok(None);
         };
-        // (Python's tuple(fill) of a colour that is none)
-        let fill = fill.ok_or_else(|| Failed("'NoneType' object is not iterable".into()))?;
+        // (a colour that is none: the widget fails, as Python's tuple(fill) does)
+        let fill = fill.ok_or_else(|| Failed::no_colour("color"))?;
         // (built once more per colour and what metal mirrors, as facets.glyph keeps it)
         let key = (key.0, ch, quarter, style, fill, self.world);
         let kept = self.facet_patches.borrow_mut().get(&key);

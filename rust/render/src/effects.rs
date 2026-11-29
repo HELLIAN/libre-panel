@@ -16,7 +16,7 @@ pub fn scale_alpha(layer: &Image, factor: f64) -> Result<Option<Image>> {
     }
     if factor.is_nan() || factor == f64::NEG_INFINITY {
         // (int() of NaN raises, and so of 0 times minus infinity)
-        return Err(Failed("cannot convert float NaN to integer".into()));
+        return Err(Failed::not_a_number());
     }
     let alpha = layer.getchannel(3)?;
     let lut: Vec<i64> = (0..256)
@@ -36,7 +36,7 @@ pub fn dimmed(light: &Option<Box<Piece>>, factor: f64) -> Result<Option<Box<Piec
         return Ok(Some(light.clone()));
     }
     if factor.is_nan() || factor == f64::NEG_INFINITY {
-        return Err(Failed("cannot convert float NaN to integer".into()));
+        return Err(Failed::not_a_number());
     }
     let once: Vec<i64> = (0..256)
         .map(|v| (f64::from(v) * factor).trunc() as i64)

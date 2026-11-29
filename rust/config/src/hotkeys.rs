@@ -97,8 +97,8 @@ fn function_number(digits: &str) -> Result<u32, Error> {
         return Err(Error::new(
             "ValueError",
             format!(
-                "Exceeds the limit ({INT_MAX_STR_DIGITS} digits) for integer string conversion: \
-                 value has {leading} digits; use sys.set_int_max_str_digits() to increase the limit"
+                "a function key's number of {leading} digits: more than \
+                 {INT_MAX_STR_DIGITS}"
             ),
         ));
     }
@@ -106,7 +106,7 @@ fn function_number(digits: &str) -> Result<u32, Error> {
         let shown: String = lp_py::repr(digits).chars().take(200).collect();
         return Err(Error::new(
             "ValueError",
-            format!("invalid literal for int() with base 10: {shown}"),
+            format!("a function key's number {shown}: only the digits 0 to 9"),
         ));
     }
     Ok(digits.chars().fold(0u32, |number, c| {

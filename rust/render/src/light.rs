@@ -138,10 +138,10 @@ pub(crate) fn py_min(a: f64, b: f64) -> f64 {
 /// (NaN, infinity), the most an i64 holds for a larger one (all that is asked of it here).
 pub(crate) fn whole(x: f64, how: fn(f64) -> f64) -> Result<i64> {
     if x.is_nan() {
-        return Err(Failed("cannot convert float NaN to integer".into()));
+        return Err(Failed::not_a_number());
     }
     if x.is_infinite() {
-        return Err(Failed("cannot convert float infinity to integer".into()));
+        return Err(Failed::infinite());
     }
     Ok(how(x) as i64)
 }

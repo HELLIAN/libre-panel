@@ -16,7 +16,7 @@
 ],
 "test_calendars_are_read_as_calendar_py_reads_them[None-en]": [
 [
-"ed7248bc5a0e"
+"f3c1c72536d8"
 ]
 ],
 "test_dell_command_monitor_s_sensors_are_read_as_dell_py_reads_them": [
@@ -31,7 +31,7 @@
 ],
 "test_home_assistant_and_json_answers_are_read_as_python_reads_them": [
 [
-"7f9049a4789b"
+"5b6f450989fc"
 ]
 ],
 "test_loads_and_cores_are_worked_out_as_load_py_and_topology_py_do": [
@@ -69,7 +69,7 @@
 ],
 "test_the_network_link_is_read_as_netlink_py_reads_it": [
 [
-"e42a82337c28"
+"587d4275ceed"
 ]
 ],
 "test_the_sensor_service_s_answers_are_checked_as_protocol_py_checks_them": [

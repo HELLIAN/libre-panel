@@ -850,12 +850,29 @@ def _shine(cfg: Config, table: dict[str, Any]) -> None:
         setattr(cfg.shine, key, _expect(value, bool, name))
 
 
+# what a kind asked for and a value found are called, in the words of who edits config.toml
+# by hand (rust/config/src/lib.rs has the same)
+_KIND_WORDS = {str: "a text", int: "a whole number", bool: "true/false", list: "a list",
+               dict: "a table", (int, float): "a number"}  # fmt: skip
+
+
+def _what(value: Any) -> str:
+    """What ``value`` is, in plain words (never Python's names of types)."""
+    if value is None:
+        return "nothing"
+    if isinstance(value, bool):
+        return "true/false"
+    for kind, words in ((int, "a whole number"), (float, "a number with a fraction"),
+                        (str, "a text"), (list | tuple, "a list"), (dict, "a table")):  # fmt: skip
+        if isinstance(value, kind):
+            return words
+    return "a date or a time"  # (what else TOML holds)
+
+
 def _expect(value: Any, kind: type | tuple[type, ...], name: str) -> Any:
     # bool is an int subclass; never accept it where a number is expected.
-    if isinstance(value, bool) and kind is not bool:
-        raise ConfigError(f"{name}: expected {kind}, got a boolean")
-    if not isinstance(value, kind):
-        raise ConfigError(f"{name}: expected {kind}, got {type(value).__name__}")
+    if (isinstance(value, bool) and kind is not bool) or not isinstance(value, kind):
+        raise ConfigError(f"{name}: expected {_KIND_WORDS[kind]}, got {_what(value)}")
     return value
 
 
@@ -1450,7 +1467,7 @@ def _toml_literal(value: Any) -> str:
     if isinstance(value, dict):
         pairs = (f"{_toml_key(key)} = {_toml_literal(item)}" for key, item in value.items())
         return "{ " + ", ".join(pairs) + " }" if value else "{}"
-    raise TypeError(f"cannot write {type(value).__name__} to config.toml")
+    raise TypeError(f"cannot write {_what(value)} to config.toml")
 
 
 _HEADER = re.compile(r"^[ \t]*\[", re.MULTILINE)

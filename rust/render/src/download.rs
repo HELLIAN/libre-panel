@@ -594,7 +594,7 @@ impl Renderer {
     /// bands).
     fn download_colour(&self, w: &Dict, key: &str) -> Result<Rgba> {
         self.colour_of(w, key)?
-            .ok_or_else(|| Failed("'NoneType' object is not subscriptable".into()))
+            .ok_or_else(|| Failed::no_colour(key))
     }
 
     /// _base: everything that stays while a state does, texts and graph, on a canvas with room

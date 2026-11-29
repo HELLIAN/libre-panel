@@ -68,7 +68,7 @@ pub(crate) fn steps(frac: f64, length: i64) -> Result<f64> {
     let steps = length.saturating_mul(SUPERSAMPLE as i64).max(1) as f64;
     let at = frac * steps;
     if !at.is_finite() {
-        return Err(Failed("cannot convert float NaN to integer".into()));
+        return Err(Failed::not_finite(at));
     }
     Ok(round_half_even(at) as f64 / steps)
 }
@@ -190,7 +190,7 @@ impl Renderer {
         if n > 0 {
             let along = if horizontal { big_w } else { big_h };
             if along == 0.0 {
-                return Err(Failed("float division by zero".into()));
+                return Err(Failed::by_zero());
             }
             let gap = (widget::int(w, "segment_gap", 2) * s) as f64 / along;
             let cell = (1.0 - gap * (n - 1) as f64) / n as f64;
@@ -370,9 +370,9 @@ impl Renderer {
         // end on a log scale of no finite span; Python's frame fails there)
         let floor_int = |v: f64| -> Result<f64> {
             if v.is_nan() {
-                Err(Failed("cannot convert float NaN to integer".into()))
+                Err(Failed::not_a_number())
             } else if v.is_infinite() {
-                Err(Failed("cannot convert float infinity to integer".into()))
+                Err(Failed::infinite())
             } else {
                 Ok(v.floor())
             }

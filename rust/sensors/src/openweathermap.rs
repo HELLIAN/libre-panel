@@ -680,8 +680,8 @@ impl Client {
         match lp_py::json::loads(&text) {
             Ok(Value::Dict(answer)) => Ok(answer),
             Ok(other) => Err(failed(format!(
-                "the answer is no table but a {}",
-                other.type_name()
+                "the answer is no table but {}",
+                crate::what(&other)
             ))),
             Err(why) => Err(failed(why.to_string())),
         }

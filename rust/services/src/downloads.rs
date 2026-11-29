@@ -302,10 +302,10 @@ fn float(n: &BigInt) -> f64 {
 /// `round(x)` as a whole number; none where Python raises (no finite number).
 fn rounded(x: f64) -> Result<Value, String> {
     if x.is_nan() {
-        return Err("ValueError: cannot convert float NaN to integer".into());
+        return Err("a number came to NaN where a whole number is needed".into());
     }
     if x.is_infinite() {
-        return Err("OverflowError: cannot convert float infinity to integer".into());
+        return Err("a number came to infinity where a whole number is needed".into());
     }
     let text = format!("{:.0}", lp_py::round(x));
     Ok(Value::Int(text.parse().unwrap_or_default()))

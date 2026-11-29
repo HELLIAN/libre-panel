@@ -74,8 +74,9 @@ pub fn pick<'a>(data: &'a Value, path: &str) -> Result<Option<&'a Value>, String
         data = match data {
             Some(Value::Dict(table)) => table.get(step),
             Some(Value::List(list)) if step.chars().all(lp_py::isdigit) => {
-                let place = lp_py::int_of_str(step)
-                    .ok_or_else(|| format!("invalid literal for int() with base 10: {step:?}"))?;
+                let place = lp_py::int_of_str(step).ok_or_else(|| {
+                    format!("{step:?}: a place in a list must be a number of digits 0 to 9")
+                })?;
                 match usize::try_from(place)
                     .ok()
                     .and_then(|place| list.get(place))

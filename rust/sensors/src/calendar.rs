@@ -459,7 +459,7 @@ fn occurrences(
     let get = |key: &str| rule.get(key).map_or("", String::as_str);
     let whole = |digits: &str| match lp_py::int_of_str(digits) {
         Some(n) => Ok(capped(&n)),
-        None => fail("invalid literal for int()"),
+        None => fail("a number in a repeating event's rule that is no number"),
     };
     let freq = get("FREQ");
     let interval = match rule.get("INTERVAL").map(String::as_str) {

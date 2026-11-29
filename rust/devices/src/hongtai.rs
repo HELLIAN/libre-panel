@@ -196,22 +196,19 @@ pub fn answer(link: &mut dyn Link) -> Result<Dict> {
     }
 }
 
-/// int(info.get(key) or 0): Python's int() of what the panel said, its errors where it raises.
+/// int(info.get(key) or 0): Python's int() of what the panel said; an error where it raises.
 fn int_of(info: &Dict, key: &str) -> Result<i64> {
     let value = match info.get(key) {
         Some(v) if v.truthy() => v,
         _ => return Ok(0),
     };
-    let too_large = || DeviceError("Python int too large to convert to C ssize_t".into());
+    let not = |got: &str| DeviceError(format!("the panel's {key}: expected a whole number, got {got}"));
+    let too_large = || not("one too large");
     match value {
         Value::Bool(b) => Ok(i64::from(*b)),
         Value::Int(n) => i64::try_from(n).map_err(|_| too_large()),
-        Value::Float(x) if x.is_nan() => {
-            Err(DeviceError("cannot convert float NaN to integer".into()))
-        }
-        Value::Float(x) if x.is_infinite() => Err(DeviceError(
-            "cannot convert float infinity to integer".into(),
-        )),
+        Value::Float(x) if x.is_nan() => Err(not("NaN")),
+        Value::Float(x) if x.is_infinite() => Err(not("infinity")),
         Value::Float(x) => {
             let whole = x.trunc();
             if !(i64::MIN as f64..i64::MAX as f64).contains(&whole) {
@@ -221,19 +218,10 @@ fn int_of(info: &Dict, key: &str) -> Result<i64> {
         }
         Value::Str(s) => match lp_py::int_of_str(s) {
             Some(n) => i64::try_from(n).map_err(|_| too_large()),
-            None => Err(DeviceError(format!(
-                "invalid literal for int() with base 10: {}",
-                lp_py::repr(s)
-            ))),
+            None => Err(not(&lp_py::repr(s))),
         },
-        Value::List(_) => Err(DeviceError(
-            "int() argument must be a string, a bytes-like object or a real number, not 'list'"
-                .into(),
-        )),
-        Value::Dict(_) => Err(DeviceError(
-            "int() argument must be a string, a bytes-like object or a real number, not 'dict'"
-                .into(),
-        )),
+        Value::List(_) => Err(not("a list")),
+        Value::Dict(_) => Err(not("a table")),
         Value::None => Ok(0),
     }
 }

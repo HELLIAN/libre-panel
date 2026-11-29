@@ -774,9 +774,7 @@ impl Renderer {
         };
         let Some(lit) = self.colour_of(w, "color")? else {
             // (moon.picture of None: tuple(None[:3]))
-            return Err(crate::piece::Failed(
-                "'NoneType' object is not subscriptable".into(),
-            ));
+            return Err(crate::piece::Failed::no_colour("color"));
         };
         let rgb = |c: Rgba| [c[0], c[1], c[2]].map(|v| v.clamp(0, 255) as u8);
         let mirror = widget::truthy(w, "mirror");

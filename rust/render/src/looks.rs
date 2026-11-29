@@ -253,7 +253,7 @@ impl Look {
         let level = self.glide(toast, previous, clock, context.preview)?;
         let Some(seconds) = toast.seconds else {
             return Err(Failed(
-                "unsupported operand type(s) for +: 'NoneType' and 'float'".into(),
+                "a notice without the seconds it is shown for".into(),
             ));
         };
         let leaving = (seconds + LEAVE_S - age) / LEAVE_S;

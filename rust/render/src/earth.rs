@@ -137,7 +137,7 @@ fn sun_path(ordinal: i64, longitude: f64) -> (f64, f64, f64) {
 /// half to even, as fromtimestamp rounds it).
 fn day_of(t: f64) -> Result<i64> {
     if !t.is_finite() || t.abs() > 1e16 {
-        return Err(Failed("timestamp out of range for platform time_t".into()));
+        return Err(Failed("a time out of the range of the clock".into()));
     }
     let (whole, frac) = (t.trunc(), t.fract());
     let us = (frac * 1e6).round_ties_even();
@@ -805,11 +805,7 @@ impl Turning {
     pub(crate) fn step_at(&self, longitude: f64) -> Result<i64> {
         let v = -longitude * self.width as f64 / 360.0;
         if !v.is_finite() {
-            return Err(Failed(if v.is_nan() {
-                "cannot convert float NaN to integer".into()
-            } else {
-                "cannot convert float infinity to integer".into()
-            }));
+            return Err(Failed::not_finite(v));
         }
         Ok((v.round_ties_even() as i128).rem_euclid(self.width as i128) as i64)
     }
@@ -821,14 +817,10 @@ impl Turning {
         let rate = self.width as f64 / py_max(1.0, turn_s);
         let at = (now * rate).floor();
         if !at.is_finite() {
-            return Err(Failed(if at.is_nan() {
-                "cannot convert float NaN to integer".into()
-            } else {
-                "cannot convert float infinity to integer".into()
-            }));
+            return Err(Failed::not_finite(at));
         }
         if rate == 0.0 {
-            return Err(Failed("float division by zero".into()));
+            return Err(Failed::by_zero());
         }
         let count = at as i128;
         let step = (count + i128::from(offset)).rem_euclid(self.width as i128) as i64;
@@ -991,9 +983,7 @@ impl Renderer {
         for (colour, key) in colours.iter_mut().zip(["color", "color2"]) {
             match self.colour_of(w, key) {
                 Ok(Some(c)) => *colour = [c[0] as u8, c[1] as u8, c[2] as u8],
-                Ok(None) => {
-                    return Drawn::Failed(Failed("'NoneType' object is not subscriptable".into()))
-                }
+                Ok(None) => return Drawn::Failed(Failed::no_colour(key)),
                 Err(e) => return Drawn::Failed(e),
             }
         }

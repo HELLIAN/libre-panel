@@ -943,7 +943,7 @@ impl CardStyle {
     ) -> Result<(Rc<Image>, f64, i64, i64)> {
         let Some(seconds) = toast.seconds else {
             return Err(Failed(
-                "unsupported operand type(s) for +: 'NoneType' and 'float'".into(),
+                "a notice without the seconds it is shown for".into(),
             ));
         };
         let leaving = (seconds + Self::LEAVE_S - age) / Self::LEAVE_S;

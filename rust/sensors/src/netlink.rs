@@ -119,7 +119,7 @@ pub fn wireless_quality(text: &str, name: &str) -> Result<Option<f64>, String> {
             if fields.len() >= 2 {
                 let said = fields[1].trim_end_matches('.');
                 let quality = lp_py::float_of_str(said)
-                    .ok_or_else(|| format!("could not convert string to float: {said:?}"))?;
+                    .ok_or_else(|| format!("a link quality that is no number: {said:?}"))?;
                 return Ok(Some((quality * 100.0 / 70.0).clamp(0.0, 100.0)));
             }
         }

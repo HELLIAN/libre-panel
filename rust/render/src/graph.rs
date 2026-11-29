@@ -113,10 +113,10 @@ pub(crate) const NAN_POINTS: &str =
 /// int(x) of a float, as Python takes it: toward zero, an error for NaN and the infinities.
 pub(crate) fn int_of(x: f64) -> Result<f64> {
     if x.is_nan() {
-        return Err(Failed("cannot convert float NaN to integer".into()));
+        return Err(Failed::not_a_number());
     }
     if x.is_infinite() {
-        return Err(Failed("cannot convert float infinity to integer".into()));
+        return Err(Failed::infinite());
     }
     Ok(x.trunc())
 }
@@ -214,9 +214,9 @@ pub(crate) fn fixed(w: &Dict) -> bool {
 /// math.floor's and math.ceil's int: none of NaN or an infinity.
 fn whole(v: f64) -> Result<f64> {
     if v.is_nan() {
-        Err(Failed("cannot convert float NaN to integer".into()))
+        Err(Failed::not_a_number())
     } else if v.is_infinite() {
-        Err(Failed("cannot convert float infinity to integer".into()))
+        Err(Failed::infinite())
     } else {
         Ok(v)
     }
@@ -498,7 +498,7 @@ pub(crate) fn fraction(value: f64, (lo, hi): &Range, scale: &str) -> Result<f64>
             let top = float_of(&py(pn::mul(&Value::Float(linear), &span))?).ln_1p();
             let bottom = py(pn::to_float(&span))?.ln_1p();
             if bottom == 0.0 {
-                return Err(Failed("float division by zero".into()));
+                return Err(Failed::by_zero());
             }
             top / bottom
         }

@@ -147,7 +147,7 @@ pub fn make_cells(
             other => {
                 return Err(num::Error {
                     kind: num::ErrorKind::Type,
-                    msg: format!("'{}' object is not a mapping", other.type_name()),
+                    msg: format!("grid: expected a table, got {}", crate::model::what(other)),
                 })
             }
         },

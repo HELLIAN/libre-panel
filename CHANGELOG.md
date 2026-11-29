@@ -52,6 +52,14 @@
 **Changed**
 - The app's pictures of the turning fan weigh 2.8 MB instead of 3.8, with the same pixels
   (stored as grey where they are grey, each row packed its best way).
+- **A mistake in a theme is said in plain words.** Where a theme written by hand had a font
+  that is a number, a missing colour or a size that is no number, Design, `libre-panel share`
+  and the log said it in the words of the programming language the app was first written in
+  ("AttributeError: 'int' object has no attribute 'startswith'"), and Design took it for the
+  app failing ("Something went wrong in Libre Panel"). They now name the field and what it
+  should be ("widgets[0].font: expected a text, got a number"), as the theme's mistake. So do
+  config.toml's refusals ("expected a whole number, got a text") and a widget that cannot be
+  drawn ("color2: expected a colour, got nothing").
 
 **Fixed**
 - **The video program named under Advanced is used again.** *Settings → Panel → Advanced →

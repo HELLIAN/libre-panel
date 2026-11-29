@@ -35,6 +35,18 @@ class Combo:
         return "+".join((*self.mods, self.key))
 
 
+def _function_number(digits: str) -> int:
+    """int(digits) of a text str.isdigit() is true of, refused in plain words where int() would
+    refuse it: a digit that is no decimal one (a superscript two), more digits than Python
+    converts (rust/config/src/hotkeys.rs says the same)."""
+    leading = next((at for at, char in enumerate(digits) if not char.isdecimal()), len(digits))
+    if leading > 4300:
+        raise ValueError(f"a function key's number of {leading} digits: more than 4300")
+    if leading < len(digits):
+        raise ValueError(f"a function key's number {repr(digits)[:200]}: only the digits 0 to 9")
+    return int(digits)
+
+
 def parse(text: str) -> Combo:
     """``"ctrl+alt+p"`` as a Combo (``Ctrl+Alt+P``); ValueError says what is wrong. A
     combination needs Ctrl, Alt or Win (Shift alone would take a letter from typing), but for
@@ -51,7 +63,7 @@ def parse(text: str) -> Combo:
             raise ValueError(t("one key with Ctrl, Alt, Shift or Win: {keys}", keys=text))
         elif len(part) == 1 and part.isascii() and part.isalnum():
             key = part.upper()
-        elif name[0] == "f" and name[1:].isdigit() and 1 <= int(name[1:]) <= 24:
+        elif name[0] == "f" and name[1:].isdigit() and 1 <= _function_number(name[1:]) <= 24:
             key = f"F{int(name[1:])}"
         elif name in NAMED:
             key = NAMED[name]

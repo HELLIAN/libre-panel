@@ -643,10 +643,7 @@ const ROUTES: &[Route] = &[
         drawing(s, x, |payload, _, env, config| {
             let get = |key: &str| match payload {
                 Value::Dict(d) => Ok(d.get(key).cloned().unwrap_or(Value::None)),
-                other => Err(crate::drawings::Refused::Failed(format!(
-                    "AttributeError: '{}' object has no attribute 'get'",
-                    other.type_name()
-                ))),
+                other => Err(crate::drawings::no_table(other)),
             };
             let previews = crate::drawings::module_previews(
                 &get("palette")?,
@@ -1476,10 +1473,7 @@ fn render(state: &State, exchange: &mut Exchange) {
     drawing(state, exchange, |payload, state, env, config| {
         let get = |key: &str| match payload {
             Value::Dict(d) => Ok(d.get(key).cloned().unwrap_or(Value::None)),
-            other => Err(crate::drawings::Refused::Failed(format!(
-                "AttributeError: '{}' object has no attribute 'get'",
-                other.type_name()
-            ))),
+            other => Err(crate::drawings::no_table(other)),
         };
         let root = base_folder(state, Some(&get("base")?));
         let all = get("live")?.truthy();

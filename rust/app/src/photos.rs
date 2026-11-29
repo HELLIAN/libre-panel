@@ -225,12 +225,13 @@ pub fn round_picture(
     let session = report.get("session").and_then(Value::as_dict);
     let ended = session
         .and_then(|session| session.get("ended"))
-        .ok_or_else(|| failed("KeyError: 'ended'"))
+        .ok_or_else(|| failed("the round's report: session.ended is missing"))
         .and_then(|ended| lp_py::format::float_of(ended).map_err(|why| failed(why.msg)))?;
     let utc = lp_py::zones::Zone::utc();
     let zone = lp_py::zones::local().unwrap_or(&utc);
-    let (now, fold) = lp_py::zones::fromtimestamp(zone, ended)
-        .ok_or_else(|| failed("OverflowError: timestamp out of range"))?;
+    let (now, fold) = lp_py::zones::fromtimestamp(zone, ended).ok_or_else(|| {
+        failed("the round's report: session.ended is out of the range of the clock")
+    })?;
     let snapshot = lp_render::Snapshot {
         readings,
         now,

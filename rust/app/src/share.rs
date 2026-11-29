@@ -74,8 +74,13 @@ fn not_a_zip() -> Refused {
     ))
 }
 
+/// A theme that could not be read: its files' OSError is the system's (its class said, as
+/// the pages read it); anything else is the theme's mistake, said as it is.
 fn failed(kind: &Kind, msg: &str) -> Refused {
-    Refused::Failed(format!("{}: {msg}", kind.name()))
+    match kind {
+        Kind::Os(class) => Refused::Failed(format!("{class}: {msg}")),
+        _ => Refused::Share(msg.to_string()),
+    }
 }
 
 fn os_refused(e: &std::io::Error, path: &Path) -> Refused {
@@ -721,7 +726,7 @@ fn put_in_place(
     let raw = lp_py::json::loads(text).map_err(|e| unreadable(e.to_string()))?;
     let theme = match lp_theme::parse_theme(&raw, Some(staging), env) {
         Ok(theme) => theme,
-        Err(e) if matches!(e.kind, Kind::Theme | Kind::Recursion) => {
+        Err(e) if !matches!(e.kind, Kind::Os(_)) => {
             return Err(Refused::Share(said(
                 "Its theme.json is not a theme Libre Panel can show: {error}",
                 &[("error", Value::Str(e.msg))],

@@ -184,7 +184,7 @@ pub fn read_said(said: &[u8]) -> Result<VideoInfo, String> {
     let mut size = said::size(said);
     if let (Some((w, h)), Some(turn)) = (size, said::turn(said)) {
         if !turn.is_finite() {
-            return Err("cannot convert float infinity to integer".into());
+            return Err("the video's rotation is no finite number".into());
         }
         // round(…) % 180 == 90 (Python's round, its % never below 0)
         let turned = turn.round_ties_even() % 180.0;

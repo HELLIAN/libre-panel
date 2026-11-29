@@ -3196,7 +3196,7 @@ def test_graphs_through_points_that_are_no_numbers(tmp_path: Path) -> None:
     # A NaN end dot fails Python's frame. Linear and square-root scales lay them at the bottom)
     rng = random.Random(0x4A4)
     undefined = "graphs through points that are no numbers (a log scale of no finite span)"
-    dot = "a graph's end dot: cannot convert float NaN to integer"
+    dot = "a graph's end dot: a number came to NaN where a whole number is needed"
     looks: list[tuple[dict[str, Any], str | None]] = [
         ({"scale": "log"}, undefined),
         ({"scale": "log", "smooth": True}, None),

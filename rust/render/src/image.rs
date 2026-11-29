@@ -971,7 +971,7 @@ impl Renderer {
                 // no faster than the video's own: no frame twice (29.97 is 30)
                 if !own.is_finite() {
                     return Drawn::Failed(Failed(
-                        "cannot convert float infinity to integer".into(),
+                        "the video's frame rate is no finite number".into(),
                     ));
                 }
                 let most = 1.0f64.max((own - 0.05).ceil());

@@ -5,7 +5,7 @@ use std::path::Path;
 
 use lp_py::{Dict, Value};
 use lp_theme::versions::{self, Places};
-use lp_theme::{Env, Kind};
+use lp_theme::Env;
 use num_bigint::BigInt;
 
 /// What a route answers where it does not save: the message and the status.
@@ -21,26 +21,22 @@ fn refused(message: impl Into<String>, status: u16) -> Refused {
     }
 }
 
-/// An error of the theme's: ThemeError, OSError (and ValueError where it is caught) are said
-/// as they are (400), anything else as Python tells an exception it does not catch (500).
-fn said(e: lp_theme::Error, caught_value: bool) -> Refused {
-    match e.kind {
-        Kind::Theme | Kind::Os(_) => refused(e.msg, 400),
-        Kind::Value | Kind::UnicodeDecode if caught_value => refused(e.msg, 400),
-        kind => refused(format!("{}: {}", kind.name(), e.msg), 500),
-    }
+/// An error of the theme's, whatever its kind (a ThemeError, an OSError of its files, what
+/// Python raised on the way): the theme's, said as it is (400).
+fn said(e: lp_theme::Error) -> Refused {
+    refused(e.msg, 400)
 }
 
-/// `payload.get(key)`: AttributeError where the payload is no dict.
+/// `payload.get(key)`: the request's mistake where the payload is no table.
 fn get<'a>(payload: &'a Value, key: &str) -> Result<Option<&'a Value>, Refused> {
     match payload {
         Value::Dict(d) => Ok(d.get(key)),
         other => Err(refused(
             format!(
-                "AttributeError: '{}' object has no attribute 'get'",
-                other.type_name()
+                "the request: expected a table, got {}",
+                lp_theme::model::what(other)
             ),
-            500,
+            400,
         )),
     }
 }
@@ -52,8 +48,7 @@ pub fn save(theme_id: &str, payload: &Value, places: &Places, env: &Env) -> Resu
         _ => None,
     };
     let data = get(payload, "theme")?.cloned().unwrap_or(Value::None);
-    let folder =
-        versions::save_theme(theme_id, &data, source, places, env).map_err(|e| said(e, false))?;
+    let folder = versions::save_theme(theme_id, &data, source, places, env).map_err(said)?;
     let mut told = Dict::default();
     told.insert("ok".into(), Value::Bool(true));
     told.insert("id".into(), Value::Str(theme_id.into()));
@@ -64,8 +59,8 @@ pub fn save(theme_id: &str, payload: &Value, places: &Places, env: &Env) -> Resu
     Ok(Value::Dict(told))
 }
 
-/// int(value) as Python takes a width: None where it raises TypeError or ValueError;
-/// OverflowError (an infinity) as Python tells it.
+/// int(value) as Python takes a width: None where it raises TypeError or ValueError; an
+/// infinity (Python's OverflowError) refused at once.
 fn whole(value: Option<&Value>) -> Result<Option<BigInt>, Refused> {
     Ok(match value {
         Some(Value::Int(n)) => Some(n.clone()),
@@ -73,8 +68,8 @@ fn whole(value: Option<&Value>) -> Result<Option<BigInt>, Refused> {
         Some(Value::Float(f)) if f.is_nan() => None,
         Some(Value::Float(f)) if f.is_infinite() => {
             return Err(refused(
-                "OverflowError: cannot convert float infinity to integer",
-                500,
+                "width and height: whole numbers, not infinity",
+                400,
             ))
         }
         Some(Value::Float(f)) => num_bigint::ToBigInt::to_bigint(&f.trunc()),
@@ -160,7 +155,7 @@ pub fn make_version(
         }
         versions::save_theme(&name, &data, source.as_deref(), places, env)
     };
-    let folder = made().map_err(|e| said(e, true))?;
+    let folder = made().map_err(said)?;
     let mut told = Dict::default();
     told.insert("id".into(), Value::Str(name));
     told.insert(

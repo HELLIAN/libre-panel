@@ -80,7 +80,7 @@ pub fn readings_from_states(states: &[Value], patterns: &[String]) -> Result<Rea
     let mut out = Readings::new();
     for state in states {
         let Some(state) = state.as_dict() else {
-            return Err(format!("a state that is a {}", state.type_name()));
+            return Err(format!("a state that is {}", crate::what(state)));
         };
         let entity = state.get("entity_id").map(Value::str).unwrap_or_default();
         if entity.is_empty() || !patterns.iter().any(|pattern| pattern.matches(&entity)) {
@@ -89,7 +89,7 @@ pub fn readings_from_states(states: &[Value], patterns: &[String]) -> Result<Rea
         let attributes = match state.get("attributes") {
             Some(Value::Dict(attributes)) => Some(attributes),
             Some(other) if other.truthy() => {
-                return Err(format!("attributes that are a {}", other.type_name()));
+                return Err(format!("attributes that are {}", crate::what(other)));
             }
             _ => None,
         };

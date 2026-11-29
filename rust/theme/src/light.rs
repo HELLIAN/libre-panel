@@ -299,7 +299,7 @@ fn light_value(value: &Value, key: &str) -> Result<Value> {
                     let Some(glow) = field.to_f64() else {
                         return Err(Error {
                             kind: Kind::Overflow,
-                            msg: "int too large to convert to float".into(),
+                            msg: "glow: the number is too large".into(),
                         });
                     };
                     Value::Float(glow * GLOW)

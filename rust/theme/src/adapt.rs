@@ -13,7 +13,7 @@ use num_bigint::BigInt;
 use num_traits::{FromPrimitive, ToPrimitive};
 
 use crate::grid::{make_cells, Cells};
-use crate::model::{parse_theme, Env, Error, Kind, Result, Theme};
+use crate::model::{parse_theme, what, Env, Error, Kind, Result, Theme};
 use crate::tables::{BLUR_MAX, THEME_FILENAME};
 use crate::versions::{version_stem, VERTICAL};
 
@@ -194,16 +194,16 @@ fn on_frame(mut widget: Dict, width: &BigInt, height: &BigInt) -> Result<Dict> {
 /// counts could not be made.
 fn count(v: &Value) -> Result<i64> {
     match v {
-        Value::Int(n) => n.to_i64().ok_or(Error {
-            kind: Kind::Memory,
-            msg: String::new(),
-        }),
+        Value::Int(n) => n.to_i64().ok_or_else(too_many),
         Value::Bool(b) => Ok(i64::from(*b)),
         other => Err(Error {
             kind: Kind::Type,
             msg: format!(
-                "'{}' object cannot be interpreted as an integer",
-                other.type_name()
+                "a module's cells: expected a whole number, got {}",
+                match other {
+                    Value::Float(_) => other.repr(),
+                    _ => what(other).to_string(),
+                }
             ),
         }),
     }
@@ -212,7 +212,7 @@ fn count(v: &Value) -> Result<i64> {
 fn too_many() -> Error {
     Error {
         kind: Kind::Memory,
-        msg: String::new(),
+        msg: "grid: too many cells to place the modules on".into(),
     }
 }
 
@@ -403,12 +403,11 @@ pub fn adapt_theme(
     Ok(result)
 }
 
-/// get_model's KeyError for a model it does not know (str() of a KeyError is its repr).
+/// get_model's KeyError for a model it does not know.
 fn unknown_model(model: &str) -> Error {
-    let message = format!("unknown panel model {}", lp_py::repr(model));
     Error {
         kind: Kind::Key,
-        msg: lp_py::repr(&message),
+        msg: format!("unknown panel model {}", lp_py::repr(model)),
     }
 }
 
@@ -427,7 +426,7 @@ fn shape_gap(a: (i64, i64), b: &Size) -> Result<f64> {
 
 /// int(v) as Python takes a JSON value: an int, a float cut toward 0, a bool, a str of digits;
 /// None where Python raises ValueError or TypeError (OverflowError for infinity).
-fn python_int(v: &Value) -> Result<Option<BigInt>> {
+fn python_int(v: &Value, key: &str) -> Result<Option<BigInt>> {
     Ok(match v {
         Value::Int(n) => Some(n.clone()),
         Value::Bool(b) => Some(BigInt::from(u8::from(*b))),
@@ -435,7 +434,7 @@ fn python_int(v: &Value) -> Result<Option<BigInt>> {
         Value::Float(f) if f.is_infinite() => {
             return Err(Error {
                 kind: Kind::Overflow,
-                msg: "cannot convert float infinity to integer".into(),
+                msg: format!("display.{key}: expected a whole number, got infinity"),
             })
         }
         Value::Float(f) => BigInt::from_f64(f.trunc()),
@@ -468,7 +467,7 @@ fn made_size(file: &Path) -> Result<Option<Size>> {
     };
     let side = |key: &str| -> Result<Option<BigInt>> {
         match display.as_dict().and_then(|d| d.get(key)) {
-            Some(v) => python_int(v),
+            Some(v) => python_int(v, key),
             None => Ok(None),
         }
     };
@@ -618,27 +617,27 @@ fn display_int(made: &Value, key: &str) -> Result<BigInt> {
     let Some(v) = made.as_dict().and_then(|d| d.get(key)) else {
         return Err(Error {
             kind: Kind::Key,
-            msg: lp_py::repr(key),
+            msg: format!("display.{key}: missing"),
         });
     };
-    match (v, python_int(v)?) {
+    match (v, python_int(v, key)?) {
         (_, Some(n)) => Ok(n),
         (Value::Str(text), None) => Err(Error {
             kind: Kind::Value,
             msg: format!(
-                "invalid literal for int() with base 10: {}",
+                "display.{key}: expected a whole number, got {}",
                 lp_py::repr(text)
             ),
         }),
         (Value::Float(_), None) => Err(Error {
             kind: Kind::Value,
-            msg: "cannot convert float NaN to integer".into(),
+            msg: format!("display.{key}: expected a whole number, got NaN"),
         }),
         (other, None) => Err(Error {
             kind: Kind::Type,
             msg: format!(
-                "int() argument must be a string, a bytes-like object or a real number, not '{}'",
-                other.type_name()
+                "display.{key}: expected a whole number, got {}",
+                what(other)
             ),
         }),
     }
@@ -649,14 +648,14 @@ fn display_int(made: &Value, key: &str) -> Result<BigInt> {
 fn has_module(data: &Dict) -> Result<bool> {
     let no_get = |v: &str| Error {
         kind: Kind::Attribute,
-        msg: format!("'{v}' object has no attribute 'get'"),
+        msg: format!("widgets: expected a list of tables, got {v} among them"),
     };
     match data.get("widgets") {
         None => Ok(false),
         Some(Value::List(ws)) => {
             for w in ws {
                 let Value::Dict(w) = w else {
-                    return Err(no_get(w.type_name()));
+                    return Err(no_get(what(w)));
                 };
                 if w.get("type") == Some(&Value::from("module")) {
                     return Ok(true);
@@ -667,10 +666,14 @@ fn has_module(data: &Dict) -> Result<bool> {
         // a dict goes by its keys, a str by its characters: each a str
         Some(Value::Dict(d)) if d.is_empty() => Ok(false),
         Some(Value::Str(s)) if s.is_empty() => Ok(false),
-        Some(Value::Dict(_) | Value::Str(_)) => Err(no_get("str")),
+        // (Python goes through a table by its keys: texts, none of which is a widget)
+        Some(other @ (Value::Dict(_) | Value::Str(_))) => Err(Error {
+            kind: Kind::Attribute,
+            msg: format!("widgets: expected a list, got {}", what(other)),
+        }),
         Some(other) => Err(Error {
             kind: Kind::Type,
-            msg: format!("'{}' object is not iterable", other.type_name()),
+            msg: format!("widgets: expected a list, got {}", what(other)),
         }),
     }
 }
@@ -701,7 +704,11 @@ fn laid_out_data(file: &Path, width: i64, height: i64, model: &str, env: &Env) -
     let Value::Dict(dict) = &mut data else {
         return Err(Error {
             kind: Kind::Attribute,
-            msg: format!("'{}' object has no attribute 'get'", data.type_name()),
+            msg: format!(
+                "{}: expected a table, got {}",
+                file.file_name().unwrap_or_default().to_string_lossy(),
+                what(&data)
+            ),
         });
     };
     if has_module(dict)? {

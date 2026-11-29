@@ -404,8 +404,8 @@ pub fn geocode(
         other if !other.truthy() => Dict::default(),
         other => {
             return Err(format!(
-                "the answer is no table but a {}",
-                other.type_name()
+                "the answer is no table but {}",
+                crate::what(&other)
             ))
         }
     };
@@ -441,8 +441,8 @@ fn fetch(url: &str, agent: &str) -> Result<Dict, String> {
     match lp_py::json::loads(&text) {
         Ok(Value::Dict(answer)) => Ok(answer),
         Ok(other) => Err(format!(
-            "the answer is no table but a {}",
-            other.type_name()
+            "the answer is no table but {}",
+            crate::what(&other)
         )),
         Err(why) => Err(why.to_string()),
     }

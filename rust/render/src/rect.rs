@@ -178,7 +178,7 @@ impl Renderer {
                 // (a card, as see-through as asked)
                 let alpha = a[3] as f64 * self.card_opacity()?;
                 if !alpha.is_finite() {
-                    return Err(Failed("cannot convert float to integer".into()));
+                    return Err(Failed::not_finite(alpha));
                 }
                 a[3] = shapes_round(alpha)?;
             }

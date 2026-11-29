@@ -46,6 +46,18 @@ fn values() -> Vec<String> {
     names
 }
 
+/// What a value of a report is, in plain words (for what was expected and what was found).
+fn what(value: Option<&Value>) -> &'static str {
+    match value {
+        None | Some(Value::None) => "nothing",
+        Some(Value::Bool(_)) => "true/false",
+        Some(Value::Int(_) | Value::Float(_)) => "a number",
+        Some(Value::Str(_)) => "a text",
+        Some(Value::List(_)) => "a list",
+        Some(Value::Dict(_)) => "a table",
+    }
+}
+
 fn number(value: Option<&Value>) -> Option<f64> {
     match value? {
         Value::Bool(on) => Some(f64::from(u8::from(*on))),
@@ -59,8 +71,8 @@ fn number(value: Option<&Value>) -> Option<f64> {
 fn sum(items: &Value) -> Result<Value, String> {
     let Value::List(items) = items else {
         return Err(format!(
-            "TypeError: '{}' object is not iterable",
-            items.type_name()
+            "the round's seconds: expected a list of numbers, got {}",
+            what(Some(items))
         ));
     };
     let mut whole = BigInt::default();
@@ -72,8 +84,8 @@ fn sum(items: &Value) -> Result<Value, String> {
             Value::Float(_) => floats = true,
             other => {
                 return Err(format!(
-                    "TypeError: unsupported operand type(s) for +: 'int' and '{}'",
-                    other.type_name()
+                    "the round's seconds: expected a list of numbers, got {} among them",
+                    what(Some(other))
                 ))
             }
         }
@@ -96,8 +108,8 @@ fn levels(text: Option<&Value>) -> Result<Dict, String> {
         Value::Dict(found) => found,
         other => {
             return Err(format!(
-                "AttributeError: '{}' object has no attribute 'get'",
-                other.type_name()
+                "the round's levels: expected a table, got {}",
+                what(Some(&other))
             ))
         }
     };
@@ -203,7 +215,7 @@ pub fn build(
         None => Value::None,
         Some(first) => {
             if shares.iter().any(|share| share.len() != first.len()) {
-                return Err("ValueError: zip() arguments have different lengths".into());
+                return Err("the earlier rounds' levels: lists of different lengths".into());
             }
             let mean = |at: usize| {
                 let column = shares.iter().map(|share| share[at]);
@@ -313,14 +325,13 @@ fn clock(at: Option<&Value>) -> Result<String, String> {
         Some(Value::None) | None => std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0.0, |since| since.as_secs_f64()),
-        other => {
-            number(other).ok_or("TypeError: 'str' object cannot be interpreted as an integer")?
-        }
+        other => number(other)
+            .ok_or_else(|| format!("a time: expected a number, got {}", what(other)))?,
     };
     let utc = lp_py::zones::Zone::utc();
     let zone = lp_py::zones::local().unwrap_or(&utc);
     let moment = lp_py::zones::fromtimestamp(zone, at.floor())
-        .ok_or("OverflowError: timestamp out of range for platform time_t")?
+        .ok_or("a time out of the range of the clock")?
         .0;
     Ok(format!("{:02}:{:02}", moment.hour, moment.minute))
 }
@@ -356,8 +367,9 @@ fn held_back(session: &Dict) -> Value {
 pub fn readings(report: &Dict) -> Result<Told, String> {
     let empty = Dict::default();
     let dict = |value: Option<&Value>| value.and_then(Value::as_dict).cloned();
-    let session = dict(report.get("session")).ok_or("KeyError: 'session'")?;
-    let comparison = dict(report.get("comparison")).ok_or("KeyError: 'comparison'")?;
+    let session = dict(report.get("session")).ok_or("the round's report: session is missing")?;
+    let comparison =
+        dict(report.get("comparison")).ok_or("the round's report: comparison is missing")?;
     let count = number(comparison.get("count")).unwrap_or(0.0);
     let means = match count != 0.0 {
         true => dict(comparison.get("mean")).unwrap_or_default(),
@@ -482,8 +494,12 @@ pub fn readings(report: &Dict) -> Result<Told, String> {
             average(),
         );
     }
-    let own =
-        dict(session.get("levels")).ok_or("TypeError: 'NoneType' object is not subscriptable")?;
+    let own = dict(session.get("levels")).ok_or_else(|| {
+        format!(
+            "the round's report: session.levels: expected a table, got {}",
+            what(session.get("levels"))
+        )
+    })?;
     let list = |value: Option<&Value>| value.and_then(Value::as_list).unwrap_or(&[]).to_vec();
     let (edges, seconds) = (list(own.get("edges")), list(own.get("seconds")));
     let total = number(Some(&sum(&Value::List(seconds.clone()))?)).unwrap_or(0.0);
@@ -492,7 +508,7 @@ pub fn readings(report: &Dict) -> Result<Told, String> {
         false => Vec::new(),
     };
     let edges: Option<Vec<f64>> = edges.iter().map(|edge| number(Some(edge))).collect();
-    let edges = edges.ok_or("ValueError: Unknown format code 'g' for object of type 'str'")?;
+    let edges = edges.ok_or("the round's report: session.levels.edges: expected numbers")?;
     for (i, name) in level_names(&edges).into_iter().enumerate() {
         let here = seconds.get(i).filter(|_| total != 0.0);
         let share = here.and_then(|seconds| number(Some(seconds)));

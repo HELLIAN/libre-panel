@@ -2038,11 +2038,7 @@ impl Renderer {
                 };
                 let colour = match self.colour_of(&w, "color") {
                     Ok(Some([r, g, b, _])) => [r, g, b].map(|v| v.clamp(0, 255) as u8),
-                    Ok(None) => {
-                        return Drawn::Failed(Failed(
-                            "'NoneType' object is not subscriptable".into(),
-                        ))
-                    }
+                    Ok(None) => return Drawn::Failed(Failed::no_colour("color")),
                     Err(e) => return Drawn::Failed(e),
                 };
                 let (x, y) = (widget::int(&w, "x", 0), widget::int(&w, "y", 0));

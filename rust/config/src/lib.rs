@@ -689,21 +689,30 @@ pub fn night_time(text: &str) -> Option<String> {
 }
 
 /// How `_expect` prints the kind it asked for.
-const STR: &str = "<class 'str'>";
-const INT: &str = "<class 'int'>";
-const BOOL: &str = "<class 'bool'>";
-const LIST: &str = "<class 'list'>";
-const DICT: &str = "<class 'dict'>";
-const NUMBER: &str = "(<class 'int'>, <class 'float'>)";
+const STR: &str = "a text";
+const INT: &str = "a whole number";
+const BOOL: &str = "true/false";
+const LIST: &str = "a list";
+const DICT: &str = "a table";
+const NUMBER: &str = "a number";
+
+/// What a value of config.toml is, in the words of who edits it by hand.
+pub fn what(value: &Toml) -> &'static str {
+    match value {
+        Toml::Bool(_) => "true/false",
+        Toml::Int(_) => "a whole number",
+        Toml::Float(_) => "a number with a fraction",
+        Toml::Str(_) => "a text",
+        Toml::Array(_) => "a list",
+        Toml::Table(_) => "a table",
+        Toml::Date(_) | Toml::Time(_) | Toml::DateTime(..) => "a date or a time",
+    }
+}
 
 /// What `_expect` raises of a value of another kind. (A boolean is a whole number to Python:
 /// it is told apart before the kind is looked at.)
 fn unexpected(value: &Toml, kind: &str, name: &str) -> Error {
-    let got = match value {
-        Toml::Bool(_) => "a boolean",
-        other => other.type_name(),
-    };
-    config_error(format!("{name}: expected {kind}, got {got}"))
+    config_error(format!("{name}: expected {kind}, got {}", what(value)))
 }
 
 fn str_of<'a>(value: &'a Toml, name: &str) -> Result<&'a str> {

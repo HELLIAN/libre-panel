@@ -10,14 +10,14 @@ use lp_config::Config;
 use lp_py::{Dict, Value};
 use lp_render::overlays::{Toast, ToastLayer};
 use lp_render::{Renderer, Snapshot};
-use lp_theme::{Env, Kind, Theme};
+use lp_theme::{Env, Theme};
 use num_bigint::BigInt;
 
 /// how far into its life a preview shows a test message: drawn in full
 const NOTICE_AGE_S: f64 = 1.2;
 
-/// What a drawing came to where it is no picture: said to the page (400), or what Python's
-/// server does not catch (its request left unanswered): answered with a 500 and why, logged.
+/// What a drawing came to where it is no picture: said to the page (400: a mistake of the
+/// theme's or of the request's), or the app failing: answered with a 500 and why, logged.
 pub enum Refused {
     Said(String),
     Failed(String),
@@ -25,11 +25,19 @@ pub enum Refused {
 
 type Answer<T> = Result<T, Refused>;
 
+/// Whatever the theme's code refuses or fails at is about the theme it was given: said as it
+/// is, whatever its kind (a ThemeError, or what Python raised on the way: a font that is a
+/// number), as the author's mistake.
 fn theme_error(e: lp_theme::Error) -> Refused {
-    match e.kind {
-        Kind::Theme => Refused::Said(e.msg),
-        kind => Refused::Failed(format!("{}: {}", kind.name(), e.msg)),
-    }
+    Refused::Said(e.msg)
+}
+
+/// A request whose body is no JSON object (`payload.get` of it): the request's mistake.
+pub(crate) fn no_table(payload: &Value) -> Refused {
+    Refused::Said(format!(
+        "the request: expected a table, got {}",
+        lp_theme::model::what(payload)
+    ))
 }
 
 /// What the renderer says of a drawing it did not make.
@@ -529,7 +537,8 @@ pub fn module_previews(palette: &Value, style: &Value, symbols: &str, env: &Env)
         let at = renderer.module_boxes.get("m").copied();
         renderer.close();
         let (frame, _boxes) = drawn.map_err(undrawn)?;
-        let [x, y, w, h] = at.ok_or_else(|| Refused::Failed("KeyError: 'm'".into()))?;
+        let [x, y, w, h] =
+            at.ok_or_else(|| Refused::Failed("the module was not laid out".into()))?;
         let part = frame.crop(x, y, x + w, y + h);
         previews.insert((*kind).to_string(), Value::Str(base64(&png(&part)?)));
     }
@@ -625,38 +634,21 @@ pub fn symbols_look(pack: &str, env: &Env) -> Answer<Option<Vec<u8>>> {
     png(&frame).map(Some)
 }
 
-/// int(value) as Python takes it: its exception and message where it raises.
-pub fn int_of(value: Option<&Value>) -> Result<BigInt, (&'static str, String)> {
-    let not = |name: &str| {
-        (
-            "TypeError",
-            format!(
-                "int() argument must be a string, a bytes-like object or a real number, not \
-                 '{name}'"
-            ),
-        )
-    };
+/// int(value) as Python takes it; where it raises, what `key` was expected to be and what it
+/// is.
+pub fn int_of(value: Option<&Value>, key: &str) -> Result<BigInt, String> {
+    let not = |got: &str| format!("{key}: expected a whole number, got {got}");
     match value {
-        None | Some(Value::None) => Err(not("NoneType")),
+        None => Err(not("nothing")),
         Some(Value::Int(n)) => Ok(n.clone()),
         Some(Value::Bool(b)) => Ok(BigInt::from(u8::from(*b))),
-        Some(Value::Float(f)) if f.is_nan() => {
-            Err(("ValueError", "cannot convert float NaN to integer".into()))
-        }
-        Some(Value::Float(f)) if f.is_infinite() => Err((
-            "OverflowError",
-            "cannot convert float infinity to integer".into(),
-        )),
+        Some(Value::Float(f)) if f.is_nan() => Err(not("NaN")),
+        Some(Value::Float(f)) if f.is_infinite() => Err(not("infinity")),
         Some(Value::Float(f)) => {
             Ok(num_bigint::ToBigInt::to_bigint(&f.trunc()).unwrap_or_default())
         }
-        Some(Value::Str(s)) => lp_py::int_of_str(s).ok_or_else(|| {
-            (
-                "ValueError",
-                format!("invalid literal for int() with base 10: {}", lp_py::repr(s)),
-            )
-        }),
-        Some(other) => Err(not(other.type_name())),
+        Some(Value::Str(s)) => lp_py::int_of_str(s).ok_or_else(|| not(&lp_py::repr(s))),
+        Some(other) => Err(not(lp_theme::model::what(other))),
     }
 }
 
@@ -665,21 +657,18 @@ pub fn int_of(value: Option<&Value>) -> Result<BigInt, (&'static str, String)> {
 pub fn templates(payload: &Value) -> Answer<Value> {
     // (payload["width"] of what is no dict: a TypeError, caught)
     let Value::Dict(d) = payload else {
-        let why = match payload {
-            Value::List(_) => "list indices must be integers or slices, not str".to_string(),
-            Value::Str(_) => "string indices must be integers, not 'str'".to_string(),
-            other => format!("'{}' object is not subscriptable", other.type_name()),
-        };
-        return Err(Refused::Said(format!("bad size: {why}")));
+        return Err(Refused::Said(format!(
+            "bad size: expected a table, got {}",
+            lp_theme::model::what(payload)
+        )));
     };
     let size = |key: &str| -> Answer<i64> {
         let Some(value) = d.get(key) else {
-            return Err(Refused::Said(format!("bad size: {}", lp_py::repr(key))));
+            return Err(Refused::Said(format!("bad size: {key} is missing")));
         };
-        match int_of(Some(value)) {
+        match int_of(Some(value), key) {
             Ok(n) => Ok(i64::try_from(&n).unwrap_or(i64::MAX)),
-            Err(("OverflowError", msg)) => Err(Refused::Failed(format!("OverflowError: {msg}"))),
-            Err((_, msg)) => Err(Refused::Said(format!("bad size: {msg}"))),
+            Err(msg) => Err(Refused::Said(format!("bad size: {msg}"))),
         }
     };
     let (width, height) = (size("width")?, size("height")?);
@@ -698,10 +687,7 @@ pub fn templates(payload: &Value) -> Answer<Value> {
 fn get<'a>(payload: &'a Value, key: &str) -> Answer<Option<&'a Value>> {
     match payload {
         Value::Dict(d) => Ok(d.get(key)),
-        other => Err(Refused::Failed(format!(
-            "AttributeError: '{}' object has no attribute 'get'",
-            other.type_name()
-        ))),
+        other => Err(no_table(other)),
     }
 }
 
@@ -710,8 +696,7 @@ pub fn detach(payload: &Value, root: Option<&Path>, env: &Env) -> Answer<Value> 
     let raw = get(payload, "theme")?.cloned().unwrap_or(Value::None);
     let theme = lp_theme::parse_theme(&raw, root, env).map_err(theme_error)?;
     let id = get(payload, "id")?.map_or(String::new(), Value::str);
-    let widgets = lp_theme::modules::info::detach(&theme, env, &id)
-        .map_err(|e| Refused::Failed(format!("{}: {}", e.kind.name(), e.msg)))?;
+    let widgets = lp_theme::modules::info::detach(&theme, env, &id).map_err(theme_error)?;
     let mut told = Dict::default();
     told.insert(
         "widgets".into(),
@@ -736,22 +721,13 @@ pub fn adapt(payload: &Value, env: &Env) -> Answer<Value> {
         let given = get(payload, key)?.filter(|v| v.truthy());
         match given {
             None => Ok(BigInt::from(0)),
-            Some(value) => match int_of(Some(value)) {
-                Ok(n) => Ok(n),
-                Err(("OverflowError", msg)) => {
-                    Err(Refused::Failed(format!("OverflowError: {msg}")))
-                }
-                Err((_, msg)) => Err(Refused::Said(msg)),
-            },
+            Some(value) => int_of(Some(value), key).map_err(Refused::Said),
         }
     };
     let (width, height) = (size("width")?, size("height")?);
     let adapted =
         lp_theme::adapt::adapt_theme(&raw, &model, &orientation, &mode, &width, &height, env)
-            .map_err(|e| match e.kind {
-                Kind::Theme | Kind::Key | Kind::Value | Kind::Type => Refused::Said(e.msg),
-                kind => Refused::Failed(format!("{}: {}", kind.name(), e.msg)),
-            })?;
+            .map_err(theme_error)?;
     let mut told = Dict::default();
     told.insert("theme".into(), adapted);
     Ok(Value::Dict(told))

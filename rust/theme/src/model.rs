@@ -104,6 +104,19 @@ fn raise<T>(kind: Kind, msg: impl Into<String>) -> Result<T> {
     })
 }
 
+/// What a value is, in the words of who writes a theme by hand: for the messages that say
+/// what was expected and what was found instead (never a programming language's type names).
+pub fn what(value: &Value) -> &'static str {
+    match value {
+        Value::None => "nothing",
+        Value::Bool(_) => "true/false",
+        Value::Int(_) | Value::Float(_) => "a number",
+        Value::Str(_) => "a text",
+        Value::List(_) => "a list",
+        Value::Dict(_) => "a table",
+    }
+}
+
 /// Where the app's own files are (the bundled fonts), for checking the fonts a theme names.
 #[derive(Clone, Debug)]
 pub struct Env {
@@ -411,16 +424,13 @@ fn check_color(value: Value, place: &str, optional: bool, palette: Option<&Dict>
     Ok(value)
 }
 
-/// _check_font (`value` must be a str: Python's own error for anything else, as the app gets
-/// it when a plugin's widget that is not installed names a font that is no str).
+/// _check_font (`value` must be a text: an AttributeError for anything else, as the app gets
+/// it when a plugin's widget that is not installed names a font that is no text).
 fn check_font(value: &Value, place: &str, root: Option<&Path>, env: &Env) -> Result<String> {
     let Value::Str(text) = value else {
         return raise(
             Kind::Attribute,
-            format!(
-                "'{}' object has no attribute 'startswith'",
-                value.type_name()
-            ),
+            format!("{place}: expected a text, got {}", what(value)),
         );
     };
     if text.starts_with(BUILTIN_PREFIX) {
@@ -444,13 +454,20 @@ fn check_font(value: &Value, place: &str, root: Option<&Path>, env: &Env) -> Res
     Ok(text.clone())
 }
 
-/// int(x) of a float, as Python takes it (NaN and the infinities refused as Python refuses).
-fn int_of_float(f: f64) -> Result<BigInt> {
+/// int(x) of a float, as Python takes it (NaN and the infinities refused, of the kinds Python
+/// raises).
+fn int_of_float(f: f64, place: &str) -> Result<BigInt> {
     if f.is_nan() {
-        return raise(Kind::Value, "cannot convert float NaN to integer");
+        return raise(
+            Kind::Value,
+            format!("{place}: expected a whole number, got NaN"),
+        );
     }
     if f.is_infinite() {
-        return raise(Kind::Overflow, "cannot convert float infinity to integer");
+        return raise(
+            Kind::Overflow,
+            format!("{place}: expected a whole number, got infinity"),
+        );
     }
     Ok(BigInt::from_f64(f.trunc()).expect("a finite float"))
 }
@@ -467,7 +484,7 @@ pub fn coerce(kind: &str, value: Value, place: &str, palette: Option<&Dict>) -> 
             Value::Int(n) => {
                 // (math.isfinite of it: an int too large for a float is Python's OverflowError)
                 if !num_traits::ToPrimitive::to_f64(&n).is_some_and(f64::is_finite) {
-                    return raise(Kind::Overflow, "int too large to convert to float");
+                    return raise(Kind::Overflow, format!("{place}: the number is too large"));
                 }
                 Ok(Value::Int(n))
             }
@@ -475,7 +492,7 @@ pub fn coerce(kind: &str, value: Value, place: &str, palette: Option<&Dict>) -> 
                 "{place}: expected an integer, not {}",
                 lp_py::float_repr(f)
             )),
-            Value::Float(f) => Ok(Value::Int(int_of_float(f)?)),
+            Value::Float(f) => Ok(Value::Int(int_of_float(f, place)?)),
             _ => refuse(format!("{place}: expected an integer")),
         },
         "number" => match value {
@@ -515,7 +532,7 @@ pub fn coerce(kind: &str, value: Value, place: &str, palette: Option<&Dict>) -> 
             for v in value.as_list().expect("a list") {
                 boxed.push(match v {
                     Value::Int(n) => n.clone(),
-                    Value::Float(f) => int_of_float(*f)?,
+                    Value::Float(f) => int_of_float(*f, place)?,
                     _ => unreachable!("checked above"),
                 });
             }
@@ -1079,12 +1096,17 @@ fn finish_draws(name: &Value, widget_type: &str) -> bool {
         .any(|(f, types)| *name == Value::from(*f) && types.contains(&widget_type))
 }
 
-/// Python hashes a finish's name to look it up: a list or a dict cannot be.
-fn hashable(name: &Value) -> Result<()> {
+/// A finish's name is looked up by its name: a list or a table names none (a TypeError, as
+/// Python's).
+fn hashable(name: &Value, widget: &Dict) -> Result<()> {
     match name {
         Value::List(_) | Value::Dict(_) => raise(
             Kind::Type,
-            format!("unhashable type: '{}'", name.type_name()),
+            format!(
+                "widget {}: finish: expected a name, got {}",
+                get(widget, "id", "".into()).repr(),
+                what(name)
+            ),
         ),
         _ => Ok(()),
     }
@@ -1096,7 +1118,7 @@ pub fn supports(widget: &Dict) -> Result<bool> {
     if name == Value::from("flat") || name == Value::from(AUTO) {
         return Ok(true);
     }
-    hashable(&name)?;
+    hashable(&name, widget)?;
     let wtype = widget.get("type").and_then(Value::as_str).unwrap_or("");
     if wtype == "module" {
         return Ok(PART_TYPES.iter().any(|part| finish_draws(&name, part)));
@@ -1460,7 +1482,7 @@ pub fn parse_theme(data: &Value, root: Option<&Path>, env: &Env) -> Result<Theme
             let Value::Str(path) = src else {
                 return raise(
                     Kind::Attribute,
-                    format!("'{}' object has no attribute 'startswith'", src.type_name()),
+                    format!("widgets[{i}].src: expected a text, got {}", what(src)),
                 );
             };
             if !path.starts_with('@') {

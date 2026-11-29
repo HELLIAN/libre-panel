@@ -128,10 +128,9 @@ pub fn toml_literal(value: &Toml) -> Result<String> {
             format!("{{ {} }}", pairs?.join(", "))
         }
         other => {
-            let kind = other.type_name();
             return Err(Error::new(
                 "TypeError",
-                format!("cannot write {kind} to config.toml"),
+                format!("cannot write {} to config.toml", crate::what(other)),
             ));
         }
     })

@@ -25,10 +25,10 @@ const S: i64 = SUPERSAMPLE as i64;
 /// infinities.
 fn whole(x: f64) -> Result<f64> {
     if x.is_nan() {
-        return Err(Failed("cannot convert float NaN to integer".into()));
+        return Err(Failed::not_a_number());
     }
     if x.is_infinite() {
-        return Err(Failed("cannot convert float infinity to integer".into()));
+        return Err(Failed::infinite());
     }
     Ok(lp_py::round(x))
 }

@@ -972,6 +972,46 @@ def test_a_theme_with_an_error_or_one_that_cannot_be_drawn_is_said_with_its_reas
     assert status.split()[1] == "500" and json.loads(body) == {"error": undrawn}, (status, body)
 
 
+def test_a_theme_with_a_font_that_is_a_number_is_refused_in_its_authors_words(
+    tmp_path: Path,
+) -> None:
+    """A font that is a number (on a widget of a plugin that is not installed, whose fields
+    nothing checks) was said in Python's words ("'int' object has no attribute 'startswith'")
+    with a 500, as if the app had failed: Design's picture and saving refuse it as the theme's
+    mistake (a 400), naming the font and what it should be."""
+    theme: dict[str, Any] = {
+        "format": "libre-panel-theme/1", "name": "Mine",
+        "display": {"model": "turing-5", "orientation": "landscape", "width": 800,
+                    "height": 480},
+        "widgets": [{"id": "r", "type": "radar.map", "x": 40, "y": 40, "font": 5}],
+    }  # fmt: skip
+    (tmp_path / "config.toml").write_text(
+        'theme = "slate"\nlanguage = "en"\n[device]\ndriver = "virtual"\n'
+        'output = "panel.png"\n[sensors]\nproviders = ["demo"]\n',
+        encoding="utf-8",
+    )
+    env = {**os.environ, "LIBRE_PANEL_HOME": str(tmp_path), "LIBRE_PANEL_DATA": str(DATA),
+           **_libraries()}  # fmt: skip
+    answers = []
+    with subprocess.Popen([str(_program()), "start", "--port", "0", "--no-browser"], env=env,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          encoding="utf-8") as program:  # fmt: skip
+        try:
+            assert program.stdout is not None
+            address = program.stdout.readline().split(" running at ")[1].split()[0]
+            port, token = int(address.split(":")[2].split("/")[0]), address.split("#token=")[1]
+            for path in ("/api/render", "/api/themes/mine"):
+                request = _post(path, {"theme": theme}).decode()
+                request = request.replace("{host}", f"localhost:{port}")
+                status, _, body = _asked(port, request.replace("{token}", token).encode())
+                answers.append((status.split()[1], json.loads(body)))
+        finally:
+            program.send_signal(signal.SIGINT) if os.name == "posix" else program.terminate()
+            program.communicate(timeout=30)
+    said = {"error": "widgets[0].font: expected a text, got a number"}
+    assert answers == [("400", said), ("400", said)], answers
+
+
 @pytest.mark.parametrize("found", [True, False], ids=["ffmpeg", "no-ffmpeg"])
 def test_design_draws_a_theme_with_a_video_as_the_panel_shows_it(
     tmp_path: Path, found: bool

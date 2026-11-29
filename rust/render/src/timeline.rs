@@ -156,10 +156,10 @@ impl Strips {
 /// and for one an i64 does not hold (Python's int would not go into a picture's sizes either).
 fn py_whole(x: f64) -> Result<i64> {
     if x.is_nan() {
-        return Err(Failed("cannot convert float NaN to integer".into()));
+        return Err(Failed::not_a_number());
     }
     if x.is_infinite() {
-        return Err(Failed("cannot convert float infinity to integer".into()));
+        return Err(Failed::infinite());
     }
     // (-2**63 up to 2**63: what an i64 holds)
     let most = -(i64::MIN as f64);
