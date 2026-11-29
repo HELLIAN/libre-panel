@@ -88,7 +88,7 @@ scene and the engine's words stay, USB and serial ports do not exist in a browse
   frame is made, so the transition starts when the frame is there; a clock that went on had
   a third of a morph over before its second frame, and all of a fade.
 - **What the page does not bring**: the app's pictures of fans (`data/assets/light3d/fan`,
-  147 of them, 3.8 MB: more than the program and all its other data together). A row of fans
+  147 of them, 2.8 MB: more than the program and all its other data together). A row of fans
   shows its names and numbers without the turning fans, as the renderer draws it wherever
   those pictures are missing; everything else of a theme is as on a panel. The renderer
   warns of every part it leaves out: the worker passes that on (the page writes it to the

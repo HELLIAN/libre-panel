@@ -246,7 +246,7 @@ def test_every_theme_on_every_panel_is_drawn_with_nothing_missing_but_the_fans(s
     """What the app has and the page does not would show as a part of a theme left out, the
     way the earth was: the renderer warns of each. Asked after every theme the page offers on
     every panel it offers, it warns of one thing only, the pictures of the turning fans
-    (docs/WEBSITE.md: 3.8 MB the page does not bring)."""
+    (docs/WEBSITE.md: 2.8 MB the page does not bring)."""
     with opened(site) as page:
         with_the_program(page, site)
         warned = page.evaluate(
