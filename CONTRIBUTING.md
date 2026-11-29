@@ -31,6 +31,18 @@ ruff check . && ruff format --check .
 rust/target/release/libre-panel editor
 ```
 
+CI (`.github/workflows/ci.yml`) runs what a commit needs, chosen by what it differs in from
+`main` (a pull request: from its base), not by what the last push changed: a newer push
+cancels the run before it, and what was in that push is still tested. `tools/ci_jobs.py`
+maps each path to the jobs that read it (`python tools/ci_jobs.py docs/RUST.md` says which):
+writing (`docs/`, `CHANGELOG.md`) runs ruff and the Python tests; the website's live panel
+(`site/live/`) also the website's tests in a browser (the job `site`, a few minutes); a
+change anywhere else, a path the map does not know, a change of the workflows, a run by hand
+and a release's run build everything and run every comparison (the Rust programs are built
+once, in the job `rust`, and compared in parts side by side in `rust-compare`). On `main` a
+commit that already passed on another branch is not run again. A new top-level folder needs
+its line in the map (`tests/test_ci_jobs.py` says so).
+
 Please keep pull requests focused, add tests for behaviour changes, and run the
 checks above. By contributing you agree that your work is licensed under
 GPL-3.0-or-later.

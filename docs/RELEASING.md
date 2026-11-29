@@ -134,7 +134,11 @@ installed pre-release of the same minor version (`0.7.0rc2` to `0.7.0rc1`), neve
 to a release, and an installed pre-release hears of the release that follows it
 (`0.7.0` after `0.7.0rc1`). A run keeps none of the files it built: they are only
 ever in a release (on a public repository anyone signed in could download a run's
-files).
+files). A draft that carries the downloads of a CI run (*the CI run whose downloads it
+carries*) needs a run that built them: a push runs only the jobs its difference from `main`
+needs ([CONTRIBUTING.md](../CONTRIBUTING.md)), and one that changed only writing or the
+website's live panel builds none; a commit that `main` was moved to is not run again there,
+so name the run of the working branch.
 
 Every download is tested on its own system before it is attached:
 

@@ -115,7 +115,8 @@ Each stage ends with its pieces checked against the Python app as above, pushed 
 
 ### R0 The workspace and the check
 - [x] rust/ workspace, `lp-check`, tests/test_rust_pixels.py comparing with Pillow
-- [x] a CI job: build rust/, run its tests and the comparisons (ci.yml's `rust`)
+- [x] a CI job: build rust/, run its tests and the comparisons (ci.yml's `rust`; the
+      comparisons in parts side by side in `rust-compare`)
 
 ### R1 pixels: Pillow's operations
 - [x] images in L, RGB, RGBA (and RGBa, premultiplied, as Pillow converts), new, crop, paste

@@ -52,6 +52,10 @@ jobs:
     needs: test
     # (not where a draft carries the downloads of a CI run that built and tried them: from_run)
     if: ${{ !inputs.from_run }}
+    # (what its job `changes` asks for: a called workflow gets no more than this job grants)
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/ci.yml
 
   github-release:
