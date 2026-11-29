@@ -25,10 +25,11 @@ are passed over.
 
 ``LP_GOLDEN=record`` (as golden.py's) keeps what the Rust app's server answers now in place of
 what was kept, for a change meant to be seen (a new setting, a new text): the answers of the
-tests that run and pass are written anew, the other tests' stay. Of what the Python server
-wrote into its folder, a file the Rust app's server wrote as well is kept as it wrote it (the
-update check's updates.json, which says what a candidate sees and a release does not); the
-rest stays as it was kept."""
+tests that run and pass are written anew, each test's in its own file of
+tests/golden/given/test_rust_server/ (a request and its answer a line), the other tests' stay.
+Of what the Python server wrote into its folder, a file the Rust app's server wrote as well is
+kept as it wrote it (the update check's updates.json, which says what a candidate sees and a
+release does not); the rest stays as it was kept."""
 
 from __future__ import annotations
 
@@ -314,9 +315,30 @@ def played(made: dict[str, Any], theirs: Places, ours: Places, mine: Answer) -> 
     return made["status"], headers, body
 
 
-def keep(given: dict[str, Any], path: Path) -> None:
-    """The kept answers ``given`` (recorded anew: RECORDING) written back to ``path``, a test a
-    line, as they were written."""
-    lines = (f"{json.dumps(name, ensure_ascii=False)}: {json.dumps(told, ensure_ascii=False)}"
-             for name, told in sorted(given.items()))  # fmt: skip
-    path.write_text("{\n" + ",\n".join(lines) + "\n}\n", encoding="utf-8")
+def kept_text(told: dict[str, Any]) -> str:
+    """What was kept of a test (its answers, and what else the Python app told it) as its file
+    has it: by name, each time it was told on a line of its own, and of a tape of answers (the
+    "answers" of a server, a list of tables) an answer a line, so that an answer that changes
+    is a line that changes, and the same told is the same text."""
+
+    def lines(items: list[Any], each: Any) -> str:
+        return "[\n" + ",\n".join(each(item) for item in items) + "\n]" if items else "[]"
+
+    def one(item: Any) -> str:
+        if isinstance(item, list) and item and all(isinstance(i, dict) for i in item):
+            return lines(item, one)
+        return json.dumps(item, ensure_ascii=False)
+
+    parts = [f"{json.dumps(what, ensure_ascii=False)}: "
+             + (lines(tape, one) if isinstance(tape, list) else one(tape))
+             for what, tape in sorted(told.items())]  # fmt: skip
+    return "{\n" + ",\n".join(parts) + "\n}\n"
+
+
+def keep(told: dict[str, Any], path: Path) -> None:
+    """What was kept of a test ``told`` (recorded anew: RECORDING) written back to ``path``, its
+    own file in given/test_rust_server/; not written where it is the same."""
+    text = kept_text(told)
+    if not path.is_file() or path.read_text(encoding="utf-8") != text:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="\n")

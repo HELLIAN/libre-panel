@@ -96,12 +96,19 @@ def given(name: str) -> Any:
     """What a comparison's cases took from the Python app (a table of its, the demo's readings),
     as it was when its answers were kept: tests/golden/given/<name>.json, or the system's own
     in given/<system>/ where it was another there. The cases stay those the Python app
-    answered, whatever the app's own tables become."""
+    answered, whatever the app's own tables become. Where much is kept by test (the server's
+    tape, server_tape.py) it is a folder given/<name>/ of a file a test, <test>.json, so that
+    keeping one test's anew writes that one file: read as one table, by test."""
     if name not in _given:
         folders = (FOLDER.parent / "given" / FOLDER.name, FOLDER.parent / "given")
-        found = [f / f"{name}.json" for f in folders if (f / f"{name}.json").is_file()]
+        found = [path for f in folders for path in (f / name, f / f"{name}.json")
+                 if path.exists()]  # fmt: skip
         assert found, f"tests/golden/given has no {name}.json"
-        _given[name] = json.loads(found[0].read_text(encoding="utf-8"))
+        if found[0].is_dir():
+            _given[name] = {path.stem: json.loads(path.read_text(encoding="utf-8"))
+                            for path in sorted(found[0].glob("*.json"))}  # fmt: skip
+        else:
+            _given[name] = json.loads(found[0].read_text(encoding="utf-8"))
     return _given[name]
 
 
@@ -109,8 +116,8 @@ def told(what: str) -> Any:
     """What the Python app told while the cases of the test that runs were made (``what``:
     whether it read a theme, how wide it measured a text): the next of what it told then, in
     the order it was asked. A test's cases depended on such answers here and there; with them
-    kept (given/<test file>.json: by test, by what was asked) the cases stay the ones its
-    kept answers are to."""
+    kept (given/<test file>.json, or given/<test file>/<test>.json: by test, by what was
+    asked) the cases stay the ones its kept answers are to."""
     file, name, taken = _test["file"], _test["name"], _test["told"]
     tape = given(file).get(name, {}).get(what)
     assert tape is not None, f"nothing of what the Python app told {name} ({what}) was kept"

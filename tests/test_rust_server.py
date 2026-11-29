@@ -171,8 +171,9 @@ def servers(
         if getattr(request.node, "_golden_passed", False):
             assert tape.left() == 0, f"{tape.left()} of the kept answers were not asked for"
             if server_tape.RECORDING:  # (what the Rust app's server answered, kept)
-                given = golden.FOLDER.parent / "given" / "test_rust_server.json"
-                server_tape.keep(golden.given("test_rust_server"), given)
+                name = request.node.name  # (its own file: a test's answers kept anew)
+                given = golden.FOLDER.parent / "given" / "test_rust_server" / f"{name}.json"
+                server_tape.keep(golden.given("test_rust_server")[name], given)
     finally:
         i18n.set_language("en")
         search.shutdown()

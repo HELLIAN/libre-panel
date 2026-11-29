@@ -2702,8 +2702,9 @@ word of the app's language in one of its fonts, so a host that does not find the
         own readings
   - [x] the server (tests/test_rust_server.py): what editor/server.py answered each request
         of a test and wrote into its settings folder, kept as a tape (tests/server_tape.py,
-        tests/golden/given/test_rust_server.json) and played where the Python server was
-        asked; CI runs it without the Python app
+        tests/golden/given/test_rust_server/<test>.json: a file a test, a request and its
+        answer a line, so that a test kept anew with `LP_GOLDEN=record` changes its own file
+        alone) and played where the Python server was asked; CI runs it without the Python app
   - [x] what the app tells of "now" takes its moment from one place (rust/app/src/clock.rs),
         which the tests name with ``LP_NOW``: an answer is then the same whenever it is
         asked for. What runs by the clock (the panel's frames, a clip, a wait) stays on it
