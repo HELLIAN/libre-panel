@@ -122,6 +122,8 @@ def fake_repository(root: Path, recipes: dict[str, set[str]], media: bool = True
     (fonts / "OFL-Barlow.txt").write_text("licence", encoding="utf-8")
     (root / "data" / "assets").mkdir()
     (root / "data" / "assets" / "libre-panel.png").write_bytes(b"x")
+    # (what the live panel's data names to be fetched later, as it names them: the app's own)
+    shutil.copytree(ROOT / "data" / "assets" / "earth", root / "data" / "assets" / "earth")
 
 
 def test_the_website_is_put_together_with_every_file_it_names(pages, recipes, tmp_path):
@@ -131,7 +133,10 @@ def test_the_website_is_put_together_with_every_file_it_names(pages, recipes, tm
     for path in ("index.html", "de/index.html", "site.css", "site.js", "images/icon.png",
                  "images/social-preview.png", "media/light.webm", "media/light.png",
                  "fonts/Barlow-Regular.ttf", "fonts/OFL-Barlow.txt", "live/panel.js",
-                 "live/panel.wasm.gz", "live/panel.pack.gz", "live/panels.json"):  # fmt: skip
+                 "live/panel.wasm.gz", "live/panel.pack.gz", "live/panels.json",
+                 "live/assets/earth/day.jpg", "live/assets/earth/water.png",
+                 "live/licenses/LICENSE-libjpeg-turbo.md",
+                 "live/licenses/FTL-freetype.txt"):  # fmt: skip
         assert (site / path).is_file(), path
     assert not (site / "fonts" / "LiberationSans-Regular.ttf").exists()  # only what it uses
     assert pages.check_site(site) == []
@@ -230,6 +235,106 @@ def test_the_live_panel_offers_the_apps_own_themes_and_panels():
         for theme, panel in re.findall(shows, page):
             (asked,) = [each for each in english["panels"] if each["id"] == panel]
             assert theme in (*asked["themes"], *asked["more"]), (theme, panel)
+
+
+def unpacked(name: str) -> bytes:
+    """A file of the live panel's data."""
+    data = gzip.decompress((LIVE / "panel.pack.gz").read_bytes())
+    files = packed()
+    at = len(data) - sum(files.values())
+    for path, size in files.items():
+        if path == name:
+            return data[at : at + size]
+        at += size
+    raise KeyError(name)
+
+
+def has(data, kind: str) -> bool:
+    """Whether a theme's data has a widget of this kind in it, or the module that lays one
+    out."""
+    if isinstance(data, dict):
+        if data.get("type") == kind or (data.get("type"), data.get("module")) == ("module", kind):
+            return True
+        return any(has(value, kind) for value in data.values())
+    return isinstance(data, list) and any(has(value, kind) for value in data)
+
+
+def test_what_only_some_themes_read_comes_later_and_is_the_apps_own(pages, recipes, tmp_path):
+    """The earth's maps are 1.2 MB, for the themes with a globe. The data does not carry them:
+    it lists them (each with its length, and the themes that read them), the page fetches them
+    when such a theme is shown, and the website's build puts the app's own beside the data."""
+    listed = json.loads(unpacked("later.json"))
+    assert set(listed) == {"earth"}
+    earth = ROOT / "data" / "assets" / "earth"
+    assert listed["earth"]["files"] == {
+        f"assets/earth/{file.name}": file.stat().st_size for file in sorted(earth.iterdir())
+    }
+    assert not [path for path in packed() if path.startswith("assets/")]  # (not loaded twice)
+    readers = sorted(
+        theme.parent.name
+        for theme in (ROOT / "data" / "themes").glob("*/theme.json")
+        if has(json.loads(theme.read_text(encoding="utf-8")), "earth")
+    )
+    assert listed["earth"]["themes"] == readers and "terra" in readers
+    # the worker asks for a theme by its name before the program chooses its version for the
+    # panel's size: every version's name begins with its theme's
+    themes = set(offered("site/index.html")["themes"])
+    for reader in readers:
+        assert any(reader == theme or reader.startswith(theme + "-") for theme in themes), reader
+    # the build takes them from data/, and the check holds a site to them
+    assert pages.later(LIVE / "panel.pack.gz") == listed["earth"]["files"]
+    assert pages.later(tmp_path / "none.gz") == {}
+    fake_repository(tmp_path / "repo", recipes)
+    site = tmp_path / "site"
+    pages.build(tmp_path / "repo", site)
+    for path, size in listed["earth"]["files"].items():
+        assert (site / "live" / path).stat().st_size == size
+    (site / "live" / "assets" / "earth" / "night.jpg").write_bytes(b"another")
+    (site / "live" / "assets" / "earth" / "day.jpg").unlink()
+    assert pages.check_site(site) == [
+        f"{page}: {live}assets/earth/{name}"
+        for page, live in (("de/index.html", "../live/"), ("index.html", "live/"))
+        for name in ("day.jpg is not there", "night.jpg is not the file the data names")
+    ]
+    workflow = (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
+    assert '- "data/assets/earth/**"' in workflow  # (changed maps publish the site anew)
+
+
+def test_the_data_has_the_time_zones_of_a_world_clocks_places():
+    """A world clock without places of its own shows four (the modules' default), each by its
+    time zone's file, which a computer has and a browser has not: the data carries those four,
+    where the program looks a zone up."""
+    modules = (ROOT / "rust" / "theme" / "src" / "modules" / "mod.rs").read_text(encoding="utf-8")
+    default = re.search(r'"world",\s*"((?:[^"\\]|\\.)*)"', modules, re.S).group(1)
+    zones = re.findall(r"([A-Z][A-Za-z_]+/[A-Za-z_]+) =", default)
+    assert len(zones) == 4
+    files = packed()
+    assert sorted(path for path in files if path.startswith("usr/")) == sorted(
+        f"usr/share/zoneinfo/{zone}" for zone in zones
+    )
+    for zone in zones:
+        assert unpacked(f"usr/share/zoneinfo/{zone}")[:4] == b"TZif"
+
+
+def test_the_live_panels_program_comes_with_the_licences_of_what_is_built_into_it():
+    """FreeType and libjpeg-turbo's decoder are compiled into the program the page loads: their
+    licences are beside it, as the app's downloads carry them, and the notice the page's foot
+    links to says so in the words those licences ask for."""
+    licences = {
+        file.name: file.read_text(encoding="utf-8") for file in (LIVE / "licenses").iterdir()
+    }
+    assert sorted(licences) == [
+        "FTL-freetype.txt", "LICENSE-freetype.txt", "LICENSE-libjpeg-turbo.md",
+        "README-libjpeg.ijg",
+    ]  # fmt: skip
+    assert "The FreeType Project LICENSE" in licences["FTL-freetype.txt"]
+    assert "Independent JPEG Group" in licences["README-libjpeg.ijg"]
+    notice = " ".join((ROOT / "NOTICE.md").read_text(encoding="utf-8").split())
+    assert "based in part on the work of the Independent JPEG Group" in notice
+    assert "The FreeType Project (www.freetype.org)" in notice
+    assert "site/live/licenses" in notice
+    for page in pages_of():
+        assert "blob/main/NOTICE.md" in page
 
 
 def test_on_a_phone_the_live_panel_starts_as_one_that_fills_the_width(pages):

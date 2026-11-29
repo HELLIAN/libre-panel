@@ -219,6 +219,14 @@
         stage.classList.add("is-live");
         named();
         docking();
+      } else if (message.type === "fetching") {
+        // (a theme whose pictures come first: the panel goes on with what it shows meanwhile)
+        if (message.id !== asked || !words.fetching) return;
+        const megabytes = (message.bytes / 1e6).toLocaleString(stage.dataset.language || "en", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+        say(filled(words.fetching, { theme: offer.themes[state.theme], megabytes }));
+      } else if (message.type === "warned") {
+        // (a part of a theme the panel could not draw here: said where a developer looks)
+        console.warn(`live panel, ${message.theme}: ${message.warnings.join("; ")}`);
       } else if (message.type === "level") {
         // (the demo's own course: the knob goes along, until the visitor takes it)
         if (state.load < 0 && slider && message.value >= 0) {

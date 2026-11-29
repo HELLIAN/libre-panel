@@ -9,15 +9,19 @@ The pages are written against docs/media (the clips of tools/readme_media.py) an
 path that no recipe makes would only show as a broken picture on the published page: this
 says so before. The first form imports the recipes (it needs the package and Pillow); the
 second needs nothing but Python, for the website's workflow. The website's live panel
-(site/live, made by tools/web_panel.py: docs/WEBSITE.md) is part of site/ and checked with it.
+(site/live, made by tools/web_panel.py: docs/WEBSITE.md) is part of site/ and checked with it;
+what its data names to be fetched later (the earth's maps) is the app's own, taken from data/.
 """
 
 from __future__ import annotations
 
 import argparse
+import gzip
 import html
+import json
 import re
 import shutil
+import struct
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -40,6 +44,8 @@ _ATTR = re.compile(r'\b(?:src|href|poster|data-poster|srcset)="([^"]*)"')
 _LIVE = re.compile(r'\bdata-live="([^"]*)"')
 _PANELS = re.compile(r'\bdata-panels="([^"]*)"')
 LIVE_FILES = ("panel.js", "panel.wasm.gz", "panel.pack.gz")
+# The live panel's data, and the file in it that lists what the page fetches later.
+PACK, LATER = "panel.pack.gz", "later.json"
 _CSS_URL = re.compile(r'url\(\s*["\']?([^"\')]+)["\']?\s*\)')
 _MD_LINK = re.compile(r"\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
@@ -196,10 +202,37 @@ def check_links(root: Path = ROOT) -> list[str]:
 # -- the website -------------------------------------------------------------------------------
 
 
+def later(pack: Path) -> dict[str, int]:
+    """What the live panel's data names to be fetched later: each file's path (under data/ in
+    the repository, beside the data on the website) with its length. Nothing where there is
+    no such data, or none that lists any (tools/web_panel.py's pack: "LPK1", how many files,
+    each one's path and length, then what is in them)."""
+    try:
+        data = gzip.decompress(pack.read_bytes())
+    except (OSError, EOFError):
+        return {}
+    if data[:4] != b"LPK1":
+        return {}
+    (count,) = struct.unpack_from("<I", data, 4)
+    at, index = 8, []
+    for _ in range(count):
+        (length,) = struct.unpack_from("<H", data, at)
+        name = data[at + 2 : at + 2 + length].decode("utf-8")
+        index.append((name, struct.unpack_from("<I", data, at + 2 + length)[0]))
+        at += 6 + length
+    for name, size in index:
+        if name == LATER:
+            listed = json.loads(data[at : at + size])
+            return {path: n for kind in listed.values() for path, n in kind["files"].items()}
+        at += size
+    return {}
+
+
 def build(root: Path, out: Path) -> None:
     """The website as it is published: site/, the pictures in images/, the clips in media/, the
-    icon and the fonts the stylesheet names. Raises FileNotFoundError when docs/media or a
-    font is missing."""
+    icon and the fonts the stylesheet names, and beside the live panel's data what it names
+    to be fetched later. Raises FileNotFoundError when docs/media, a font or one of those is
+    missing."""
     if out.exists():
         shutil.rmtree(out)
     shutil.copytree(root / "site", out)
@@ -222,6 +255,10 @@ def build(root: Path, out: Path) -> None:
         shutil.copy2(root / FONTS / font, out / "fonts" / font)
     for licence in (root / FONTS).glob("OFL-*.txt"):
         shutil.copy2(licence, out / "fonts" / licence.name)
+    for live in sorted(pack.parent for pack in out.rglob(PACK)):
+        for path in later(live / PACK):
+            (live / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(root / "data" / path, live / path)
 
 
 def check_site(site: Path) -> list[str]:
@@ -232,7 +269,7 @@ def check_site(site: Path) -> list[str]:
     problems = []
     for page in sorted([*site.rglob("*.html"), *site.rglob("*.css")]):
         text = page.read_text(encoding="utf-8")
-        where = page.relative_to(site)
+        where = page.relative_to(site).as_posix()  # (as the page is addressed, on Windows too)
         loads = set(re.findall(r'<(?:img|video|source|script)\b[^>]*\bsrc="([^"]+)"', text))
         for tag in re.findall(r"<link\b[^>]*>", text):  # (not canonical or alternate: no load)
             rel, href = re.search(r'\brel="([^"]+)"', tag), re.search(r'\bhref="([^"]+)"', tag)
@@ -265,6 +302,16 @@ def check_site(site: Path) -> list[str]:
                 problems.append(f"{where}: loads {address} from another site")
             elif not (page.parent / address).resolve().is_file():
                 problems.append(f"{where}: {address} is not there")
+        # what the live panel's data names to be fetched later, each with the length it states
+        for folder in sorted(set(_LIVE.findall(text))):
+            if not _local(folder):
+                continue
+            for path, size in later(page.parent / folder / PACK).items():
+                file = (page.parent / folder / path).resolve()
+                if not file.is_file():
+                    problems.append(f"{where}: {folder}{path} is not there")
+                elif file.stat().st_size != size:
+                    problems.append(f"{where}: {folder}{path} is not the file the data names")
     return problems
 
 

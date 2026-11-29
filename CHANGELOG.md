@@ -5,9 +5,12 @@
 **Website**
 - **The panel on the website is Libre Panel itself.** The page no longer shows a clip on top:
   it runs the renderer that draws your panel, built as WebAssembly, with the app's own themes
-  and fonts, the demo's readings and your clock. Pick a theme, a panel (a 9.2" bar, the 12.3",
-  a bar on end, 5", 3.5", the round 2.1", the 0.96" stick) and a transition, and set the load:
-  with the processor too hot, the alarm's edge shows as on the real panel. Further down, a
+  and fonts, the demo's readings, your clock and your time zone. Pick a theme, a panel (a 9.2"
+  bar, the 12.3", a bar on end, 5", 3.5", the round 2.1", the 0.96" stick) and a transition,
+  and set the load: with the processor too hot, the alarm's edge shows as on the real panel.
+  Terra turns its globe there too, lit as the earth is now and seen from above your part of
+  it, beside the time in four other places; its maps (1.2 MB) are loaded when you first pick
+  it. Further down, a
   theme's *Live* button shows it on the panel, which comes along docked at the foot of the
   window. It draws only while it is in view, never with more than a third of one processor
   core, and waits for a click where less motion or less data is asked for; a browser that

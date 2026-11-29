@@ -1,7 +1,8 @@
 name: Website
 
-# Publishes site/ (English, and German in site/de) with the pictures from docs/images and the
-# clips from docs/media to GitHub Pages once Pages is on (Settings → Pages → Source: GitHub
+# Publishes site/ (English, and German in site/de) with the pictures from docs/images, the
+# clips from docs/media and the earth's maps the live panel fetches for a theme with a globe
+# (data/assets/earth) to GitHub Pages once Pages is on (Settings → Pages → Source: GitHub
 # Actions); until then the build runs and the deploy is skipped. The clips are made for each
 # release (docs/RELEASING.md): without them the build fails and the site stays as it was.
 
@@ -12,6 +13,7 @@ on:
       - "site/**"
       - "docs/images/**"
       - "docs/media/**"
+      - "data/assets/earth/**"
       - "tools/check_pages.py"
       - ".github/workflows/pages.yml"
   workflow_dispatch:

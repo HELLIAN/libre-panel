@@ -554,6 +554,22 @@ pub extern "C" fn lp_level() -> f64 {
     .map_or(-1.0, |percent| (percent / 100.0).clamp(0.0, 1.0))
 }
 
+/// What went wrong while the theme on show drew, each once (a widget left out, a picture or a
+/// font not read): a JSON list in lp_said. The page's worker asks after a theme's first
+/// frames and tells the page, and the tests hold every theme the page offers to it.
+#[no_mangle]
+pub extern "C" fn lp_warnings() -> i32 {
+    answered(on_stage(|stage| {
+        let warnings = stage
+            .shown
+            .as_ref()
+            .map(|shown| shown.renderer.warnings())
+            .unwrap_or_default();
+        let listed: Vec<String> = warnings.iter().map(|warning| quoted(warning)).collect();
+        Ok(format!("[{}]", listed.join(", ")))
+    }))
+}
+
 #[no_mangle]
 pub extern "C" fn lp_width() -> usize {
     on_stage(|stage| {
