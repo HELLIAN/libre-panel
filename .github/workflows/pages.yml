@@ -1,10 +1,11 @@
 name: Website
 
-# Publishes site/ (English, and German in site/de) with the pictures from docs/images, the
-# clips from docs/media and the earth's maps the live panel fetches for a theme with a globe
-# (data/assets/earth) to GitHub Pages once Pages is on (Settings → Pages → Source: GitHub
-# Actions); until then the build runs and the deploy is skipped. The clips are made for each
-# release (docs/RELEASING.md): without them the build fails and the site stays as it was.
+# Publishes site/ (English, and German in site/de) with the pictures from docs/images and the
+# clips from docs/media that its pages name, and the earth's maps the live panel fetches for a
+# theme with a globe (data/assets/earth) to GitHub Pages once Pages is on (Settings → Pages →
+# Source: GitHub Actions); until then the build runs and the deploy is skipped. The clips are
+# made for each release (docs/RELEASING.md): without them the build fails and the site stays as
+# it was.
 
 on:
   push:
@@ -44,9 +45,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: Put the site together
-        # site/ with images/ (docs/images), media/ (docs/media), the icon and the fonts the
-        # stylesheet names; then every file a page names must be there, and nothing is loaded
-        # from another site.
+        # site/ with images/ and media/ (what the pages name of docs/images and docs/media), the
+        # icon and the fonts the stylesheet names; then every file a page names must be there,
+        # and nothing is loaded from another site.
         run: python tools/check_pages.py --build _site
       - if: steps.pages.outcome == 'success'
         uses: actions/upload-pages-artifact@v3

@@ -285,10 +285,10 @@ formats keep loading.
 `site/site.js` and the live panel in `site/live` ([WEBSITE.md](WEBSITE.md): Libre Panel's
 renderer as WebAssembly, made by `tools/web_panel.py`), are the project's page on GitHub Pages.
 `pages.yml` puts the site together with
-`python tools/check_pages.py --build _site`: the pictures of `docs/images` in `images/`, the clips
-of `docs/media` in `media/`, the app's icon and the fonts the stylesheet names (the page loads
-nothing from another site). It then checks that every file a page names is there, the live
-panel's among them, and publishes whenever one of them changes on `main`. Without the clips in `docs/media` the build fails and the
+`python tools/check_pages.py --build _site`: the pictures of `docs/images` in `images/` and the
+clips of `docs/media` in `media/` that the pages name (no others), the app's icon and the fonts
+the stylesheet names (the page loads nothing from another site). It then checks that every
+file a page names is there, the live panel's among them, and publishes whenever one of them changes on `main`. Without the clips in `docs/media` the build fails and the
 published site stays as it was, so commit them with the release (below). Pages needs turning on
 once: *Settings → Pages → Source: GitHub Actions*, then run the *Website* workflow (*Actions →
 Website → Run workflow*).
@@ -307,13 +307,23 @@ the pictures (`--only tile-cards.png panels-at-once.png`).
 |---|---|
 | README.md, README.de.md | `docs/media/hero.gif` on top (`hero-de.gif` in German; their posters `hero.png` and `hero-de.png` for those who ask for less motion, and on a narrow window `docs/images/hero-phone.png` and `hero-phone-de.png`: the headline in two lines over Lumen v2 on the 5"); under it three buttons, `docs/images/button-live.png` to the website's live panel and the website's download buttons `button-windows.png` and `button-linux.png` (each `-de` in German), and the icons `icon-check.svg`, `icon-blocks.svg` and `icon-lock.svg`; `live-panels.png`, Lumen v2 on every panel the live panel offers; the features as a grid of stills (`tile-*.png`), each leading to its clip on the website; the app's `app-drag-module.gif` with the posters `app-look.png` and `app-command-palette.png`; `gallery.png` and `module-catalog.png`; the supported panels as a picture drawn of the README's own table (`panels.png`, `panels-phone.png` on a narrow window, each `-de` in German), the table folded under it; the table is written from the catalog by `python tools/panel_lists.py --write` (docs/WEBSITE.md), so after a model is added or confirmed that, then these four pictures |
 | site/, site/de/ | the live panel on top (`site/live`, not a clip), and `docs/media/light` in its place where a browser cannot run it; a clip for each feature as WebM and MP4 with its poster (`*.png`), the GIF only where a browser has no script or no video; from `docs/images` `panels-at-once`, `zc360-screens`, `vertical`, `round-screens`, `hero`, the themes (`lumen`, `studio`, `encore`, `nimbus`, `almanac`, `terra`, `arena`, `lumen-companion`, `agents`, `contrast`, `libre-default`, `slate`, `orbit`, `column`, `pico`), `looks`, `studio-adapts`, `editor-new` and, for links shared elsewhere, `social-preview` |
-| CHANGELOG.md (the release notes) | `docs/media/video-mode.gif`, `card-ignition.gif`, `game-entrance.gif`, `app-drag-module.gif` and `app-look.gif` on the tag (raw.githubusercontent.com, so the tag must hold them), in the highlights at the top of the version's section |
+| CHANGELOG.md (the release notes) | GIFs of `docs/media` on the tag (raw.githubusercontent.com, so the tag must hold them), in the highlights at the top of the version's section |
 | The repository's social preview | `docs/images/social-preview.png`, uploaded by hand in *Settings → General → Social preview* |
 
 `python tools/check_pages.py` checks that every picture and clip these pages name is one a recipe
-makes (and that every link of theirs leads to a file or a heading); `tests/test_pages.py` runs the
-same check in CI. Rename a clip or a picture and the test says which page still names the old
-one.
+makes (and that every link of theirs leads to a file or a heading), and that every file of
+`docs/images` and `docs/media` is named by something: a page, a document in `docs/`, a link of
+the release notes to `docs/` (not one to the tag), or a test or tool that reads it by its path
+(`docs/media/x.gif`, `("media", "x.png")`). The rest is in every clone and goes. Pictures and
+GIFs that the README on main showed until November 2026 stay, because pages elsewhere may still
+show them by their address on main: `SHOWN_ELSEWHERE` in `tools/check_pages.py` lists them, until
+the project's owner says they may go (then the entry and the file go together); the check also
+says when an entry's file is gone or named after all. `readme_media.py` holds to the same rule
+(check_pages' `kept`): into `docs/media` it writes only the files of a clip that something names
+or that table lists, removes an old one that neither does, and says which it left out (into
+another folder, for a forum, it writes them all). `tests/test_pages.py` runs the same checks in
+CI. Rename a clip or a picture and the test says
+which page still names the old one.
 
 ## Animated pictures
 
@@ -327,7 +337,8 @@ panel as a monitor of its own (the desktop's monitor, the panel below it, the ap
 their windows). The Player's clip plays made-up videos, drawn frame by frame in
 `tools/media_samples.py`, so that nothing of anybody else's is in it. Each clip gives a GIF (960 px wide, 25 frames a second, under 4 MB, and
 the run stops if one cannot be made smaller than 8 MB, what a forum takes), an MP4 and a WebM
-for the website, and a poster. ffmpeg makes the videos and the best GIFs (without it Pillow writes
+for the website, and a poster (into `docs/media` only those something names: see above).
+ffmpeg makes the videos and the best GIFs (without it Pillow writes
 the GIFs); the app's clips and the scenes need `pip install playwright` and `playwright install
 chromium` (without them they are skipped, with a word about it).
 

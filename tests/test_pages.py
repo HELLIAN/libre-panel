@@ -46,7 +46,7 @@ def test_every_picture_and_clip_the_pages_show_is_made_by_a_recipe(pages, recipe
 
 def test_a_clip_or_picture_no_recipe_makes_is_told(pages, recipes, tmp_path):
     (tmp_path / "README.md").write_text(
-        "![a](docs/media/video-mode.gif) ![b](docs/media/nope.gif)\n"
+        "![a](docs/media/light.gif) ![b](docs/media/nope.gif)\n"
         '<img src="docs/images/hero.png"> <img src="docs/images/old.png">\n',
         encoding="utf-8",
     )
@@ -140,6 +140,9 @@ def test_the_website_is_put_together_with_every_file_it_names(pages, recipes, tm
                  "live/licenses/FTL-freetype.txt"):  # fmt: skip
         assert (site / path).is_file(), path
     assert not (site / "fonts" / "LiberationSans-Regular.ttf").exists()  # only what it uses
+    assert not (site / "media" / "themes-tour.webm").exists()  # (made, but no page names it)
+    # (no page names it either, but pages elsewhere may show it: check_pages' SHOWN_ELSEWHERE)
+    assert (site / "media" / "themes-tour.gif").is_file()
     assert pages.check_site(site) == []
 
 
@@ -147,6 +150,67 @@ def test_without_the_clips_the_website_is_not_put_together(pages, recipes, tmp_p
     fake_repository(tmp_path / "repo", recipes, media=False)
     with pytest.raises(FileNotFoundError, match="readme_media"):
         pages.build(tmp_path / "repo", tmp_path / "site")
+
+
+def test_every_picture_and_clip_of_the_repository_is_named_by_something(pages):
+    assert pages.check_named() == []
+
+
+def test_a_picture_or_clip_nothing_names_is_told(pages, tmp_path):
+    for folder in ("media", "images"):
+        (tmp_path / "docs" / folder).mkdir(parents=True)
+    names = ("media/hero.gif", "media/hero.png", "media/light.webm", "media/encore.png",
+             "media/old.gif", "media/tagged.gif", "media/example.gif", "media/test.gif",
+             "images/hero.png", "images/panels.png", "images/gone.png")  # fmt: skip
+    for name in names:
+        (tmp_path / "docs" / name).write_bytes(b"x")
+    tag = f"{pages.RAW}v0.5.0/docs/media"  # (the file of the tag: not the one on main)
+    (tmp_path / "README.md").write_text(
+        '![a](docs/media/hero.gif)\n```html\n<img src="media/example.gif">\n```\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "CHANGELOG.md").write_text(f"![x]({tag}/tagged.gif)", encoding="utf-8")
+    (tmp_path / "docs" / "RELEASING.md").write_text(
+        "Their posters `hero.png` for less motion.", encoding="utf-8"
+    )
+    (tmp_path / "site").mkdir()
+    (tmp_path / "site" / "index.html").write_text(
+        '<video src="media/light.webm"></video>', encoding="utf-8"
+    )
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tools" / "pictures.py").write_text(
+        'TILES = {"tile.png": ("media", "encore.png")}\nOUT = "panels.png"\n', encoding="utf-8"
+    )
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_x.py").write_text(
+        'PATH = "docs/media/test.gif"\n', encoding="utf-8"
+    )
+    assert pages.check_named(tmp_path, elsewhere={}) == [
+        "docs/media/example.gif is named by nothing: remove it or name it",  # (an example)
+        "docs/media/old.gif is named by nothing: remove it or name it",
+        "docs/media/tagged.gif is named by nothing: remove it or name it",
+        "docs/images/gone.png is named by nothing: remove it or name it",
+        "docs/images/panels.png is named by nothing: remove it or name it",  # (made, not read)
+    ]
+
+
+def test_what_pages_elsewhere_may_show_stays_and_its_table_holds_only_that(pages, tmp_path):
+    (tmp_path / "docs" / "media").mkdir(parents=True)
+    for name in ("old.gif", "shown.gif", "unnamed.gif", "unnamed.webm"):
+        (tmp_path / "docs" / "media" / name).write_bytes(b"x")
+    (tmp_path / "README.md").write_text("![a](docs/media/shown.gif)", encoding="utf-8")
+    table = {"media": ("old.gif", "shown.gif", "gone.gif")}
+    assert pages.check_named(tmp_path, elsewhere=table) == [
+        "docs/media/unnamed.gif is named by nothing: remove it or name it",
+        "docs/media/unnamed.webm is named by nothing: remove it or name it",
+        "SHOWN_ELSEWHERE: docs/media/gone.gif is not there: take it out",
+        "SHOWN_ELSEWHERE: docs/media/shown.gif is named: take it out",
+    ]
+    kept = pages.kept(tmp_path, elsewhere=table)
+    assert {("media", "old.gif"), ("media", "shown.gif")} <= kept
+    assert ("media", "unnamed.webm") not in kept
+    # (no video among the repository's own: a page elsewhere does not embed one from main)
+    assert not [n for n in pages.SHOWN_ELSEWHERE["media"] if n.endswith((".mp4", ".webm"))]
 
 
 def test_a_website_that_misses_a_file_or_loads_from_elsewhere_is_told(pages, tmp_path):

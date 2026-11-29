@@ -531,11 +531,10 @@ def test_pillow_s_animations_are_read_as_the_app_reads_them():
 
 
 def test_the_project_s_own_animations_are_read_as_the_app_reads_them():
-    """The GIFs of docs/media (made by other encoders, of hundreds of frames each): the three
-    smallest, each frame by its SHA-256."""
-    paths = sorted((ROOT / "docs" / "media").glob("*.gif"), key=lambda p: p.stat().st_size)
-    assert paths
-    check_frames([(p.read_bytes(), p.name) for p in paths[:3]], digest=True)
+    """Three GIFs of docs/media (made by other encoders, of hundreds of frames each; small ones),
+    each frame by its SHA-256. Named, so that what else the folder holds does not change them."""
+    names = ("docs/media/encore.gif", "docs/media/app-ring-style.gif", "docs/media/volume-band.gif")
+    check_frames([((ROOT / name).read_bytes(), Path(name).name) for name in names], digest=True)
 
 
 def test_lzw_data_is_read_in_pillow_s_64_kb_reads():

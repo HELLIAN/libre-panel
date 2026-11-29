@@ -7,7 +7,9 @@ website together.
 The pages are written against docs/media (the clips of tools/readme_media.py) and docs/images
 (the pictures of tools/readme_images.py). The release makes those files, so until it has, a
 path that no recipe makes would only show as a broken picture on the published page: this
-says so before. The first form imports the recipes (it needs the package and Pillow); the
+says so before. It also says which file of those two folders nothing names any more (no page,
+no document, no test or tool), so that a clip a page stopped showing goes instead of staying
+in every clone. The first form imports the recipes (it needs the package and Pillow); the
 second needs nothing but Python, for the website's workflow. The website's live panel
 (site/live, made by tools/web_panel.py: docs/WEBSITE.md) is part of site/ and checked with it;
 what its data names to be fetched later (the earth's maps) is the app's own, taken from data/.
@@ -50,6 +52,23 @@ _CSS_URL = re.compile(r'url\(\s*["\']?([^"\')]+)["\']?\s*\)')
 _MD_LINK = re.compile(r"\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 _FENCE = re.compile(r"^\s*(```|~~~)")
+# Who may name a picture or a clip besides the READMEs and the release notes: the documents
+# (docs/), the website, and the code that reads them (tests, tools, the app's sources, its
+# data, the packaging, the workflows); the kept answers of the tests are no such code.
+FOLDERS = ("media", "images")
+CODE = ("tests", "tools", "src", "rust", "data", "packaging", ".github")
+SKIP = {"golden", "target", "node_modules", "__pycache__", ".git"}
+TEXT = {".md", ".html", ".js", ".mjs", ".css", ".json", ".py", ".rs", ".toml", ".yml", ".yaml",
+        ".txt", ".cfg", ".ini", ".sh", ".ps1", ".iss", ".nsi", ".spec", ".desktop",
+        ".xml"}  # fmt: skip
+# A picture's or a clip's name, with the folder it is in where one is written before it
+# ("docs/media/hero.gif", "images/hero.png", or "hero.png" alone).
+_NAME = re.compile(
+    r"(?<![\w.-])(?:([\w-]+)/)?([\w-]+(?:\.[\w-]+)*\.(?:gif|png|mp4|webm|svg))(?![\w-])"
+)
+# What a tool takes from one of the folders as ("media", "name") (tools/readme_images.py's
+# tiles, made of the clips' posters).
+_PAIR = re.compile(r'\(\s*"(media|images)",\s*"([^"/]+)"')
 
 
 def _targets(text: str) -> Iterator[str]:
@@ -131,6 +150,110 @@ def check_recipes(root: Path = ROOT, recipes: dict[str, set[str]] | None = None)
                 continue  # the app's icon, from the package
             if name not in recipes[folder]:
                 problems.append(f"{page}: {folder}/{name} is made by no recipe")
+    return problems
+
+
+def _names(text: str, alone: bool) -> set[tuple[str, str]]:
+    """The pictures and clips ``text`` names, as (folder, file). A name with its folder before
+    it names the file of that folder; ``alone``, a name without a folder names the file of
+    either (a document says "`hero-de.gif`"); a name in another folder names neither."""
+    found = {(m.group(1), m.group(2)) for m in _PAIR.finditer(text)}
+    for match in _NAME.finditer(text):
+        folder, name = match.groups()
+        if folder in FOLDERS:
+            found.add((folder, name))
+        elif folder is None and alone:
+            found |= {(each, name) for each in FOLDERS}
+    return found
+
+
+def _texts(root: Path, top: str) -> Iterator[Path]:
+    """The text files under ``root/top``, without build folders or the tests' kept answers."""
+    for path in sorted((root / top).rglob("*")):
+        relative = path.relative_to(root).parts
+        if path.suffix in TEXT and not SKIP & set(relative) and path.is_file():
+            yield path
+
+
+def named(root: Path = ROOT) -> set[tuple[str, str]]:
+    """Every picture and clip something in the repository names, as (folder, file): the
+    READMEs, the documents and the website by the file's name; the release notes by a link of
+    their own to docs/ (not one to raw.githubusercontent.com: that is the file of a tag, which
+    stays there whatever happens on main); the code by the file's name with its folder
+    ("docs/media/hero.gif", "media/hero.gif") or as ("media", "hero.gif"), as it reads it."""
+    found: set[tuple[str, str]] = set()
+    documents = [root / name for name in READMES] + list(_texts(root, "docs"))
+    for page in documents:
+        if page.is_file():
+            found |= _names(_without_code(page.read_text(encoding="utf-8")), alone=True)
+    for page in _texts(root, "site"):
+        found |= _names(page.read_text(encoding="utf-8", errors="replace"), alone=True)
+    notes = root / NOTES
+    if notes.is_file():
+        local = [a for a in _targets(notes.read_text(encoding="utf-8")) if _local(a)]
+        found |= _names("\n".join(local), alone=False)
+    for top in CODE:
+        for path in _texts(root, top):
+            found |= _names(path.read_text(encoding="utf-8", errors="replace"), alone=False)
+    return found
+
+
+# The pictures and clips that stay although nothing here names them: the README on main showed
+# them until November 2026, and pages and posts elsewhere may still show them by their address
+# on main (raw.githubusercontent.com/.../main/docs/...), where a picture that is gone breaks
+# without anyone here seeing it. They stay until the project's owner says they may go; then
+# the entry and the file go together. (No videos: a page does not embed one from there.)
+SHOWN_ELSEWHERE = {
+    "media": (
+        "agents.gif", "agents.png", "ai-card.gif", "ai-card.png", "card-turns.gif",
+        "card-turns.png", "close-up-curves.gif", "close-up-curves.png", "encore-v2.gif",
+        "encore-v2.png", "game-entrance.gif", "player.gif", "player.png", "screen-monitor.gif",
+        "screen-monitor.png", "terra.gif", "terra.png", "theme-tube.gif", "theme-tube.png",
+        "themes-tour.gif", "themes-tour.png", "video-mode.gif", "video-mode.png",
+        "volume-band.png",
+    ),
+    "images": (
+        "almanac-analog.png", "editor-drag.png", "editor.png", "icon-layers.svg",
+        "icon-palette.svg", "icon-pulse.svg", "module-layouts-more.png", "module-layouts.png",
+        "module-sizes.png", "more-panels.png", "palette.png", "settings.png", "start.png",
+        "tile-app.png", "tile-sizes.png", "weather-sizes.png",
+    ),
+}  # fmt: skip
+
+
+def _elsewhere(table: dict[str, tuple[str, ...]]) -> set[tuple[str, str]]:
+    return {(folder, name) for folder, names in table.items() for name in names}
+
+
+def kept(
+    root: Path = ROOT, elsewhere: dict[str, tuple[str, ...]] = SHOWN_ELSEWHERE
+) -> set[tuple[str, str]]:
+    """What may be in docs/media and docs/images, as (folder, file): what something names
+    (:func:`named`) and what pages elsewhere may show (:data:`SHOWN_ELSEWHERE`). The one rule
+    of :func:`check_named` and of what tools/readme_media.py writes there."""
+    return named(root) | _elsewhere(elsewhere)
+
+
+def check_named(
+    root: Path = ROOT, elsewhere: dict[str, tuple[str, ...]] = SHOWN_ELSEWHERE
+) -> list[str]:
+    """A line for every file of docs/media and docs/images that nothing names and that is not
+    one pages elsewhere may show: a clip a page stopped showing, a picture no page took up.
+    Each is in every clone of the repository and every new version of it too, so it goes (or a
+    page names it). And a line for every entry of ``elsewhere`` whose file is gone or that is
+    named after all, so that the table holds only what it is for."""
+    names, table, problems = named(root), _elsewhere(elsewhere), []
+    for folder in FOLDERS:
+        for path in sorted((root / "docs" / folder).glob("*")):
+            if path.is_file() and (folder, path.name) not in names | table:
+                problems.append(
+                    f"docs/{folder}/{path.name} is named by nothing: remove it or name it"
+                )
+    for folder, name in sorted(table):
+        if not (root / "docs" / folder / name).is_file():
+            problems.append(f"SHOWN_ELSEWHERE: docs/{folder}/{name} is not there: take it out")
+        elif (folder, name) in names:
+            problems.append(f"SHOWN_ELSEWHERE: docs/{folder}/{name} is named: take it out")
     return problems
 
 
@@ -229,24 +352,29 @@ def later(pack: Path) -> dict[str, int]:
 
 
 def build(root: Path, out: Path) -> None:
-    """The website as it is published: site/, the pictures in images/, the clips in media/, the
-    icon and the fonts the stylesheet names, and beside the live panel's data what it names
-    to be fetched later. Raises FileNotFoundError when docs/media, a font or one of those is
-    missing."""
+    """The website as it is published: site/, in images/ and media/ the pictures and clips its
+    pages name (of docs/images and docs/media, not the others: :func:`check_site` says which
+    one a page names that is not there) and those pages elsewhere may show by their address
+    here (:data:`SHOWN_ELSEWHERE`: the website had them too), the icon and the fonts the
+    stylesheet names, and beside the live panel's data what it names to be fetched later.
+    Raises FileNotFoundError when docs/media, a font or one of those is missing."""
     if out.exists():
         shutil.rmtree(out)
     shutil.copytree(root / "site", out)
-    media = sorted((root / "docs" / "media").glob("*"))
-    if not media:
+    if not any((root / "docs" / "media").glob("*")):
         raise FileNotFoundError(
             "docs/media has no clips: make them with tools/readme_media.py (docs/RELEASING.md)"
         )
-    (out / "media").mkdir()
-    for clip in media:
-        shutil.copy2(clip, out / "media" / clip.name)
-    (out / "images").mkdir()
-    for picture in sorted((root / "docs" / "images").glob("*.png")):
-        shutil.copy2(picture, out / "images" / picture.name)
+    wanted: set[tuple[str, str]] = set()
+    for page in _texts(root, "site"):  # (the social preview by the site's own address too)
+        wanted |= _names(page.read_text(encoding="utf-8", errors="replace"), alone=False)
+    wanted |= _elsewhere(SHOWN_ELSEWHERE)
+    for folder in FOLDERS:
+        (out / folder).mkdir()
+    for folder, name in sorted(wanted):
+        source = root / "docs" / folder / name
+        if source.is_file():
+            shutil.copy2(source, out / folder / name)
     shutil.copy2(root / ICON, out / "images" / "icon.png")
     (out / "fonts").mkdir()
     css = (root / "site" / "site.css").read_text(encoding="utf-8")
@@ -327,7 +455,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         problems = check_site(args.build)
     else:
-        problems = check_recipes() + check_links()
+        problems = check_recipes() + check_links() + check_named()
     for line in problems:
         print(line, file=sys.stderr)
     print(f"{len(problems)} problem(s)" if problems else "all pictures, clips and links are there")

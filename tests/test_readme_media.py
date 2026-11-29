@@ -1016,6 +1016,29 @@ def test_a_clip_is_written_as_gif_mp4_webm_and_poster(cli, encode, tiny, tmp_pat
         assert poster.size[0] > 160  # the panel and the frame round it
 
 
+def test_only_the_files_something_names_are_written_and_the_others_are_told(
+    cli, encode, tiny, tmp_path
+):
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out" / "tiny.webm").write_bytes(b"x")  # (of a page that stopped showing it)
+    said, status = run(cli, encode, tmp_path, wanted={"tiny.gif", "tiny.png"})
+    assert status == 0
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == ["tiny.gif", "tiny.png"]
+    assert any("tiny.mp4" in line and "left out" in line for line in said)
+    assert any("tiny.webm" in line and "old one removed" in line for line in said)
+
+
+def test_into_docs_media_only_what_check_pages_keeps_is_written(
+    cli, encode, tiny, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(cli, "MEDIA", tmp_path / "out")  # (the repository's folder, here)
+    monkeypatch.setattr(cli.check_pages, "kept", lambda: {("media", "tiny.gif"),
+                                                          ("images", "tiny.png")})  # fmt: skip
+    said, status = run(cli, encode, tmp_path)
+    assert status == 0 and [p.name for p in (tmp_path / "out").iterdir()] == ["tiny.gif"]
+    assert any("tiny.png" in line and "left out" in line for line in said)
+
+
 def test_only_the_gif_when_asked_to(cli, encode, tiny, tmp_path):
     said, status = run(cli, encode, tmp_path, settings={"gif_only": True})
     assert status == 0 and [p.name for p in (tmp_path / "out").iterdir()] == ["tiny.gif"]
