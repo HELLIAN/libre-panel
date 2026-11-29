@@ -1,5 +1,188 @@
 # Changelog
 
+## Unreleased
+
+**Website**
+- **The panel on the website is Libre Panel itself.** The page no longer shows a clip on top:
+  it runs the renderer that draws your panel, built as WebAssembly, with the app's own themes
+  and fonts, the demo's readings and your clock. Pick a theme, a panel (a 9.2" bar, the 12.3",
+  a bar on end, 5", 3.5", the round 2.1", the 0.96" stick) and a transition, and set the load:
+  with the processor too hot, the alarm's edge shows as on the real panel. Further down, a
+  theme's *Live* button shows it on the panel, which comes along docked at the foot of the
+  window. It draws only while it is in view, never with more than a third of one processor
+  core, and waits for a click where less motion or less data is asked for; a browser that
+  cannot run it shows the clip as before. How it is made: `docs/WEBSITE.md`.
+- **The website in a new order, less than half as long.** The features one at a time in a list
+  of tabs instead of one under another, the app's views the same way, a panel finder over the
+  whole catalog (by name, size, maker or USB id), the themes large with what each is made
+  for, and what is behind it (out of the box, sensors, services, privacy, the Rust rewrite)
+  folded until asked for. Old links into the page still lead to their place. On a phone the
+  panel stands right under the headline and starts as the 5", which fills the width where a
+  bar would be a strip, and the sections are a row under the bar to sweep through, with the
+  one being read marked.
+
+**Faster**
+- **Rings across a round panel cost about half.** A ring gauge's track with its ticks and the
+  gradient along its scale do not hang on its value. They were drawn anew with every step of
+  a ring that moves, and are now drawn once and kept. On a round 2.8" at 25 fps with the
+  demo's readings, a frame of Orbit takes 23 to 25 ms where it took 50 to 54, so it reaches
+  22 frames a second where it reached 13 to 14, and a frame of Lumen v2 takes 17 to 18 ms
+  where it took 26. The pictures are the same, pixel for pixel. What a large ring still
+  costs is its glow, made anew for every step.
+
+## 0.9.7 — 2026-11-28
+
+Another panel, Valkyrie's VK03 6.2"; a ring of any reading, the CPU cores of another computer,
+and MQTT readings that go away with an empty message. Also fixed: pictures, fonts and videos of
+your own go into a theme again, the Jungle Leopard 9.16" V2 is driven as its maker's
+application drives it, and AIGO's Xingcanchen and Valkyrie's B360-GT VK are confirmed on the
+hardware.
+
+**New**
+- **Another panel: Valkyrie's VK03 6.2"** (960×360, `345f:9132`), a MacroSilicon MS9132 USB
+  display chip, started as its owner found it on the panel (issue #75) and not yet seen with
+  Libre Panel: if you have one, how it goes is welcome there. `auto` does not open the chip,
+  which USB-to-HDMI adapters have too: choose it in *Settings → Panel*. On Windows both of
+  its USB interfaces need the WinUSB driver, set once with Zadig (the hardware guide says
+  how).
+- **A ring of your own reading.** The Ring and the instrument show any reading in their ring,
+  an MQTT value for one, from a start and an end you give: *Design → Shows → Any sensor*,
+  then the reading, its *Minimum* and *Maximum* (0 and 100 if you give none), and a format if
+  you like. The number in it shows as Libre Panel shows that reading elsewhere, else with the
+  unit it comes with; an instrument's rows are those you name under *Readings*. Until now a
+  ring showed only the load of the CPU, the GPU, the RAM or a drive. Asked for in issue #54.
+- **The CPU cores of another computer.** The CPU cores module shows the cores you name under
+  *Readings* instead of this PC's, an MQTT agent's for one (`mqtt.proxmox.cpu.core.*`), and
+  under *Sensor* the whole processor's load beside the title and in its history; left empty,
+  this PC's as before. Asked for in issue #54.
+- **An empty MQTT message takes its topic's readings away**, as an empty retained message
+  clears the topic on the broker, so a list of what comes and goes (the virtual machines that
+  run, one topic each) loses what is gone. Until now a reading stayed until Libre Panel was
+  restarted, and an empty message was an empty text.
+
+**Fixed**
+- **AIGO's Xingcanchen and Valkyrie's B360-GT VK run on the hardware**, as their owner found
+  with 0.9.6: stills, video, two panels at once, sleep and waking, every check of the doctor
+  passed (issues #68 and #69). Both are listed as supported now, without "Not yet seen on the
+  hardware". The B360-GT VK is a 3.95" screen, not 2.8"; its glass hides 2 pixels at the top
+  and the bottom, which Libre Panel now keeps clear, and when Libre Panel quits it shows its
+  own screen again (it was said to keep the last picture).
+- **The Jungle Leopard 9.16" V2.** It has the MAJESTY 9.16"'s USB ids and was driven as the
+  MAJESTY: it said what it is, then stayed on its own video, and Windows refused the next
+  write ("The device does not recognize the command", issue #70). It runs firmware 5 (the
+  MAJESTY 3), and its maker's Jungle Leopard Display sets it up another way and sends its
+  pictures without the MAJESTY's end marker. Libre Panel now tells the two apart by the
+  firmware the panel names when it is opened, and drives the V2 as that application does,
+  from its owner's USB capture; the log names the firmware. Not yet seen with Libre Panel: if
+  you have one, how it goes is welcome in the issue.
+- **Pictures, fonts and videos of your own go into a theme again.** Choosing a file for a
+  picture, a video or a font in *Design* said "Invalid JSON", or the connection was cut off,
+  and nothing was added (issue #74): the Rust app's server had no way for a file to come into
+  a theme and took it for the theme itself. The file goes into the theme's `assets` folder
+  again, as it did before 0.9.0, up to 10 MB (a video up to 64 MB); a larger one is refused
+  before it is sent, its size in the message.
+- **Dell's fans: a failure Windows has no words for.** Where Windows gives no text for a
+  failure of Dell Command | Monitor, the log says its code alone, not "( (0x80041003))"
+  (issue #54).
+- **A theme's versions in the same order on every computer.** Of two versions of a theme that
+  fit a panel alike, Libre Panel took the first its folder listed, which depended on the file
+  system; it takes them by their names now.
+
+## 0.9.6 — 2026-11-26
+
+Two more panels, AIGO's Xingcanchen case screen and Valkyrie's B360-GT VK cooler screen;
+readings of your own under a ring; and MQTT messages taken apart all the way. Also fixed: a
+crash on Windows when a theme that shows music came back after a game, the light of Lumen,
+Arena and Encore v2, which showed in steps, Dell's fans where only an administrator may read
+them, the Lian Li 8.8"'s clock while the PC is off, and a MAJESTY 9.16" that went dark by
+itself.
+
+**New**
+- **MQTT takes a JSON message apart all the way.** An object or a list inside a message gives
+  a reading for each of its values too, where until now only the first level did:
+  `{"memory": {"percent": 83.0}}` on `macos/mac-studio/memory` is
+  `mqtt.macos.mac-studio.memory.memory.percent`, the first item of a list `.0`. A unit in
+  `units` can be given to one field (`macos/+/memory/memory/percent = "%"`). Asked for in issue
+  #54, for agents on a Mac and a Synology NAS.
+- **The rows under a ring, your own.** An instrument (the ring of the CPU, the GPU, the RAM or a
+  drive) shows the readings you name under it or beside it, a reading a line and a name if you
+  like (`cpu.load = Load`), where it showed the same three each time: *Design → the module →
+  Readings*, which shows the usual ones while it is empty. A reading Libre Panel shows elsewhere
+  keeps its format there; any other, an MQTT value for one, shows its number with its own unit.
+  Until now that took detaching the module into widgets. Asked for in issue #54.
+- **Two more panels: AIGO's Xingcanchen case screen and Valkyrie's B360-GT VK cooler
+  screen**, both found by `auto`, both written from their owners' captures (issues #68 and
+  #69) and not yet seen with Libre Panel: if you have one, how it goes is welcome there. The
+  AIGO (1920×462, `1d6b:0103`) takes JPEG pictures as Thermaltake's LCD does; on Windows it
+  keeps its own driver (Windows' HID driver: no Zadig), and a device with its ids that does not
+  name AIGO is left alone. The Valkyrie (480×480, `374a:a005`, WinUSB) takes raw pixels, and is
+  sent a picture only where it says it is that screen. Both get a picture when it changes and
+  a light heartbeat in between, never the same picture again and again.
+
+**Fixed**
+- **Windows: no crash when a theme with media.* readings comes back after a game.** Where a
+  theme that shows what plays (the title, the cover, the progress) came back after a minute or
+  more without one, a game's theme for instance, Libre Panel could die within the same second
+  (issue #72). Reading what plays stops after a minute in which no theme reads it, and with it
+  Windows let go of the code behind the media controls, which the next start still called.
+  That code is kept now for as long as the app runs.
+- **The light under Lumen v2, Arena v2 and Encore v2 is smooth.** Its faint glow showed as
+  rings of steps across the panel, a level of brightness each, their edges jagged in steps of
+  eight pixels, and the panel's video made them stand out more. The light is now worked out in
+  sixteenths of a level and made whole levels only pixel by pixel, through a fine pattern that
+  stays the same from frame to frame: a step becomes a fade. A frame that does not change
+  stays the same to the bit, and the panel's video needs fewer bits for the light, not more.
+- **Dell's fans where Dell Command | Monitor answers administrators only.** On many Dell PCs
+  it tells its fans and temperatures to an administrator alone, and Libre Panel, which runs
+  without those rights, got "access denied" and showed no `fan.dell.*` reading (issue #54).
+  There the sensor service, which the setup or *Unlock all sensors* sets up, now asks it for
+  Libre Panel, and the log says so. The sensor service only reads, as before.
+- **Dell's fans: what the source reads, in the log.** With *Dell fans* on, the log says what
+  Dell Command | Monitor gives, each reading by its name (`fan.dell.processor_fan`), and again
+  when that changes; or why it gives none: no sensor at all, or the sensors there are with what
+  they are. Until now it said nothing where Dell Command | Monitor answered without a fan, and
+  an owner had no way to find the names (issue #54). Its sensors are also asked the way Windows
+  wants for a program that acts on the caller's behalf, for the rows as for the connection.
+- **Videos in Design.** Design, the theme library and a shared theme's picture drew no theme
+  with a video and said "not drawn: videos without ffmpeg", although the panel played it
+  (issue #67): they never looked for ffmpeg, which the downloads carry. They find it as the
+  panel does now, and a video's first frame is read once, not again for each picture. Where
+  there is no ffmpeg at all, a theme shows without its videos, with the reason in the log, as
+  until 0.8 (0.9 did not draw such a theme at all).
+- **A MAJESTY 9.16" that goes dark by itself comes back by itself.** Now and then the MAJESTY
+  (and the Jungle Leopard / TZMRIT 9.16" on its firmware) turned its backlight off while it
+  was shown pictures, until a change of the brightness set it up again (issue #54). Its owner
+  caught what it says at that moment (`FF`): Libre Panel opens it again then, as the change of
+  brightness did, also while the theme stands still; on a port at most once a minute, with a
+  line in the log each time.
+- **The strip a panel's frame hides, in Design, is the one of the panel the theme shows on.**
+  A theme made for the 9.2" bar showed the 9.2"'s hidden top as hidden while it ran on a
+  MAJESTY, which shows all of it (issue #54); a theme of another size shows the strip of the
+  panel it runs on, scaled onto it.
+- **The Lian Li Universal Screen 8.8"'s clock when the PC is off** counted up from 00:00
+  (issue #65): Libre Panel never told the panel the time. It now tells it each time it opens
+  the panel, as L-Connect does (SetClock with mode 2: the clock is set, and the panel's own
+  choice whether it shows a clock stays as it is; nothing is saved in the panel). Where the
+  panel does not answer, it opens as before. Not yet tried on a panel: if you have one, how it
+  went is welcome in issue #65.
+
+**Changed**
+- **The Thermalright Trofeo Vision 9.16" is supported**: it "worked perfectly right out of the
+  box" with 0.9.5, its owner's report in issue #54.
+
+## 0.9.6rc1 — 2026-11-24
+
+A candidate for 0.9.6 with one change, to try on a Lian Li Universal Screen 8.8": its clock
+when the PC is off shows the time. Everything else is 0.9.5.
+
+**Fixed**
+- **The Lian Li Universal Screen 8.8"'s clock when the PC is off** counted up from 00:00
+  (issue #65): Libre Panel never told the panel the time. It now tells it each time it opens
+  the panel, as L-Connect does (SetClock with mode 2: the clock is set, and the panel's own
+  choice whether it shows a clock stays as it is; nothing is saved in the panel). Where the
+  panel does not answer, it opens as before. Not yet tried on a panel: if you have one, how it
+  went is welcome in issue #65.
+
 ## 0.9.5 — 2026-11-24
 
 Transitions that move across all your panels at once, among them the new Morph, Cascade, Comet

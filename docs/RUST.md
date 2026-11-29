@@ -103,6 +103,7 @@ all of it. It is the reference every Rust piece is checked against:
 | app | the program: command line, config, log, single instance, tray, window, autostart, light mode | the top-level modules |
 | desktop | the app's window and the tray icon, programs of their own (WebView2, WebKitGTK, the system's tray) | window.py, gtk_window.py, tray.py |
 | check | `lp-check`, the comparison program for the tests | — |
+| web | the website's live panel: the crates that draw a panel's frames, built for the browser as WebAssembly, in a workspace of its own ([WEBSITE.md](WEBSITE.md)) | — |
 
 The engine (engine/) moves into the workspace as the panels' loop takes it over: one process
 for all panels, no pipe between Python and the engine.

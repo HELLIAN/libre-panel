@@ -1511,7 +1511,7 @@ impl MainLoop {
         }
         renderer.place = config.weather.latitude.zip(config.weather.longitude);
         // (videos in themes: ffmpeg found as Python's renderer finds it, else none)
-        renderer.ffmpeg = lp_devices::h264::find_ffmpeg("").ok();
+        crate::player::give_ffmpeg(&mut renderer);
         let hardware = &config.hardware;
         renderer.fan_choices = lp_render::fan::Choices {
             look: hardware.fan_look.clone(),
@@ -2367,6 +2367,11 @@ impl MainLoop {
                 say(&note);
             }
             self.counted.follow(panel.counters(), panel.bit_rate());
+        }
+        // (what went wrong while no frame went: a theme that stands still finds it too)
+        if let Some(why) = self.panel.as_mut().and_then(Display::lost) {
+            self.close_panel();
+            self.failed(&why, started);
         }
         self.follow_link(false);
         let streams = self.panel.as_ref().is_some_and(Display::streams);

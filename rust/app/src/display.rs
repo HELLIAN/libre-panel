@@ -75,6 +75,14 @@ fn other(
             let mut driver = lp_devices::thermalright::Trofeo::new(model);
             driver.open().map(|()| Box::new(driver) as Box<dyn Driver>)
         }
+        "usb-aigo" => {
+            let mut driver = lp_devices::aigo::Aigo::new(model);
+            driver.open().map(|()| Box::new(driver) as Box<dyn Driver>)
+        }
+        "usb-valkyrie" => {
+            let mut driver = lp_devices::valkyrie::Valkyrie::new(model);
+            driver.open().map(|()| Box::new(driver) as Box<dyn Driver>)
+        }
         "usb-nzxt" => {
             let mut driver = lp_devices::nzxt::Kraken::new(model, device.brightness);
             driver.open().map(|()| Box::new(driver) as Box<dyn Driver>)
@@ -171,8 +179,8 @@ fn serial(
 }
 
 /// other_usb_model: the USB screen of another maker on the bus, as `auto` finds it, in this
-/// order (turzx.py's: Lian Li, Thermalright, BeadaPanel, NZXT, Thermaltake, udisp), without
-/// opening it.
+/// order (turzx.py's: Lian Li, Thermalright, BeadaPanel, NZXT, Thermaltake, udisp; then AIGO
+/// and Valkyrie), without opening it.
 pub fn other_usb_model() -> Option<&'static PanelModel> {
     lp_devices::lianli::present_model()
         .or_else(lp_devices::thermalright::present_model)
@@ -180,6 +188,8 @@ pub fn other_usb_model() -> Option<&'static PanelModel> {
         .or_else(lp_devices::nzxt::present_model)
         .or_else(lp_devices::thermaltake::present_model)
         .or_else(lp_devices::udisp::present_model)
+        .or_else(lp_devices::aigo::present_model)
+        .or_else(lp_devices::valkyrie::present_model)
 }
 
 /// output_path: the file of `[device] output`; a relative one is inside the settings folder.
@@ -912,6 +922,15 @@ impl Display {
         match &self.panel {
             Panel::Turzx(panel) => panel.bit_rate(),
             _ => 0.0,
+        }
+    }
+
+    /// What went wrong with the panel while no frame went to it, as its driver's own thread
+    /// found it, taken; None for nothing (the app lets the panel go and opens it again).
+    pub fn lost(&mut self) -> Option<String> {
+        match &mut self.panel {
+            Panel::Hongtai { display, .. } => display.take_fault().map(|why| why.0),
+            _ => None,
         }
     }
 

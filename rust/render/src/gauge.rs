@@ -3,6 +3,12 @@
 //! along the arc; the track and its ticks drawn three times larger and reduced; the value's arc
 //! a mask (an arc with round caps, reduced by its blocks) over the gauge's colour, or over a
 //! conic gradient along the scale made of thin wedges.
+//!
+//! The track with its ticks and the gradient do not hang on the value: each is drawn once and
+//! kept by what it is made of, so a ring whose value moves costs its mask alone. On a ring
+//! across a round panel (460 px) the two took 26 of the 29 ms a new value cost.
+
+use std::rc::Rc;
 
 use lp_pixels::{alpha_composite, chops, Draw, Image, Mode};
 use lp_py::{Dict, Value};
@@ -103,9 +109,70 @@ fn cap(px: f64, py: f64, thick: f64) -> (f64, f64, f64, f64) {
     )
 }
 
+/// The most a renderer keeps of gauges' parts, in bytes: a few rings across a panel.
+const KEPT_BYTES: usize = 12 << 20;
+
+/// A number as a key holds it: every bit of it.
+fn bits(x: f64) -> u64 {
+    x.to_bits()
+}
+
 impl Renderer {
-    /// _gauge_static: the track (an arc, round caps at its ends) and the ticks across it.
-    pub(crate) fn gauge_static(&self, w: &Dict) -> Result<Image> {
+    /// A part of a gauge by its `key`: the one kept, or `make`'s, kept from now on (what does
+    /// not get made is not kept: its error comes again, as it came).
+    fn gauge_part(
+        &self,
+        key: Option<String>,
+        make: impl FnOnce() -> Result<Image>,
+    ) -> Result<Rc<Image>> {
+        let Some(key) = key else {
+            return Ok(Rc::new(make()?));
+        };
+        if let Some(found) = self.gauge_kept.borrow().get(&key) {
+            return Ok(found.clone());
+        }
+        let made = Rc::new(make()?);
+        let mut kept = self.gauge_kept.borrow_mut();
+        let held: usize = kept.values().map(|image| image.as_bytes().len()).sum();
+        if held + made.as_bytes().len() > KEPT_BYTES {
+            kept.clear(); // (what is no longer shown goes now and then)
+        }
+        kept.insert(key, made.clone());
+        Ok(made)
+    }
+
+    /// What gauge_static draws, as a key: its size and groove, its angles, its caps, and the
+    /// colours of its track and ticks as they are now. None where one of them cannot be told:
+    /// drawing it says why.
+    fn gauge_static_key(&self, w: &Dict) -> Option<String> {
+        let (gw, gh) = (widget::int(w, "w", 120), widget::int(w, "h", 120));
+        sized(gw.saturating_mul(S).max(1), gh.saturating_mul(S).max(1)).ok()?;
+        let track = self.colour_of(w, "background").ok()?;
+        let ticks = widget::int(w, "ticks", 0);
+        let tick = if ticks > 0 {
+            let named = ["tick_color", "background", "color"]
+                .into_iter()
+                .find(|k| widget::truthy(w, k))
+                .unwrap_or("color");
+            self.colour_of(w, named).ok()?
+        } else {
+            None
+        };
+        Some(format!(
+            "static {gw} {gh} {} {:x} {:x} {} {track:?} {ticks} {tick:?}",
+            widget::int(w, "thickness", 12),
+            bits(widget::number(w, "start_angle", 135.0)),
+            bits(widget::number(w, "end_angle", 405.0)),
+            widget::text(w, "cap") == "round",
+        ))
+    }
+
+    /// _gauge_static: the track (an arc, round caps at its ends) and the ticks across it, kept.
+    pub(crate) fn gauge_static(&self, w: &Dict) -> Result<Rc<Image>> {
+        self.gauge_part(self.gauge_static_key(w), || self.gauge_static_drawn(w))
+    }
+
+    fn gauge_static_drawn(&self, w: &Dict) -> Result<Image> {
         let (gw, gh) = (widget::int(w, "w", 120), widget::int(w, "h", 120));
         // (_canvas: a pixel at least)
         let (lw, lh) = sized(gw.saturating_mul(S).max(1), gh.saturating_mul(S).max(1))?;
@@ -183,7 +250,19 @@ impl Renderer {
 
     /// _gauge_colors: the colour along the scale, `a` at the start and `b` at the end: thin
     /// wedges round the centre; past the end the end's colour, before the start the start's.
-    fn gauge_colours(&self, w: &Dict, a: Rgba, b: Rgba) -> Result<Image> {
+    /// Kept by its size, its angles and the two colours.
+    fn gauge_colours(&self, w: &Dict, a: Rgba, b: Rgba) -> Result<Rc<Image>> {
+        let key = format!(
+            "colours {} {} {:x} {:x} {a:?} {b:?}",
+            widget::int(w, "w", 120),
+            widget::int(w, "h", 120),
+            bits(widget::number(w, "start_angle", 135.0)),
+            bits(widget::number(w, "end_angle", 405.0)),
+        );
+        self.gauge_part(Some(key), || self.gauge_colours_drawn(w, a, b))
+    }
+
+    fn gauge_colours_drawn(&self, w: &Dict, a: Rgba, b: Rgba) -> Result<Image> {
         let (gw, gh) = (widget::int(w, "w", 120), widget::int(w, "h", 120));
         let (uw, uh) = sized(gw, gh)?;
         let mut field = Image::new(Mode::RGBA, uw, uh, &ink(a));
@@ -218,17 +297,21 @@ impl Renderer {
     pub(crate) fn gauge_piece(&self, w: &Dict, frac: f64, paint: Paint) -> Result<Piece> {
         let (x, y) = (widget::int(w, "x", 0), widget::int(w, "y", 0));
         let (gw, gh) = (widget::int(w, "w", 120), widget::int(w, "h", 120));
-        let mut layer = self.gauge_static(w)?;
-        if frac > 0.0 {
+        let ground = crate::prof::part("gauge static", || self.gauge_static(w))?;
+        let layer = if frac > 0.0 {
             let (a, b) = paint;
-            let mask = self.gauge_mask(w, frac)?;
+            let mask = crate::prof::part("gauge mask", || self.gauge_mask(w, frac))?;
             let mut arc = match b {
                 None => {
                     let (uw, uh) = sized(gw, gh)?;
                     Image::new(Mode::RGBA, uw, uh, &ink(a))
                 }
-                Some(b) => self.gauge_colours(w, a, b)?,
+                Some(b) => {
+                    let kept = crate::prof::part("gauge colours", || self.gauge_colours(w, a, b));
+                    (*kept?).clone()
+                }
             };
+            let _laying = crate::prof::Span::new("gauge lay");
             let alpha = arc.getchannel(3)?;
             let alpha = if alpha.getextrema().is_some_and(|e| e == [(255, 255)]) {
                 mask
@@ -236,8 +319,10 @@ impl Renderer {
                 chops::multiply(&alpha, &mask)?
             };
             arc.putalpha(&alpha)?;
-            layer = alpha_composite(&layer, &arc)?;
-        }
+            alpha_composite(&ground, &arc)?
+        } else {
+            (*ground).clone()
+        };
         let mut piece = Piece::new(layer, x, y);
         piece.hit = Some([x, y, gw, gh]);
         Ok(piece)

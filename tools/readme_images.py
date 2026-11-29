@@ -27,6 +27,7 @@ import json
 import math
 import os
 import re
+import shutil
 import sys
 import tempfile
 import threading
@@ -48,6 +49,10 @@ TX_1, TX_3, ACCENT = (238, 246, 255), (140, 160, 184), (19, 229, 215)
 THEMES = ("lumen", "lumen-companion", "studio", "encore", "nimbus", "almanac", "almanac-analog",
           "terra", "arena", "agents", "contrast", "libre-default", "slate", "orbit", "column",
           "pico")  # fmt: skip
+# A theme on a panel it has no version for, as the app lays it out there and as the website's
+# live panel draws it: (theme, model, the model's frames). That panel starts as this one on a
+# phone, and shows this picture until it draws (docs/WEBSITE.md).
+ON_PANELS = {"lumen-v2-five.png": ("lumen-v2", "turing-5", (800, 480))}
 # The pictures made of them, and the screenshots of the app (those need Playwright).
 COMPOSED = ("hero.png", "gallery.png", "social-preview.png", "studio-adapts.png", "vertical.png",
             "module-sizes.png", "weather-sizes.png", "looks.png", "module-layouts.png",
@@ -69,8 +74,8 @@ def pictures() -> list[str]:
     """Every file this script writes into its folder, by name: what the README and the
     website may show from docs/images."""
     return (
-        [f"{theme_id}.png" for theme_id in THEMES] + list(COMPOSED) + list(APP_SHOTS) + list(TILES)
-        + list(BUTTONS) + list(ICONS)
+        [f"{theme_id}.png" for theme_id in THEMES] + list(ON_PANELS) + list(COMPOSED)
+        + list(APP_SHOTS) + list(TILES) + list(BUTTONS) + list(ICONS)
     )  # fmt: skip
 
 
@@ -120,10 +125,11 @@ def theme_name(theme_id: str) -> str:
     return data.get("name") or theme_id
 
 
-def drawn(frames: list[dict]) -> list[dict]:
+def drawn(frames: list[dict], fonts: Path | None = None) -> list[dict]:
     """Each frame as Libre Panel draws it (lp-check's render_frame, an editor's preview), with
-    its picture (RGB) and its modules' boxes."""
-    case = {"op": "render_frame", "fonts_dir": str(ROOT / "data" / "fonts"),
+    its picture (RGB) and its modules' boxes; with the fonts of the folder ``fonts`` where
+    one is given (the app's pictures of fans are looked for beside it)."""
+    case = {"op": "render_frame", "fonts_dir": str(fonts or ROOT / "data" / "fonts"),
             "locale": str(ROOT / "data" / "locale"),
             "frames": [{"now": 0.0, "bytes": True, "module_boxes": True, **frame}
                        for frame in frames]}  # fmt: skip
@@ -146,6 +152,29 @@ def render(theme_id: str, factor: int = 1, drop: tuple[str, ...] = ()) -> Image.
     if factor != 1:
         frame["adapt"] = {"factor": factor}
     return drawn([frame])[0]["picture"]
+
+
+def on_panel(theme_id: str, model: str, size: tuple[int, int]) -> Image.Image:
+    """A built-in theme on a panel whose frames are ``size``, as the app's loop lays it out
+    for that panel (theme/adapt's laid_out: the nearest of the theme's versions on those
+    frames), drawn on the demo's readings at :data:`WHEN` with what the website's live panel
+    has to draw with: the fonts, and not the app's pictures of fans (3.8 MB, which the page
+    does not bring: a row of fans shows its names and numbers there, as the renderer draws
+    it wherever those pictures are missing)."""
+    case = {"op": "theme_adapt", "fonts_dir": str(ROOT / "data" / "fonts"),
+            "builtin": str(ROOT / "data" / "themes"),
+            "laid_out": [{"folder": str(theme_folder(theme_id)), "size": list(size),
+                          "model": model}]}  # fmt: skip
+    (said,) = ask([case])
+    (made,) = said["laid_out"]
+    if "dict" not in made:
+        raise RuntimeError(f"{theme_id} on {model}: not laid out: {made.get('error') or made}")
+    with tempfile.TemporaryDirectory() as work:
+        folder, fonts = Path(work) / "theme", Path(work) / "fonts"
+        folder.mkdir()
+        (folder / "theme.json").write_text(made["dict"], encoding="utf-8")
+        shutil.copytree(ROOT / "data" / "fonts", fonts)  # (away from data/assets)
+        return drawn([{"folder": str(folder), "snapshot": snapshot()}], fonts)[0]["picture"]
 
 
 def font(name: str, size: int) -> ImageFont.FreeTypeFont:
@@ -1068,9 +1097,16 @@ ISOLATE_BUTTONS = """() => {
 }"""
 
 
+# The page puts its visitor's own system first (site.js): the pictures are the page as a
+# visitor on Windows sees it, wherever they are made.
+AS_ON_WINDOWS = """Object.defineProperty(navigator, 'platform', {get: () => 'Win32'});
+Object.defineProperty(navigator, 'userAgentData', {get: () => undefined});"""
+
+
 def buttons(out: Path) -> None:
     """The website's two download buttons (for Windows, for Linux), in English and German, each
-    as it is on the website's first screen, its glow with it, on a clear background."""
+    as it is on the website's first screen for a visitor on Windows, its glow with it, on a
+    clear background."""
     import check_pages
     from playwright.sync_api import sync_playwright
 
@@ -1084,6 +1120,7 @@ def buttons(out: Path) -> None:
                     page = browser.new_page(viewport={"width": 1280, "height": 600},
                                             device_scale_factor=2, bypass_csp=True)  # fmt: skip
                     index = site / ("de" if language == "de" else "") / "index.html"
+                    page.add_init_script(AS_ON_WINDOWS)
                     page.goto(index.as_uri())
                     page.evaluate(ISOLATE_BUTTONS)
                     page.wait_for_timeout(200)
@@ -1123,6 +1160,9 @@ def main() -> None:
     for theme_id in THEMES:  # true pixels, as the panel shows them
         if wanted(f"{theme_id}.png"):
             render(theme_id).save(out / f"{theme_id}.png", optimize=True)
+    for name, (theme_id, model, size) in ON_PANELS.items():
+        if wanted(name):
+            on_panel(theme_id, model, size).save(out / name, optimize=True)
     big: dict[str, Image.Image] = {}
 
     def sharp(theme_id: str) -> Image.Image:  # sharp when scaled

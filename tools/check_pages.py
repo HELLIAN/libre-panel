@@ -8,7 +8,8 @@ The pages are written against docs/media (the clips of tools/readme_media.py) an
 (the pictures of tools/readme_images.py). The release makes those files, so until it has, a
 path that no recipe makes would only show as a broken picture on the published page: this
 says so before. The first form imports the recipes (it needs the package and Pillow); the
-second needs nothing but Python, for the website's workflow.
+second needs nothing but Python, for the website's workflow. The website's live panel
+(site/live, made by tools/web_panel.py: docs/WEBSITE.md) is part of site/ and checked with it.
 """
 
 from __future__ import annotations
@@ -34,6 +35,11 @@ ICON = "data/assets/libre-panel.png"
 FONTS = "data/fonts"
 
 _ATTR = re.compile(r'\b(?:src|href|poster|data-poster|srcset)="([^"]*)"')
+# The live panel: the folder a page names for it (data-live) and what the page's script and
+# its worker load from there; the catalog the panel finder reads (data-panels).
+_LIVE = re.compile(r'\bdata-live="([^"]*)"')
+_PANELS = re.compile(r'\bdata-panels="([^"]*)"')
+LIVE_FILES = ("panel.js", "panel.wasm.gz", "panel.pack.gz")
 _CSS_URL = re.compile(r'url\(\s*["\']?([^"\')]+)["\']?\s*\)')
 _MD_LINK = re.compile(r"\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
@@ -220,8 +226,9 @@ def build(root: Path, out: Path) -> None:
 
 def check_site(site: Path) -> list[str]:
     """A line for every file a page or the stylesheet of the website ``site`` names that is not
-    there, every anchor of its own that leads nowhere, and everything it would load from
-    another site (it loads nothing from elsewhere: fonts, pictures and scripts are its own)."""
+    there (the live panel's program and data among them), every anchor of its own that leads
+    nowhere, and everything it would load from another site (it loads nothing from elsewhere:
+    fonts, pictures and scripts are its own)."""
     problems = []
     for page in sorted([*site.rglob("*.html"), *site.rglob("*.css")]):
         text = page.read_text(encoding="utf-8")
@@ -232,6 +239,8 @@ def check_site(site: Path) -> list[str]:
             if rel and href and set(rel.group(1).split()) & {"stylesheet", "preload", "icon"}:
                 loads.add(href.group(1))
         loads |= set(re.findall(r'\bposter="([^"]+)"', text))
+        for sources in re.findall(r'\bsrcset="([^"]+)"', text):
+            loads |= {part.strip().split(" ")[0] for part in sources.split(",") if part.strip()}
         loads |= set(_CSS_URL.findall(text))
         for address in sorted(loads):
             if not _local(address) and not address.startswith("#"):
@@ -249,6 +258,12 @@ def check_site(site: Path) -> list[str]:
             if path.endswith("/"):
                 target = target / "index.html"
             if not target.exists():
+                problems.append(f"{where}: {address} is not there")
+        named = [folder + name for folder in _LIVE.findall(text) for name in LIVE_FILES]
+        for address in sorted({*named, *_PANELS.findall(text)}):
+            if not _local(address):
+                problems.append(f"{where}: loads {address} from another site")
+            elif not (page.parent / address).resolve().is_file():
                 problems.append(f"{where}: {address} is not there")
     return problems
 

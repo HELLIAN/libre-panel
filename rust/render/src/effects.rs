@@ -99,6 +99,7 @@ pub fn soft_light(base: &Image, radius: i64, gain: f64, noise: bool) -> Result<I
         .all(|p| p[3] == 0 || [p[0], p[1], p[2]] == first);
     let alpha: Vec<f32> = pixels.chunks_exact(4).map(|p| f32::from(p[3])).collect();
     let small = ((w / 2).max(1), (h / 2).max(1));
+    let softening = crate::prof::Span::new("glow alpha");
     let soft: Vec<f32> = if half {
         let a =
             FloatImage::from_vec(w, h, alpha)?.resize(small.0, small.1, Filter::Bilinear, None)?;
@@ -108,6 +109,8 @@ pub fn soft_light(base: &Image, radius: i64, gain: f64, noise: bool) -> Result<I
     } else {
         dither::blur(&alpha, h, w, radius as f64)
     };
+    drop(softening);
+    let colouring = crate::prof::Span::new("glow colour");
     let mut out: Vec<u8> = if one {
         let mut out = vec![0u8; w * h * 4];
         for p in out.chunks_exact_mut(4) {
@@ -127,6 +130,8 @@ pub fn soft_light(base: &Image, radius: i64, gain: f64, noise: bool) -> Result<I
         let colour = part.convert(Mode::RGBa)?.gaussian_blur(r, r)?;
         colour.convert(Mode::RGBA)?.into_bytes()
     };
+    drop(colouring);
+    let _levelling = crate::prof::Span::new("glow levels");
     let gain = gain as f32;
     let soft: Vec<f32> = soft.iter().map(|&v| at_most_255(v * gain)).collect();
     let levels = dither::to_u8(&soft, w, h, 1, bounds.0, bounds.1, noise);

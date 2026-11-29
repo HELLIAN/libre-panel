@@ -949,8 +949,18 @@ entities = ["sensor.*", "binary_sensor.front_door", "climate.*"]
 poll_seconds = 10
 ```
 
-**MQTT** (`mqtt.*`): what your devices publish. A JSON object is taken apart into one
-reading per field. Libre Panel has it built in, a pip install too.
+**MQTT** (`mqtt.*`): what your devices publish. Libre Panel has it built in, a pip install
+too. A topic is a sensor named `mqtt.` and the topic with dots: `home/kitchen/temperature` is
+`mqtt.home.kitchen.temperature`. A JSON object is taken apart into one reading per field,
+the objects and lists in it too, a list by the place of each item (from 0), a space in a
+name as `_`: `{"memory": {"percent": 83.0}}` on `macos/mac-studio/memory` gives
+`mqtt.macos.mac-studio.memory.memory.percent`, and `{"volumes": [{"used": 40}]}` on
+`nas/storage` gives `mqtt.nas.storage.volumes.0.used`. `units` gives the topics a pattern
+matches a unit; a pattern can also name a field, as if it were a topic of its own
+(`macos/+/memory/memory/percent`). The first pattern that matches counts. An empty message
+takes a topic's readings away, as an empty retained message clears the topic on the broker.
+That suits what comes and goes: give each virtual machine a topic of its own (`pve/vm/101`),
+empty it when the machine stops, and the machine leaves a list of them.
 
 ```toml
 [sensors]
@@ -961,8 +971,8 @@ host = "192.168.1.10"
 port = 1883
 username = ""
 password = ""
-topics = ["home/+/temperature", "zigbee2mqtt/#"]
-units = { "home/+/temperature" = "°C" }
+topics = ["home/+/temperature", "zigbee2mqtt/#", "macos/#"]
+units = { "home/+/temperature" = "°C", "macos/+/memory/memory/percent" = "%" }
 ```
 
 **Game frame rate** (`game.*`, Windows): Intel's
@@ -1145,9 +1155,15 @@ other program, LibreHardwareMonitor included. Where Dell Command | Monitor is in
 (Dell's own program for its PCs, from Dell's support site), Libre Panel reads the fans and
 temperatures it reports, every `update_s` seconds, and names them as it does: its "Processor
 Fan" is `fan.dell.processor_fan` (RPM), its "CPU Temperature" `temp.dell.cpu_temperature`
-(°C), where every fan and temperature of a PC is. Switch it on in *Settings → Sensors → Dell
-fans*, or name it among the sources; a PC without Dell Command | Monitor is said once in the
-log.
+(°C), where every fan and temperature of a PC is; the names differ from PC to PC, and the log
+says which there are (`dell: Dell Command | Monitor gives fan.dell.fan_speed_sensor_fan_cpu
+(Fan Speed Sensor:FAN CPU), …`). Switch it on in *Settings → Sensors → Dell fans*, or name it
+among the sources; a PC without Dell Command | Monitor is said once in the log. On many Dell
+PCs it answers administrators only, and Libre Panel runs without those rights: there the
+sensor service asks it for Libre Panel (it is set up with Libre Panel's setup, or with *Unlock
+all sensors*), and the log says so. Tried on a Dell 3431, a 3240 USFF and an ECS1250 (issue
+#54); on the 3431 and the 3240 USFF the setup of Dell Command | Monitor says the PC is not
+supported, and it runs there all the same.
 
 ```toml
 [sensors]

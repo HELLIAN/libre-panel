@@ -570,6 +570,14 @@ function ModuleInspector({ widget }) {
 
   const items = widget.module === "cards"
     ? html`<${SlotCards} widget=${widget} change=${change} onChange=${(value) => edit(null, () => (widget.items = value))} />`
+    : widget.module === "instrument"
+    ? widget.source === "fan"
+      ? null
+      : html`<${Field} label=${t("Readings")}
+          hint=${t('one per line: a sensor ("cpu.load") and a name if you like ("cpu.load = Load"), as many as there is room for; empty: as shown')}>
+          <${TextField} multiline rows=${3} mono label=${t("Readings")} value=${widget.items}
+            placeholder=${info.readings?.[widget.source] ?? ""} onChange=${change("items")} />
+        <//>`
     : info.items
     ? html`<${Field}
         label=${widget.module === "world" ? t("Places") : t("Readings")}
@@ -601,6 +609,10 @@ function ModuleInspector({ widget }) {
           : null}
         ${widget.source === "sensor" && info.sources.length
           ? html`<${FieldRow} widget=${widget} name="format" kind="format" value=${widget.format} onChange=${change("format")} />`
+          : null}
+        ${widget.source === "sensor" && (widget.module === "ring" || widget.module === "instrument")
+          ? html`<${FieldRow} widget=${widget} name="min" kind="number?" value=${widget.min} onChange=${change("min")} />
+            <${FieldRow} widget=${widget} name="max" kind="number?" value=${widget.max} onChange=${change("max")} />`
           : null}
         <${NameFields} widget=${widget} />
         ${widget.module === "weather"
@@ -637,12 +649,17 @@ function ModuleInspector({ widget }) {
           : null}
         ${items}
         ${widget.module === "cores"
-          ? html`<${Field} label=${t("Every thread")} hint=${t("off: a bar for each core, its threads together, where the processor says which they are")}>
-              <${Toggle} label=${t("Every thread")} checked=${Boolean(widget.threads)} onChange=${change("threads")} />
-            <//>
+          ? html`${String(widget.items || "").trim()
+              ? null /* (the readings named above are shown, every thread or not) */
+              : html`<${Field} label=${t("Every thread")} hint=${t("off: a bar for each core, its threads together, where the processor says which they are")}>
+                  <${Toggle} label=${t("Every thread")} checked=${Boolean(widget.threads)} onChange=${change("threads")} />
+                <//>`}
             <${Field} label=${t("Whole processor")} hint=${t("its load beside the title, and its history where there is room; off where the screen beside it shows them")}>
               <${Toggle} label=${t("Whole processor")} checked=${widget.total !== false} onChange=${change("total")} />
-            <//>`
+            <//>
+            ${widget.total !== false
+              ? html`<${FieldRow} widget=${widget} name="sensor" kind="sensor" value=${widget.sensor} onChange=${change("sensor")} />`
+              : null}`
           : null}
         ${widget.module === "game"
           ? html`<${Field} label=${t("Graph up to")} hint=${t("the frame rate's course from 0 to this many frames a second, its scale fixed; 0: a top of its own, in steps of 30")}>

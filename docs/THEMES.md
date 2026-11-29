@@ -258,7 +258,7 @@ the font smaller, `ellipsis` cuts the text with "…" (for hardware names).
 | `sunpath` | `w`, `h`, `sensor`, `thickness`, `color`, `color2`, `background`, `night` | the sun's way over the sky today: an arc over the horizon from sunrise (left) to sunset (right), the day gone in a line of the sun's light from `color2` (empty: `color`, deeper) to `color`, the rest dotted in `background`, the sun where it stands (`sensor`, `sun.progress`: how much of the day has gone); by night the arc lies dim and the moon's crescent stands over it in `night`; under the midnight sun the sun stands at its height. Without the sun's times (`[weather]` latitude and longitude) it is not drawn. Its picture is made once for each of 500 steps of the day |
 | `agent` | `size`, `sensor`, `color`, `color2`, `muted` | the sign of an AI agent in the state of `sensor` (`ai.claude.state`): three lights that run round a ring while it works, a ring in `color2` that breathes while it waits for you, calm while idle, faint in `muted` while it is not running ([AI activity](CONFIGURATION.md#ai-activity)) |
 | `fan` | `sensor`, `w`, `h`, `color`, `max_rpm`, `frame`, `look`, `paint` | a fan that turns with its speed (default `gpu.fan`), see [Fans](#fans) |
-| `image` | `src`, `w`, `h`, `fit`, `align`, `radius`, `blur`, `slides`, `seconds`, `speed` | a picture from the theme folder, or one a sensor source has (`@media.cover`: the album cover); an animated GIF (or WebP, or PNG) plays its frames, each as long as it says, and a video (`.mp4`, `.webm`, `.mov`, `.m4v`, `.mkv`) plays through ffmpeg (the downloads carry it), both round and round: fully on a panel that is sent every frame (video mode, a USB display), as many frames a second as it is sent (up to 60) and no more than the video's own, on another at the moment it is drawn; a preview shows a video's first frame; `w`/`h` 0 = original size (a video's within the theme's, its shape kept); `fit` `stretch`, `contain` or `cover`; `align` `left`, `center` (the default) or `right` says where a `contain`ed picture stands in its box when it does not fill it, as a logo that is wider or narrower than its slot; `slides`: more pictures, one per line (`photos/*.jpg` takes a folder), each shown `seconds`; where one of them moves, each that moves plays whole rounds from its start, as many as take `seconds` at least, so a longer video plays to its end before the next; `speed` (0.25 to 4, 1 by default) plays videos and animated pictures slower or faster; with `needs` a video plays only while it shows, and from its start when it has been away a few seconds; `blur` (px, up to 64) blurs it into a backdrop of its colours, as Encore lays the cover behind the whole screen: worked out once per picture, and on another panel it fills its box rather than keep its shape |
+| `image` | `src`, `w`, `h`, `fit`, `align`, `radius`, `blur`, `slides`, `seconds`, `speed` | a picture from the theme folder, or one a sensor source has (`@media.cover`: the album cover); an animated GIF (or WebP, or PNG) plays its frames, each as long as it says, and a video (`.mp4`, `.webm`, `.mov`, `.m4v`, `.mkv`) plays through ffmpeg (the downloads carry it), both round and round: fully on a panel that is sent every frame (video mode, a USB display), as many frames a second as it is sent (up to 60) and no more than the video's own, on another at the moment it is drawn; a preview shows a video's first frame (Design's too); without ffmpeg the theme shows without its videos, and the log says why; `w`/`h` 0 = original size (a video's within the theme's, its shape kept); `fit` `stretch`, `contain` or `cover`; `align` `left`, `center` (the default) or `right` says where a `contain`ed picture stands in its box when it does not fill it, as a logo that is wider or narrower than its slot; `slides`: more pictures, one per line (`photos/*.jpg` takes a folder), each shown `seconds`; where one of them moves, each that moves plays whole rounds from its start, as many as take `seconds` at least, so a longer video plays to its end before the next; `speed` (0.25 to 4, 1 by default) plays videos and animated pictures slower or faster; with `needs` a video plays only while it shows, and from its start when it has been away a few seconds; `blur` (px, up to 64) blurs it into a backdrop of its colours, as Encore lays the cover behind the whole screen: worked out once per picture, and on another panel it fills its box rather than keep its shape |
 | `weather` | `field`, `format`, `fallback` | `temperature`, `apparent_temperature`, `humidity`, `wind_speed`, `description`, `code` |
 | `icon` | `icon`, `sensor`, `size`, `color`, `stroke` | line icons: cpu, gpu, ram, disk, network, download, upload, temperature, fan, power, clock, sun, moon, cloud, partly, rain, snow, storm, fog, humidity, wind, battery, plug, list, grid, signal, ethernet, wifi, wifi-1, wifi-2, uptime, play, pause, up, down, volume, mute — and `weather`, which follows the live weather, or the code in `sensor` (e.g. `weather.day.1.code`), by day or night; `link`, which follows the network connection: a cable's plug, or Wi-Fi with as many arcs lit as its signal is strong (`net.link.kind`, `net.wifi.signal`) |
 | `symbol` | `sensor`, `size`, `color`, `moving`, `offset`, `pack` | a weather symbol that moves (default `weather.code`), see [Weather symbols](#weather-symbols) |
@@ -266,7 +266,7 @@ the font smaller, `ellipsis` cuts the text with "…" (for hardware names).
 | `calendar` | `w`, `h`, `font`, `font_size`, `color`, `color2`, `muted`, `first_day` | the month as a grid of days, today marked in `color2`; weekday names in `muted` and the language; `first_day` `monday` or `sunday` |
 | `list` | `w`, `h`, `items`, `style`, `columns`, `max_items`, `sort`, `format`, `detail`, `detail_format`, `min`, `max`, `scale`, `levels`, `font`, `font_size`, `label_font`, `uppercase`, `color`, `muted`, `color2`, `background`, `empty`, `color_rules` | readings found by name or pattern, as many as fit, see [Lists](#lists) |
 | `rect` | `w`, `h`, `color`, `color2`, `gradient`, `radius`, `outline`, `outline_width`, `backdrop_blur` | cards, frames, separators; `backdrop_blur` gives frosted glass |
-| `module` | `module`, `col`, `row`, `cols`, `rows`, `source`, `sensor`, `format`, `title`, `text`, `color`, `fallback`, `card`, `forecast`, `step`, `items`, `sort`, `threads`, `total`, `history`, `top`, `moving`, `hold`, `change`, `slide`, `order`, `turn`, `transition`, `time` | a building block on the grid, see [Modules](#modules) and [Cards](#cards) |
+| `module` | `module`, `col`, `row`, `cols`, `rows`, `source`, `sensor`, `format`, `min`, `max`, `title`, `text`, `color`, `fallback`, `card`, `forecast`, `step`, `items`, `sort`, `threads`, `total`, `history`, `top`, `moving`, `hold`, `change`, `slide`, `order`, `turn`, `transition`, `time` | a building block on the grid, see [Modules](#modules) and [Cards](#cards) |
 
 `scale` is `linear`, `sqrt` or `log`: the latter two keep small values visible
 on huge ranges such as network rates.
@@ -603,7 +603,7 @@ processor's name, temperature and power; 3×1 or 2×2 a history graph.
 | `date` | a calendar sheet: day, weekday, month; the month's days beside or under it when large | |
 | `weather` | symbol, temperature, sky; feels-like, humidity and wind; a forecast when there is room: as columns when long (3 × 1) or big, as rows when tall; days and hours together on a big wide one (4 × 2); a calendar while the weather is off | `fallback` (`none`: it says that no weather is set up instead of showing the date, for a screen beside one with the date) |
 | `outlook` | the next days, today first, at most a week: each with its name, a symbol that moves, the high and the low and the chance of rain; side by side when long, one under the other when tall or big; while the weather is off, a line that says where it is set. Lit by itself, as the cards | |
-| `ring` | a ring with the load; details, the hardware's name and a history graph as it grows | `cpu`, `gpu`, `mem`, `disk` |
+| `ring` | a ring with the load; details, the hardware's name and a history graph as it grows | `cpu`, `gpu`, `mem`, `disk`, or `sensor`: a reading of your own, see below |
 | `stat` | a large number; a bar, a history graph and details as it grows | as `ring`, `net`, or `sensor` with `sensor` and `format` |
 | `huge` | one reading as large as the card allows, its name small above it; orange from 80 °C and red from 90 °C (a share: 85 and 95 %), as High Contrast shows the temperatures | as `stat` |
 | `graph` | a history graph under its name and value | as `stat` |
@@ -612,7 +612,7 @@ processor's name, temperature and power; 3×1 or 2×2 a history graph.
 | `system` | names of processor and graphics card, uptime; the memory's name too when there is room for a fourth row | |
 | `text` | a title (`text`) with an accent line | |
 | `temps` | every temperature as a bar, CPU and GPU first, warm and hot in `warn` and `crit`; the fans beside them when long, below when big, each turning with its speed (as Lumen's) | `items`; `fans` (at most so many, 6; 0: none) and `fan_items` (which, as `items`; empty: the GPU fan first, then the others) |
-| `cores` | the load of every core (its threads together, where the processor says which they are: `cpu.pcore.*`): tiles when small, columns when wide; the processor's load beside the title and its history when big | `threads` (every thread instead), `total` (`false`: without the processor's load and its history, for a screen beside one that shows them) |
+| `cores` | the load of every core (its threads together, where the processor says which they are: `cpu.pcore.*`): tiles when small, columns when wide; the processor's load beside the title and its history when big | `threads` (every thread instead), `total` (`false`: without the processor's load and its history, for a screen beside one that shows them); `items` (the cores' readings of your own instead, another computer's for one: `mqtt.proxmox.cpu.core.*`, as in a list) and `sensor` (the whole processor's load to go with them; empty: this PC's) |
 | `drives` | every drive: how full and how much is free; reading and writing when big | `items` |
 | `processes` | the programs that use the most processor time, or memory (`sort`: `cpu` or `memory`); a program's processes count once | |
 | `netinfo` | IP address, ping, download, upload, today's traffic, as many as fit; the ping's history when big | |
@@ -638,7 +638,7 @@ processor's name, temperature and power; 3×1 or 2×2 a history graph.
 | `playback` | the playback card of SPUR II's Studio screen: cover, state, title, artist, app and progress ([Cards](#cards)); the music module where it is small | |
 | `forecast` | the weather card of the Studio screen: a moving symbol, the temperature and the day's range, the details, the rain and the sun, the next hours ([Cards](#cards)); the weather module where it is small | |
 | `download` | the download card: the Studio's inset for a download ([Cards](#cards)); "No download running" otherwise | |
-| `instrument` | a ring with its number inside and the readings of the part beside or below it, or a fan with its speed ([Cards](#cards)) | `cpu`, `gpu`, `mem`, `disk`, `fan` (with `sensor`) |
+| `instrument` | a ring with its number inside and the readings of the part beside or below it, or a fan with its speed ([Cards](#cards)) | `cpu`, `gpu`, `mem`, `disk`, `fan` (with `sensor`), or `sensor`: a reading of your own |
 | `cards` | a slot that shows one of several cards (`items`) and changes with the ignition line ([Cards](#cards)) | `items` |
 | `netcard` | a slot of a download card and the network card ([Cards](#cards)) | |
 
@@ -646,6 +646,12 @@ processor's name, temperature and power; 3×1 or 2×2 a history graph.
   module that would reach past the grid is moved in.
 - `title` replaces the module's own name, `color` (a colour or `@palette`
   entry) the look's colour for its source.
+- `source` `sensor` on a `ring` or an `instrument`: the ring shows `sensor`, any reading (an
+  MQTT value, `fan.dell.*`), from `min` (empty: 0) at its start to `max` (empty: 100) when it
+  is full; the number in it in `format`, else as Libre Panel shows the reading elsewhere, else
+  with the unit it comes with; under it the reading's name, `title` if you give one. A ring
+  module shows its history as it grows, an instrument the rows `items` names (none of a
+  part's). In Design: *Shows → Any sensor*.
 - `fallback`: what a module shows when its source has no readings. `auto`
   shows the disk instead of a missing GPU; `none` leaves the cells empty; or
   name a source. The weather module's `none` says that no weather is set up
@@ -702,7 +708,11 @@ are flat thin lines in their colour: a card has no bevel and no trough.
   goes warm and hot. The RAM's rows are what is free (`mem.free`), the modules'
   temperature (`mem.temp`) and the speed they run at (`mem.speed`, in MT/s); a
   reading the PC cannot give stays on show as `--` with its name, as in the Studio,
-  where the other parts leave such a row out. `source` `fan` makes it a fan: the rotor of the
+  where the other parts leave such a row out. `items` names the rows yourself, a reading a
+  line and a name if you like (`cpu.load = Load`, `mqtt.nas.storage.volumes.0.used = Vol 1`):
+  a reading Libre Panel shows somewhere of its own keeps its format and name from there
+  (`cpu.load` 38 %, `gpu.fan` in RPM), any other shows its number with the unit it comes with
+  (`{value:auto} {unit}`); in Design it is the module's *Readings*. `source` `fan` makes it a fan: the rotor of the
   [`fan` widget](#fans) in its ring, which turns with the speed, with the fan's
   name and its speed in RPM beside it or under it; `sensor` names the fan
   (`fan.cpu`; default `gpu.fan`), `color` sets its colour.
@@ -948,6 +958,7 @@ kept.
 | `{value:rate}` and `{value:rate_unit}` | `519` and `KB/s`, from 1 MB/s `1.2` and `MB/s` (a data rate: the number and its unit apart, so each can have its own font) |
 | `{value:count}` | `987`, `48.2k`, `2.4M` (a count said short, the same in every language: in thousands and millions from a thousand on, a decimal below 100) |
 | `{value:upper}` | `ROUND REPORT` (a text in capitals; `{label:upper}` does so for a reading's name) |
+| `{value:auto} {unit}` | `83 %`, `7.3 GB` (the number as Libre Panel writes it by itself: a decimal below 10 where there is one, else none) |
 | `{label}: {value:.0f}` | `CPU load: 38` |
 
 Where the app says amounts of data in MB alone (`data_unit = "mb"`, Settings → Panel →
@@ -991,7 +1002,7 @@ names and huge widths are rejected; the widget then shows its `fallback`.
 | `media.title`, `.artist`, `.album`, `.source`, `.state`, `.playing`, `.position`, `.duration`, `.remaining`, `.progress` | text, 1/0, s, 0–1 | what is playing, while a theme shows it; the cover is the picture `@media.cover`, the icon of the player `@media.app_icon` |
 | `calendar.<n>.title`, `.when`, `.day`, `.time`, `.location`, `.calendar`, `.start`, `.minutes`, `.now`; `calendar.events`, `calendar.today` | text, s, min | the next events (1 = the next or the one going on), [calendars](CONFIGURATION.md#more-sensor-sources) |
 | `ha.<entity id>`, `ha.<entity id>.<attribute>` | as Home Assistant says | [Home Assistant](CONFIGURATION.md#more-sensor-sources) |
-| `mqtt.<topic with dots>` (`.field` for JSON) | | [MQTT](CONFIGURATION.md#more-sensor-sources) |
+| `mqtt.<topic with dots>` (`.field`, `.field.inner`, `.list.0` for JSON) | | [MQTT](CONFIGURATION.md#more-sensor-sources) |
 | `game.fps`, `game.frametime`, `game.low`, `game.app` | fps, ms, fps, text | the game being played, through [PresentMon](CONFIGURATION.md#more-sensor-sources) (Windows) or MangoHud's log (Linux) |
 | `json.<name>.<field>` | as the answer says | [values from JSON](CONFIGURATION.md#more-sensor-sources): an address or a file |
 | `ups.charge`, `ups.runtime`, `ups.load`, `ups.power`, `ups.input`, `ups.on_battery`, `ups.status` | %, min, %, W, V, 1/0, text | [the UPS](CONFIGURATION.md#more-sensor-sources) through Network UPS Tools |

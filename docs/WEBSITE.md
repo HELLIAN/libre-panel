@@ -1,0 +1,152 @@
+# The website
+
+`site/index.html` (English) and `site/de/index.html` (German), with `site/site.css`,
+`site/site.js` and `site/live/`, are the project's page on GitHub Pages. How it is put together
+and published is in [RELEASING.md](RELEASING.md#website); this is how the page itself works.
+
+It loads nothing from another site: fonts, pictures, clips, scripts and the live panel are its
+own. The one request it makes elsewhere is to GitHub's API, for the latest release's files, so
+that the download buttons lead straight to them; without an answer they lead to the release.
+
+## The page's order
+
+| Section | What it is |
+|---|---|
+| `#top`, `#live` | The headline, the downloads, and the live panel with its controls |
+| `#how` | Why the panel on the page is no video (only where it runs) |
+| `#features` | The features, one at a time: a list of tabs, a clip or picture and its words each |
+| `#app` | The app's views, the same way |
+| `#themes` | The built-in themes; *Live* shows one on the live panel |
+| `#panels` | The panel finder over the whole catalog, the makers at a glance, two notes |
+| `#install` | The downloads, the first start in four steps, the Python way folded away |
+| `#more` | What is behind it, each folded until asked for: out of the box, sensors, services, privacy, hardware names, the Rust rewrite, where it started |
+| `#faq` | Questions |
+
+The ids of the old page's sections that others may have linked (`#several`, `#rust`, `#inside`,
+`#privacy`, `#origin`, every feature's) are still there: a link to something inside a tab opens
+the tab, and a link to something folded away unfolds it (`site.js`).
+
+On a phone (600 px and less) the hero is in another order: the headline, the panel with its
+controls, then what Libre Panel is and the downloads, which nobody uses from a phone, and the
+numbers. The stylesheet orders it so (the hero's boxes dissolved, `order` on their parts), and
+`site.js` moves the parts in the page to match, so that focus and a screen reader go the way
+the eye does; without script the order seen is the same and the page's is the wide one.
+
+The panel also starts as another one there. A 9.2" bar across a phone is a strip 86 px high,
+so on a phone the live panel starts as the 5" (`"narrow"` in the page's `live-offer`), which
+fills the width. Until it draws (while it loads, or waits where less motion or less data is
+asked for) the frame has that panel's shape and shows that panel's picture: the stylesheet's
+`--ar` and the `<source>` of the still's `<picture>`, for the same 600 px. The picture is
+`docs/images/lumen-v2-five.png`, Lumen v2 as the app lays it out for the 5" and as the page's
+program draws it (`tools/readme_images.py`, `ON_PANELS`); `tests/test_pages.py` holds the
+three against the catalog's size of that panel. Once the panel has started, what it shows is
+the visitor's choice, whatever the window does.
+
+The bar on top names the sections and marks the one being read; the line under it is how far
+down the page the reader is. On a window too narrow for the sections beside the name (1180 px
+and less) they are a second row under the bar, to be swept sideways, and the one being read
+comes to its middle.
+
+Both pages say the same in the same order and show the same pictures and clips
+(`tests/test_pages.py`); a change to one is a change to both.
+
+Text is never fainter than 4.5 : 1 against what it stands on (WCAG AA): the faintest ink,
+`--dim`, is chosen for that on every surface it is used on. What is further down rises into
+place as it comes into view; focus that gets there first shows it at once.
+
+## The live panel
+
+The panel on top is not a recording. The page runs Libre Panel's own renderer, built as
+WebAssembly, and it draws the app's own themes into a canvas, frame by frame.
+
+| Piece | Where | What it does |
+|---|---|---|
+| The program | `rust/web` (`lp-web`) → `site/live/panel.wasm.gz` | `lp-theme`, `lp-render` and what they stand on, as they are, for `wasm32-wasip1`. A theme is found and laid out for a panel as the app's main loop does it; a switch plays one of the app's transitions; under the load the visitor sets, a processor past 95 °C lights the alarm's edge. |
+| FreeType | compiled into the program | The app loads FreeType as a library where it runs. For the browser its sources (2.14.3, the release the downloads carry) are compiled with clang and linked in; `rust/web/shims/libloading` stands in for the crate that would load it, through a `[patch]` of `rust/web`'s own workspace, so the app's build never sees any of this. |
+| The data | `site/live/panel.pack.gz` | What the program reads, kept in memory by the page: the app's themes with their versions for each panel size, the six fonts they are set in, the German words, and the demo's readings as the app itself tells them (a snapshot with its histories, four minutes second by second, the pictures of what plays). |
+| The catalog | `site/live/panels.json` | Every panel model with its size, USB ids and how far its driver is: the panel finder's list, and the count the page states. |
+| The worker | `site/live/panel.js` | A WASI (preview 1) in memory for a program that only reads, the program started on the data, and the loop that draws: into the page's canvas, which it was handed (`OffscreenCanvas`), off the page's thread. |
+| The page's side | `site/site.js` | The controls (theme, panel, load, transition, pause), the frame that takes the panel's shape, the dock, and when the panel may draw. |
+
+`lp-devices` is built without its drivers there (`target_family = "wasm"`): the catalog, the
+scene and the engine's words stay, USB and serial ports do not exist in a browser.
+
+### What it draws, and when
+
+- **The readings** are the demo's (`--demo`), told by the second and round again after four
+  minutes; the clock is the visitor's. *Load* sets the processor's and graphics card's work,
+  heat, power and fans over them; left alone, the knob follows the demo.
+- **What the page does not bring**: the app's pictures of fans (`data/assets/light3d/fan`,
+  147 of them, 3.8 MB: more than the program and all its other data together). A row of fans
+  shows its names and numbers without the turning fans, as the renderer draws it wherever
+  those pictures are missing; everything else of a theme is as on a panel.
+- **A theme on a panel** is what the app would show there: `lumen-v2` on the round 2.1" is
+  `lumen-v2-480x480`, on a bar on end `lumen-v2-vertical`, on a 3.5" the theme laid out anew.
+  The page's `live-offer` (a JSON block in each page) names the themes and panels its
+  controls offer; `tests/test_pages.py` holds it against the app's themes, the catalog and
+  the data.
+- **It draws only while it can be seen**: in view (or docked), in a tab that is open, and not
+  paused. After each frame it rests for twice the time the frame took (`REST` in
+  `panel.js`), so drawing never takes more than a third of one processor core, however heavy
+  the theme and however slow the machine; the beat is 25 frames a second where that leaves
+  room. The number beside *LIVE* is the measured time of a frame and the frames of the last
+  second.
+- **The light behind the frame** is the panel's own picture: the worker takes it in some 150
+  cells five times a second, softens them in place and in time and draws them smoothly on a
+  second canvas that reaches past the frame. The stylesheet puts no blur on it: a filter over
+  a picture that changes is worked out anew with every change, which, measured in a browser
+  that draws without a graphics card, cost more than the panel itself.
+- **The dock**: with the panel out of sight above, its canvas moves to the foot of the window
+  (on a wide window, or when *Live* was pressed further down), and back.
+
+### Where it does not run
+
+| The visitor | The page |
+|---|---|
+| No script | The clip of the panel (`media/light.*`) in `<noscript>`; every tab's content one under another; the makers' lists open. |
+| A browser without WebAssembly, workers, `DecompressionStream` or `IntersectionObserver`, or the program failing to start | The same clip, put in by `site.js` (class `no-live` on `<html>`). |
+| Asked for less motion, or to save data | The panel waits: nothing is loaded until play is pressed. |
+| A narrow window with the panel below the fold | It loads when it comes into view. |
+
+What the page says follows this: everything that speaks of a live panel has the class
+`live-only`, what stands in its place `recorded-only` (the old news line, the clip's caption).
+
+## Making the live panel's files
+
+```bash
+cargo build --release --manifest-path rust/Cargo.toml -p lp-check   # the demo's readings
+rustup target add wasm32-wasip1
+python tools/web_panel.py                    # all three files
+python tools/web_panel.py --only data        # the themes, fonts, readings and the catalog
+python tools/web_panel.py --only catalog     # panels.json alone
+```
+
+It needs clang and llvm-ar with the wasm32 target. FreeType's sources are fetched from
+FreeType's own site and checked against the SHA-256 in the script; `--freetype DIR` names a
+folder that has them already. The files are kept in the repository, as the pictures and clips
+are, and made anew for a release (RELEASING.md); the website's workflow only puts the site
+together. `panels.json` is held against the catalog by `tests/test_pages.py`: after a model is
+added or confirmed, `--only catalog` writes it anew. A confirmed model also moves to the
+verified ones in the lists by maker, which are written by hand: the READMEs' table of
+supported panels and the columns under the finder on both pages (the same test names each
+supported model's place in them).
+
+CI checks that `rust/web` still compiles for the browser with the renderer as it is
+(`cargo clippy` there; it does not link, so it needs no FreeType), and
+`tests/test_site_live.py` runs the published site in Chromium: the panel draws, its controls
+steer it, the German page draws in German, and the clip stands in where it cannot run.
+
+## Changing the page
+
+- Words: in both `site/index.html` and `site/de/index.html`.
+- A picture or clip: one a recipe makes (`tools/readme_images.py`, `tools/readme_media.py`),
+  named in both pages; `python tools/check_pages.py` says what is missing.
+- A theme or panel in the live console: the `live-offer` block of both pages (every built-in
+  theme is in the data; a new one after `--only data`).
+- The two download buttons on top (`.hero .actions`, each link with its `data-asset`) are the
+  README's too: `tools/readme_images.py` takes their pictures from the page, as a visitor on
+  Windows sees it (the page puts the visitor's own system first).
+- Try it: `python tools/check_pages.py --build _site && python -m http.server -d _site`.
+- Numbers on the page are counted or measured, not rounded up: the panel models and makers
+  are those of `panels.json`, the sizes of the program and its data those of the files
+  (`tests/test_pages.py` holds the pages against both).

@@ -338,14 +338,25 @@ def server_answer(url, route):
 
 def server_language(url, language):
     """The app's language as the person sets it in Settings: its server is told so through its
-    settings."""
+    settings. With the background app, once its panel's loop runs: the loop takes the language
+    of config.toml as it read it when it began, which until it reads the file again (a second
+    later) was the one before, and a page opened then stayed in it (CI saw English pages after
+    German was set). Done when the server answers in the language."""
     import urllib.request
 
-    body = json.dumps({"language": language}).encode("utf-8")
     headers = {"Content-Type": "application/json", "X-Libre-Panel": url.token}
-    asked = urllib.request.Request(f"{url}api/language", data=body, headers=headers)
-    with urllib.request.urlopen(asked, timeout=30) as answer:
-        answer.read()
+
+    def asked(path, body=None):
+        data = None if body is None else json.dumps(body).encode("utf-8")
+        request = urllib.request.Request(f"{url}{path}", data=data, headers=headers)
+        with urllib.request.urlopen(request, timeout=30) as answer:
+            return json.loads(answer.read())
+
+    running = lambda: (asked("api/app").get("panel") or {}).get("state") == "showing"  # noqa: E731
+    if asked("api/app").get("available"):
+        assert wait_for(running), "the background app's panel shows nothing"
+    asked("api/language", {"language": language})
+    assert wait_for(lambda: asked("api/i18n")["language"] == language), language
 
 
 def expected_404(message, allow=()):
@@ -1885,6 +1896,9 @@ def test_the_search_field_says_whole_words_or_none(background, language):
     server_language(url, language)
     phrase, word = SEARCH_SAYS[language]
     with browser_page(url, "design", size=(1920, 1000), allow=PICTURE) as page:
+        # (the page in the server's language: its words come with its catalog, a moment later)
+        page.wait_for_function(f"document.documentElement.lang === '{language}'")
+        expect(page.locator(".topbar .search-trigger-text .search-phrase")).to_have_text(phrase)
         bar = page.locator(".topbar")
         expect(bar).to_have_attribute("data-fit", "")
         assert search_words(page) == [phrase, 0]
@@ -2208,20 +2222,21 @@ def test_every_widget_type_has_a_name_in_both_languages(page):
 
 def test_every_source_of_a_module_has_a_name_in_both_languages(page):
     """The fan instrument can show a fan; its chip read "fan" (the names were kept in two
-    places, the toolbar's and the inspector's, and neither had it)."""
+    places, the toolbar's and the inspector's, and neither had it). A reading of one's own is
+    the last (issue 54)."""
     page.locator('.tile[data-item="module:instrument"]').click()
     assert js(page, "window.libre.doc.single().module") == "instrument"
     chips = page.locator(".inspector .chips .chip")
     for language, names in (
-        ("en", ["CPU", "GPU", "Memory", "Disk", "Fan"]),
-        ("de", ["CPU", "GPU", "Arbeitsspeicher", "Laufwerk", "Lüfter"]),
+        ("en", ["CPU", "GPU", "Memory", "Disk", "Fan", "Any sensor"]),
+        ("de", ["CPU", "GPU", "Arbeitsspeicher", "Laufwerk", "Lüfter", "Beliebiger Sensor"]),
     ):
         js(page, f"window.libre.commands.runCommand('language.{language}')")
         page.wait_for_function(f"document.documentElement.lang === '{language}'")
         assert chips.all_inner_texts() == names
-        chips.last.click()  # its source is the fan: the toolbar says so as well
+        chips.nth(4).click()  # its source is the fan: the toolbar says so as well
         assert js(page, "window.libre.doc.single().source") == "fan"
-        expect(page.locator(".floating-toolbar .tool-sensor")).to_have_text(names[-1])
+        expect(page.locator(".floating-toolbar .tool-sensor")).to_have_text(names[4])
         chips.first.click()
 
 
@@ -2792,6 +2807,41 @@ def test_a_round_panel_and_the_strip_its_frame_hides(page):
     page.wait_for_function("window.libre.store.get().render.size.join() === '480,480'")
     assert page.locator(".panel-canvas.round").count() == 1
     assert page.locator(".hidden-strip").count() == 0  # a round panel hides nothing
+
+
+@pytest.mark.parametrize(
+    ("model", "theme", "hidden"),
+    [("majesty-9.16", "arena", 0), ("turing-9.2-usb", "arena", 18), ("turing-9.2-usb", "bar", 17)],
+)
+def test_the_strip_hidden_is_the_one_of_the_panel_the_theme_shows_on(
+    isolated_home, model, theme, hidden
+):
+    """A theme made for the 9.2" bar (1920 x 480), shown on a MAJESTY (1920 x 462), was hatched
+    where the 9.2"'s frame hides its top, though the MAJESTY shows all of it: the strip is the
+    one of the panel the theme shows on, scaled onto a theme of another size (a 1920 x 462 theme
+    on the 9.2": 18 of its 480 rows, 17 of the theme's 462)."""
+    import json
+
+    write_config(isolated_home, theme=theme)
+    config = isolated_home / "config.toml"
+    text = config.read_text(encoding="utf-8")
+    config.write_text(text.replace("[device]\n", f'[device]\nmodel = "{model}"\n'), "utf-8")
+    bar = theme_dict()
+    bar.update(name="bar", display={"model": "majesty-9.16", "width": 1920, "height": 462})
+    (isolated_home / "themes" / "bar").mkdir(parents=True)
+    (isolated_home / "themes" / "bar" / "theme.json").write_text(json.dumps(bar), "utf-8")
+    with running_app() as (app, url), browser_page(url, allow=PICTURE) as page:
+        page.wait_for_function(f"window.libre.store.get().app?.panel?.model === '{model}'")
+        page.wait_for_function(f"window.libre.store.get().doc?.id === '{theme}'")
+        strip = page.locator(".hidden-strip.top")
+        if not hidden:
+            expect(page.locator(".hidden-strip")).to_have_count(0)
+            return
+        expect(strip).to_have_count(1)
+        assert f"{hidden} px" in strip.get_attribute("title")
+        size = js(page, "window.libre.store.get().render.size")
+        zoom = page.locator(".panel-canvas").bounding_box()["width"] / size[0]
+        assert strip.bounding_box()["height"] == pytest.approx(hidden * zoom, abs=1)
 
 
 def test_a_portrait_panel_sits_in_its_frame(page):
@@ -3550,6 +3600,86 @@ def test_a_list_modules_settings(page):
     page.wait_for_function(
         f"window.libre.doc.widgetById({first!r}).items === 'cpu.load = CPU\\nfan.*'"
     )
+
+
+def test_an_instruments_own_readings(page):
+    """The rows under a ring were the same three for each source, and choosing others took
+    detaching the module, three widgets a row: an instrument's Readings name them, the rows
+    its source shows as the field's placeholder; a fan has none."""
+    new_theme_from_a_layout(page)
+    first = js(page, "window.libre.doc.widgets().find(window.libre.doc.isModule).id")
+    js(page, f"window.libre.doc.setSelection([{first!r}])")
+    page.locator(".inspector select[aria-label='Module']").select_option("instrument")
+    chips = page.locator(".inspector .chips .chip")
+    chips.filter(has_text="CPU").first.click()
+    readings = page.locator(".inspector .field", has_text="Readings").locator("textarea")
+    assert readings.get_attribute("placeholder") == (
+        "cpu.temp = Temp\ncpu.power = Watt\ncpu.freq = Freq"
+    )
+    chips.filter(has_text="GPU").first.click()
+    assert readings.get_attribute("placeholder").startswith("gpu.temp = Temp\ngpu.power = Watt")
+    readings.fill("gpu.load = Load\nmqtt.mac.memory.percent = Mac")
+    page.wait_for_function(
+        f"window.libre.doc.widgetById({first!r}).items === "
+        "'gpu.load = Load\\nmqtt.mac.memory.percent = Mac'"
+    )
+    chips.filter(has_text="Fan").first.click()
+    expect(page.locator(".inspector .field", has_text="Readings")).to_have_count(0)
+
+
+def test_a_ring_of_one_s_own_reading(page):
+    """A ring's source of one's own (issue 54): Any sensor gives a ring and an instrument the
+    range their ring spans, its start and its end; another source has the range of its part."""
+    new_theme_from_a_layout(page)
+    first = js(page, "window.libre.doc.widgets().find(window.libre.doc.isModule).id")
+    js(page, f"window.libre.doc.setSelection([{first!r}])")
+    inspector = page.locator(".inspector")
+    inspector.locator("select[aria-label='Module']").select_option("ring")
+    chips = page.locator(".inspector .chips .chip")
+    minimum = inspector.get_by_label(re.compile(r"^min(imum)?$", re.IGNORECASE))
+    maximum = inspector.get_by_label(re.compile(r"^max(imum)?$", re.IGNORECASE))
+    chips.filter(has_text="CPU").first.click()
+    expect(minimum).to_have_count(0)
+    chips.filter(has_text="Any sensor").first.click()
+    page.wait_for_function(f"window.libre.doc.widgetById({first!r}).source === 'sensor'")
+    minimum.fill("20")
+    minimum.press("Enter")
+    maximum.fill("95.5")
+    maximum.press("Enter")
+    page.wait_for_function(
+        f"window.libre.doc.widgetById({first!r}).min === 20 && "
+        f"window.libre.doc.widgetById({first!r}).max === 95.5"
+    )
+    inspector.locator("select[aria-label='Module']").select_option("instrument")
+    expect(maximum).to_have_count(1)
+    inspector.locator("select[aria-label='Module']").select_option("stat")
+    expect(maximum).to_have_count(0)
+
+
+def test_the_cpu_cores_of_one_s_own_readings(page):
+    """The CPU cores module of another computer (issue 54): its cores under Readings, the
+    whole processor's load under Sensor while the module shows it; with readings named,
+    Every thread is gone, as they are shown either way."""
+    new_theme_from_a_layout(page)
+    first = js(page, "window.libre.doc.widgets().find(window.libre.doc.isModule).id")
+    js(page, f"window.libre.doc.setSelection([{first!r}])")
+    inspector = page.locator(".inspector")
+    inspector.locator("select[aria-label='Module']").select_option("cores")
+    labels = inspector.locator(".field-label")
+    sensor = labels.filter(has_text=re.compile(r"^Sensor$"))
+    threads = labels.filter(has_text=re.compile(r"^Every thread$"))
+    expect(sensor).to_have_count(1)
+    expect(threads).to_have_count(1)
+    readings = inspector.get_by_role("textbox", name="Readings", exact=True)
+    assert readings.get_attribute("placeholder") == "cpu.core.*.load"
+    readings.fill("mqtt.proxmox.cpu.core.*")
+    readings.blur()
+    page.wait_for_function(
+        f"window.libre.doc.widgetById({first!r}).items === 'mqtt.proxmox.cpu.core.*'"
+    )
+    expect(threads).to_have_count(0)
+    inspector.get_by_role("switch", name="Whole processor").click()
+    expect(sensor).to_have_count(0)
 
 
 def test_a_time_modules_settings(page):

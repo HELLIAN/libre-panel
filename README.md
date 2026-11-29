@@ -29,7 +29,7 @@
     <a href="https://github.com/syntensa/libre-panel/releases/latest">Linux tarball</a> ·
     <a href="#with-python">With Python</a> ·
     <a href="CHANGELOG.md">What's new</a> ·
-    <a href="https://syntensa.github.io/libre-panel/">Website</a>
+    <a href="https://syntensa.github.io/libre-panel/">Website, with a panel to try live</a>
   </sub>
 </p>
 
@@ -91,7 +91,7 @@
 <p align="center">
   <sub><b>Works with</b> Turing / TURZX · Turing Smart Screen · JONSBO · Waveshare · WeAct ·
   Kipye · UsbPCMonitor · XuanFang · Lian Li · Thermalright · BeadaPanel · NZXT Kraken ·
-  Thermaltake · <a href="#supported-panels">every panel</a></sub>
+  Thermaltake · AIGO · Valkyrie · <a href="#supported-panels">every panel</a></sub>
 </p>
 
 ## Rewritten in Rust
@@ -358,12 +358,14 @@ nothing while no theme shows it.
 | **Kipye Qiye** | – | 3.5" | COM port |
 | **WeAct Display FS V1** | 0.96" | 3.5" | COM port |
 | **VMAX** | – | 4.6" | USB |
-| **Hongtai / Jungle Leopard** | – | Chill Arc 360, MSI EZ Display and more | COM port |
+| **Hongtai / Jungle Leopard** | MAJESTY 9.16" (also sold as Jungle Leopard / TZMRIT 9.16") | Chill Arc 360, MSI EZ Display and more | COM port |
 | **Lian Li** | Universal Screen 8.8" | Universal Screen 9.2", HydroShift II, OLED Curve | USB |
-| **Thermalright** | – | Trofeo Vision | USB |
+| **Thermalright** | Trofeo Vision 9.16" | Trofeo Vision 6.86", 11.3" | USB |
 | **BeadaPanel** | – | every model | USB |
 | **NZXT Kraken** | – | with an LCD | USB |
 | **Thermaltake** | – | 6" LCD | USB |
+| **AIGO** | Xingcanchen case screen, 9.16" | – | USB |
+| **Valkyrie** | B360-GT VK cooler screen, 3.95" | VK03 6.2" | USB |
 
 **Not supported yet:** GUITION 3.5", Fuldho 3.5", AX206 picture frames, and Lian Li's TL LCD,
 Galahad II LCD and Lancool 207.
@@ -472,8 +474,8 @@ administrator rights.
 ### With Python
 
 ```bash
-pipx install "libre-panel @ https://github.com/syntensa/libre-panel/releases/download/v0.9.5/libre_panel-0.9.5-py3-none-manylinux_2_35_x86_64.whl"    # Linux
-pipx install "libre-panel @ https://github.com/syntensa/libre-panel/releases/download/v0.9.5/libre_panel-0.9.5-py3-none-win_amd64.whl"    # Windows
+pipx install "libre-panel @ https://github.com/syntensa/libre-panel/releases/download/v0.9.7/libre_panel-0.9.7-py3-none-manylinux_2_35_x86_64.whl"    # Linux
+pipx install "libre-panel @ https://github.com/syntensa/libre-panel/releases/download/v0.9.7/libre_panel-0.9.7-py3-none-win_amd64.whl"    # Windows
 libre-panel tray                    # the background app with its tray icon; opens its window
 libre-panel autostart enable        # start it whenever you log in
 ```

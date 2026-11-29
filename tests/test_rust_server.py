@@ -971,6 +971,76 @@ def test_a_theme_with_an_error_or_one_that_cannot_be_drawn_is_said_with_its_reas
     assert status.split()[1] == "500" and json.loads(body) == {"error": undrawn}, (status, body)
 
 
+@pytest.mark.parametrize("found", [True, False], ids=["ffmpeg", "no-ffmpeg"])
+def test_design_draws_a_theme_with_a_video_as_the_panel_shows_it(
+    tmp_path: Path, found: bool
+) -> None:
+    """Design's picture of a theme that plays a video (POST /api/render): the video's first
+    frame where ffmpeg is, as the panel shows it. In 0.9.5 the editor's pictures were told of
+    no ffmpeg, and Design said "not drawn: videos without ffmpeg" (issue 67). Where there is
+    none, the theme is drawn without its video, warned, as Python's renderer drew it."""
+    import base64
+    import io
+
+    from PIL import Image
+
+    ffmpeg = shutil.which("ffmpeg")
+    if found and ffmpeg is None:
+        pytest.skip("ffmpeg is not installed")
+    folder = tmp_path / "themes" / "mine"
+    folder.mkdir(parents=True)
+    if ffmpeg:  # (a red second of video)
+        subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
+                        "color=c=red:s=64x64:d=1:r=10", "-pix_fmt", "yuv420p",
+                        str(folder / "clip.mp4")], check=True, timeout=60)  # fmt: skip
+    else:
+        (folder / "clip.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42")
+    theme: dict[str, Any] = {
+        "format": "libre-panel-theme/1", "name": "Mine",
+        "display": {"model": "turing-5", "orientation": "landscape", "width": 800,
+                    "height": 480},
+        "palette": {"bg": "#000000"}, "font": "builtin:Barlow-Medium",
+        "background": {"color": "@bg", "image": None},
+        "widgets": [{"id": "clip", "type": "image", "x": 0, "y": 0, "w": 64, "h": 64,
+                     "src": "clip.mp4"}],
+    }  # fmt: skip
+    (folder / "theme.json").write_text(json.dumps(theme), encoding="utf-8")
+    (tmp_path / "config.toml").write_text(
+        'theme = "mine"\nlanguage = "en"\n[device]\ndriver = "virtual"\n'
+        "[sensors]\nproviders = []\n",
+        encoding="utf-8",
+    )
+    env = {**os.environ, "LIBRE_PANEL_HOME": str(tmp_path), "LIBRE_PANEL_DATA": str(DATA),
+           **_libraries()}  # fmt: skip
+    if not found:  # (a PATH without ffmpeg; next to the program there is none either)
+        empty = tmp_path / "bin"
+        empty.mkdir()
+        env["PATH"] = str(empty)
+    with subprocess.Popen([str(_program()), "editor", "--port", "0"], env=env,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          encoding="utf-8") as program:  # fmt: skip
+        try:
+            assert program.stdout is not None
+            address = program.stdout.readline().split(" running at ")[1].split()[0]
+            port, token = int(address.split(":")[2].split("/")[0]), address.split("#token=")[1]
+            request = _post("/api/render", {"theme": theme, "base": "mine"}).decode()
+            request = request.replace("{host}", f"localhost:{port}").replace("{token}", token)
+            status, _, body = _asked(port, request.encode())
+        finally:
+            program.send_signal(signal.SIGINT) if os.name == "posix" else program.terminate()
+            program.communicate(timeout=30)
+    assert status.split()[1] == "200", (status, body)
+    told = json.loads(body)
+    picture = Image.open(io.BytesIO(base64.b64decode(told["png"]))).convert("RGB")
+    red, green, blue = picture.getpixel((32, 32))
+    if found:
+        assert red > 200 and green < 60 and blue < 60, picture.getpixel((32, 32))
+        assert not [w for w in told["warnings"] if "ffmpeg" in w], told["warnings"]
+    else:
+        assert (red, green, blue) == (0, 0, 0)
+        assert [w for w in told["warnings"] if w.startswith("a video needs ffmpeg (")], told
+
+
 def test_a_theme_sent_to_the_panel_is_shown_on_it(tmp_path: Path) -> None:
     """Design → To the panel and Start's gallery (POST /api/pages with the page "normal" and a
     theme): config.toml names the theme and the running panel goes over to it, the first panel
@@ -1846,6 +1916,78 @@ def test_the_themes_are_listed_and_read_as_server_py_reads_them(servers: Any) ->
         seen[answers[0][0]] = seen.get(answers[0][0], 0) + 1
     assert seen["HTTP/1.0 200 OK"] >= 10 and seen["HTTP/1.0 404 Not Found"] >= 10, seen
     assert seen["HTTP/1.0 403 Forbidden"] >= 3, seen
+
+
+def _asset(theme: str, name: str, body: bytes, length: int | None = None) -> bytes:
+    """A file added to a theme as the app sends it (api.js uploadAsset): its bytes the body."""
+    lines = [f"POST /api/themes/{theme}/assets?name={name} HTTP/1.1", "Host: {host}", WITH,
+             "Content-Type: application/octet-stream",
+             f"Content-Length: {len(body) if length is None else length}"]  # fmt: skip
+    return "\r\n".join(lines).encode("utf-8") + b"\r\n\r\n" + body
+
+
+def test_a_picture_a_font_or_a_video_is_added_to_a_theme_as_server_py_added_it(
+    tmp_path: Path,
+) -> None:
+    """A file added to a theme of one's own (server.py's _upload_asset, which the Rust app's
+    server lacked: issue 74, where it took the file for a theme to save and said "invalid
+    JSON"): into the theme's assets folder, its path told, then listed and read as the theme's
+    other files. Refused: a theme not saved, a name or a kind it does not take, no name, a
+    theme's name that is none, and a file larger than such a file may be (10 MB, a video 64 MB:
+    said before its bytes are read)."""
+    shutil.copytree(DATA / "themes" / "slate", tmp_path / "themes" / "mine")
+    (tmp_path / "config.toml").write_text(
+        'theme = "mine"\nlanguage = "en"\n[device]\ndriver = "virtual"\n'
+        "[sensors]\nproviders = []\n",
+        encoding="utf-8",
+    )
+    env = {**os.environ, "LIBRE_PANEL_HOME": str(tmp_path), "LIBRE_PANEL_DATA": str(DATA),
+           **_libraries()}  # fmt: skip
+    picture, video, font = b"\x89PNG new picture", b"\0\0\0\x18ftypmp42 clip", b"\0\1\0\0font"
+    requests = [
+        _asset("mine", "logo.png", picture), _asset("mine", "clip.mp4", video),
+        _asset("mine", "Face.TTF", font), _asset("mine", "logo.png", picture[:5]),
+        _asset("nothing", "logo.png", picture), _asset("mine", "notes.txt", b"notes"),
+        _asset("mine", ".hidden.png", picture), _asset("mine", "a%2Fb.png", picture),
+        _asset("mine", "", picture), _asset("Bad%20Name", "logo.png", picture),
+        _asset("mine", "big.png", b"", length=10 * 2**20 + 1),
+        _asset("mine", "big.mp4", b"", length=64 * 2**20 + 1),
+        _get("/api/themes/mine/assets", WITH).encode(),
+        _get("/api/themes/mine/assets/assets/clip.mp4", WITH).encode(),
+    ]  # fmt: skip
+    told = []
+    with subprocess.Popen([str(_program()), "editor", "--port", "0"], env=env,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          encoding="utf-8") as program:  # fmt: skip
+        try:
+            assert program.stdout is not None
+            address = program.stdout.readline().split(" running at ")[1].split()[0]
+            port, token = int(address.split(":")[2].split("/")[0]), address.split("#token=")[1]
+            for request in requests:
+                request = request.replace(b"{host}", f"localhost:{port}".encode())
+                status, _, body = _asked(port, request.replace(b"{token}", token.encode()))
+                told.append((status.split()[1], body))
+        finally:
+            program.send_signal(signal.SIGINT) if os.name == "posix" else program.terminate()
+            program.communicate(timeout=30)
+    said = [(status, json.loads(body)) for status, body in told[:-1]]
+    assert said[:4] == [("200", {"ok": True, "path": f"assets/{name}"})
+                        for name in ("logo.png", "clip.mp4", "Face.TTF", "logo.png")]  # fmt: skip
+    assert [status for status, _ in said[4:10]] == ["400"] * 6, said
+    assert said[4][1] == {"error": "save the theme before adding images or fonts"}
+    assert said[5][1]["error"].startswith("asset must be one of: .gif, .jpeg, .jpg, .m4v,")
+    assert said[9][1] == {"error": "invalid theme name"}
+    assert [status for status, _ in said[10:12]] == ["413"] * 2, said
+    assert said[10][1]["error"] == (
+        "“big.png” is larger than 10 MB, the most a theme takes of such a file."
+    )
+    assert said[11][1]["error"].startswith("“big.mp4” is larger than 64 MB,"), said[11]
+    assert {"assets/logo.png", "assets/clip.mp4", "assets/Face.TTF"} <= set(said[12][1])
+    assert told[13] == ("200", video)
+    assets = tmp_path / "themes" / "mine" / "assets"
+    assert sorted(p.name for p in assets.iterdir()) == ["Face.TTF", "clip.mp4", "logo.png"]
+    assert (assets / "logo.png").read_bytes() == picture[:5]
+    assert not (tmp_path / "themes" / "nothing").exists()
 
 
 def test_the_readings_and_the_sensors_are_told_as_server_py_tells_them(servers: Any) -> None:

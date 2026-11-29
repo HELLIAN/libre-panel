@@ -1,9 +1,11 @@
 """The light field under a theme in Rust (rust/render/src/field.rs) as the Python app's
-render/field.py made it, to the bit: its levels at an eighth of the panel and the picture drawn
-up, for panels of every size where they stand in canvases of one to three panels, at moments
-over hours and under every load; and frames over it, step after step. What lp-check answers is
-checked against what the Python app answered (golden.py); that the field runs on from one panel
-to the next is field.rs's own test."""
+render/field.py made it, but finer: its levels at an eighth of the panel (in sixteenths of a
+level, where Python made them whole) and the picture drawn up (through a dither, where Python
+rounded each pixel), for panels of every size where they stand in canvases of one to three
+panels, at moments over hours and under every load; and frames over it, step after step. What
+lp-check answers is checked against what it answered when the light was made so, which with
+whole levels and no dither was what the Python app answered (golden.py); that the field runs on
+from one panel to the next, and the dither's own sums, are field.rs's own tests."""
 
 from __future__ import annotations
 
@@ -80,7 +82,7 @@ def test_the_light_field_as_python_makes_it() -> None:
     assert {c["look"] for c in cases} == set(LOOKS)
     for case, answer in zip(cases, got, strict=True):
         fw, fh, data = answer["small"]
-        assert len(base64.b64decode(data)) == fw * fh * 3, case
+        assert len(base64.b64decode(data)) == fw * fh * 3 * 2, case  # (two bytes a level)
         assert ("sha256" in answer["field"]) == (case not in small), case
     assert len(got) == len(cases) and len(small) > 20
 

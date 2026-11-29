@@ -3708,12 +3708,12 @@
 ],
 "test_the_app_s_own_themes_as_python_draws_them": [
 [
-"4d3bcc7e3439"
+"0c51ab046454"
 ]
 ],
 "test_the_app_s_own_themes_in_moving_frames_as_python_draws_them": [
 [
-"b8ebdacaedf2"
+"17025d48d4df"
 ]
 ],
 "test_the_earth_as_python_draws_it": [
@@ -3848,6 +3848,9 @@
 "67a6f88abf61",
 "cbb5d8fb4df7",
 "2d5d9823c402",
+"dc882c13ff87",
+"92b438598d5f",
+"ef33d7efa605",
 "0d39dd757af5",
 "c845fb6cebe6",
 "52bda12dae26",
@@ -3929,6 +3932,12 @@
 "4d8c91bad9d5",
 "9a605ea8ff6d",
 "3a9b3273f3aa",
+"53aa795f311b",
+"dae11e2ba87f",
+"b9752cc70351",
+"ff17fa3fb65c",
+"fedeba9cb3f1",
+"835e52336b67",
 "b0419ad74811",
 "d66d572a1656",
 "835e52336b67"
@@ -4093,7 +4102,7 @@
 ],
 "test_videos_and_pictures_rust_does_not_draw_yet": [
 [
-"f1568c76001b"
+"80991bebfdb7"
 ]
 ],
 "test_weather_symbols_that_move_as_python_draws_them": [

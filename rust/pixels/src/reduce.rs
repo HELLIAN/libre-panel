@@ -104,6 +104,7 @@ impl Image {
 /// premultiplied sums are worked out in 16 bits, eight at a time.
 fn halved(top: &[u8], bottom: &[u8], out: &mut [u8]) {
     let n = out.len() / 4;
+    #[cfg_attr(not(target_arch = "x86_64"), allow(unused_mut))]
     let mut done = 0;
     #[cfg(target_arch = "x86_64")]
     {

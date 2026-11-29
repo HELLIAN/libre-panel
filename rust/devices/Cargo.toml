@@ -12,9 +12,6 @@ lp-py = { path = "../py" }
 lp-pixels = { path = "../pixels" }
 lp-decode = { path = "../decode" }
 lp-i18n = { path = "../i18n" }
-# (the TURZX panels on the bus, without libusb: usbfs on Linux, WinUSB on Windows, as the
-# engine has them)
-nusb = "0.2.9"
 # (the TURZX command packets Lian Li's screens take: DES-CBC, as the engine builds them)
 des = { version = "0.8", default-features = false }
 cbc = { version = "0.1", default-features = false }
@@ -22,6 +19,11 @@ cbc = { version = "0.1", default-features = false }
 indexmap = "2"
 # (PNG files: zlib as lp-decode has it)
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+
+# (the TURZX panels on the bus, without libusb: usbfs on Linux, WinUSB on Windows, as the
+# engine has them; the drivers are not built for a browser: lib.rs)
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+nusb = "0.2.9"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -33,8 +35,10 @@ windows-sys = { version = "0.61", features = [
     "Win32_Storage_FileSystem",
     "Win32_Devices_Communication",
     "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_HumanInterfaceDevice",
     "Win32_System_Registry",
     "Win32_System_IO",
     "Win32_System_Pipes",
+    "Win32_System_Threading",
     "Win32_UI_Shell",
 ] }

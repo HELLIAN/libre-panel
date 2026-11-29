@@ -101,6 +101,7 @@ pub fn blend(a: &Image, b: &Image, alpha: f32) -> Result<Image> {
 /// 0..1 (whatever it gives lies between the two, so no clipping).
 fn blend_inside(out: &mut [u8], one: &[u8], two: &[u8], alpha: f32) {
     let n = out.len().min(one.len()).min(two.len());
+    #[cfg_attr(not(target_arch = "x86_64"), allow(unused_mut))]
     let mut done = 0;
     #[cfg(target_arch = "x86_64")]
     {

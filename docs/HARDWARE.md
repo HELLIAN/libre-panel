@@ -34,11 +34,13 @@ motion (the video mode is for the TURZX USB panels). The panel test's speed chec
   [turing-smart-screen-python](https://github.com/mathoudebine/turing-smart-screen-python),
   whose protocol Libre Panel follows), but nobody has confirmed this model with
   Libre Panel yet. Please run `libre-panel doctor` and report the result. For the panels of
-  JONSBO, Hongtai, VMAX, Lian Li, Thermalright, BeadaPanel, NZXT and Thermaltake (and the
-  Turing 1.6" and 2.1" USB panels) the protocol comes from other projects' notes and captures
-  and from the makers' own sources: nobody has run them with Libre Panel yet, but for the
-  JONSBO ZC-360's screens as panels of their own (#13), the JONSBO DS339 (#46) and DS916 (#64)
-  and the Lian Li Universal Screen 8.8", which are supported.
+  JONSBO, Hongtai, VMAX, Lian Li, Thermalright, BeadaPanel, NZXT, Thermaltake, AIGO and
+  Valkyrie (and the Turing 1.6" and 2.1" USB panels) the protocol comes from other projects'
+  notes and captures, owners' captures and the makers' own sources: nobody has run them with
+  Libre Panel yet, but for the
+  JONSBO ZC-360's screens as panels of their own (#13), the JONSBO DS339 (#46) and DS916 (#64),
+  the Lian Li Universal Screen 8.8" and the Thermalright Trofeo Vision 9.16" (#54), which are
+  supported.
 - **planned** — the panel is in the catalog (editor menu, sizes), the driver is
   not written yet. Design themes now; they will work once the driver lands.
 
@@ -115,6 +117,8 @@ the panel lists show it when you point at one.
 | BeadaPanel | yes | no | its own | yes: the backlight off | whole pictures in 16-bit colour, a few a second |
 | NZXT Kraken (LCD) | yes | no | its own (0–100) | yes: brightness 0 | each picture goes through the cooler's memory: a few a second; close NZXT CAM |
 | Thermaltake 6" LCD | yes | no | none known: dimming darkens the picture | no: it shows its own screen again | whole JPEG pictures; close TT RGB Plus |
+| AIGO Xingcanchen | yes | no | none known: dimming darkens the picture | no: it shows its own screen again | whole JPEG pictures; on Windows it keeps its own driver; close AIGO's program |
+| Valkyrie B360-GT VK | yes | no | not proven: dimming darkens the picture | no: it shows its own screen again | whole pictures of raw pixels; close Myth.Cool |
 
 For all of them: close the maker's own program first. Two programs cannot drive one panel at
 once.
@@ -217,6 +221,20 @@ The backlight is the panel's own (0–100). The protocol comes from
 never sends the commands that restart the panel, update its firmware, change its serial number,
 region or screen timeouts, or switch the pump's motor.
 
+The **MAJESTY AIO monitor 9.16"** (`majesty-9.16`, `33c3:7792`, found by `auto`; also sold as
+the Jungle Leopard or TZMRIT 9.16") is the strip of the family on firmware of its own:
+**supported**. It is set up as the maker's MAJESTY AIO MONITOR sets it up (issue #40), its
+backlight kept at 95 and its brightness put into the pictures. Now and then it goes dark by
+itself while it is shown pictures, and says so (`FF`): Libre Panel opens it again then, as a
+change of the brightness would, on a port at most once a minute (issue #54).
+
+The **Jungle Leopard 9.16" V2** has the same USB ids and firmware 5 (it says `5.3`, the MAJESTY
+`3.1`): Libre Panel tells them apart by the firmware the panel names when it is opened, and
+drives the V2 as the maker's Jungle Leopard Display 1.0.97 drives it, from its owner's USB
+capture (issue #70): set up its own way, its pictures without the end marker the MAJESTY
+takes, up to about 120 KB. Not yet seen with Libre Panel. The log says what the panel calls
+itself and its firmware (`the panel on COM3 calls itself …, firmware 5.3`).
+
 ## VMAX 4.6"
 
 The VMAX 4.6" (960×320) is a MacroSilicon MS9132 USB display chip like the JONSBO DS339's and
@@ -229,7 +247,7 @@ do. Unverified.
 | Model id | Size | Resolution (landscape) | Connection | Driver |
 |---|---|---|---|---|
 | `thermalright-trofeo-6.86` | 6.86" | 1280×480 | USB HID (`0416:5302`) | unverified |
-| `thermalright-trofeo-9.16` | 9.16" | 1920×462 | USB (`0416:5408`) | unverified |
+| `thermalright-trofeo-9.16` | 9.16" | 1920×462 | USB (`0416:5408`) | **supported** |
 | `thermalright-trofeo-11.3` | 11.3" | 1920×440 | USB (`0416:5408`) | unverified |
 
 Found by `auto`; the screen says which one it is when it is opened (the 9.16" and the 11.3"
@@ -241,7 +259,9 @@ seconds shows its logo again, so the last picture goes again twice a second. Clo
 On Linux, `libre-panel system-setup --linux` gives your user access to both. The protocol
 comes from the MIT-licensed [turing-smart-screen](https://github.com/usausa/turing-smart-screen)
 (.NET, by usausa) and [InfoPanel](https://github.com/habibrehmansg/infopanel) (GPL-3.0); see
-the [protocol notes](protocol/thermalright.md). Unverified.
+the [protocol notes](protocol/thermalright.md). The 9.16" runs "perfectly right out of the box",
+as its owner reports ([#54](https://github.com/syntensa/libre-panel/issues/54), 0.9.5 on
+Windows); the 6.86" and the 11.3" are unverified.
 
 Not yet: the 9.16" with the LY1 controller (`0416:5409`), which only InfoPanel documents, and
 Thermalright's other screens (Frozen Warframe, Elite Vision, the AIO pump screens and others on
@@ -335,6 +355,72 @@ guess one. A `libre-panel devices` listing and the product's name in a
 ["panel support" issue](https://github.com/syntensa/libre-panel/issues/new?template=panel_support.yml)
 help.
 
+## AIGO
+
+| Model id | Size | Resolution (landscape) | Connection | Driver |
+|---|---|---|---|---|
+| `aigo-xingcanchen` | 9.16" | 1920×462 | USB HID (`1d6b:0103`) | **supported** — its owner's doctor report, every check passed (#68, 0.9.6, Windows) |
+
+The screen of AIGO's Xingcanchen case (爱国者星璨辰), found by `auto`. It speaks the protocol of
+[Thermaltake's LCD](#thermaltake) with its commands framed a little differently: Libre Panel
+wakes it, connects to it and switches it to the pictures it is sent ("POST power",
+"POST conn", "POST realtimeDisplay"), sends it JPEG pictures in HID reports of 1024 bytes when
+the picture changes, and every 5 seconds a heartbeat ("STATE all"); when Libre Panel quits, the
+screen goes back to its own. Its vendor id is the Linux Foundation's, which other devices built
+on Linux carry too: Libre Panel takes a device with these ids for the screen only where its
+product names AIGO. **On Windows** the screen keeps Windows' own HID driver, which it comes
+with: Libre Panel writes its reports through it, so no Zadig or WinUSB is needed. On Linux,
+`libre-panel system-setup --linux` gives your user access to it. No brightness command is
+known, so the brightness goes into the pixels. Close AIGO's program first.
+
+The protocol comes from its owner's captures of AIGO's program
+([#68](https://github.com/syntensa/libre-panel/issues/68)) and the notes of
+[LanScreen](https://github.com/Savathun/LanScreen) (MIT, by Savathun), written for the
+Xingcanlan (`1d6b:0172`, 1480×720) of the same family; see the
+[protocol notes](protocol/aigo.md). Its owner ran it with 0.9.6: stills, video, two panels at
+once, sleep and waking, every check of `libre-panel doctor` passed, and nothing of the picture
+hidden at the edges. The Xingcanlan is not in
+the catalog yet.
+
+## Valkyrie
+
+| Model id | Size | Resolution | Connection | Driver |
+|---|---|---|---|---|
+| `valkyrie-b360gt-vk` | 3.95" | 480×480 | USB (`374a:a005`, WinUSB) | **supported** — its owner's doctor report, every check passed (#69, 0.9.6, Windows) |
+| `valkyrie-vk03-6.2` | 6.2" | 960×360 | USB (`345f:9132`, MacroSilicon MS9132) | unverified |
+
+The screen of Valkyrie's B360-GT VK cooler (瓦尔基里), found by `auto`: its USB product calls
+itself `Vk-Copl-08`. Libre Panel checks what the screen says of itself (480×480, 16-bit
+pixels) before it sends anything, sets its backlight to full and sends each picture as raw
+BGR565 pixels when it changes, and a heartbeat once a second while none goes. The backlight's
+range is not proven, so the brightness goes into the pixels. Its glass hides 2 pixels at the
+top and the bottom, which Libre Panel keeps clear; a square picture is never turned, so it is
+the same upright and lying. When Libre Panel quits, the screen goes back to its own picture
+(Libre Panel never sends the maker's closing command, which blanks it).
+It comes with the WinUSB driver on Windows, so nothing is to be installed; on Linux,
+`libre-panel system-setup --linux` gives your user access to it. Close Myth.Cool first.
+
+The protocol comes from its owner's captures of Myth.Cool
+([#69](https://github.com/syntensa/libre-panel/issues/69)) and the notes on the same family in
+[msdisplay](https://github.com/codehz/msdisplay) (the BoWei screens, VID `374a`) and
+[InfoPanel-linux](https://github.com/emaspa/InfoPanel-linux) (GPL-3.0, its notes on the Valkyrie
+MC360); see the [protocol notes](protocol/valkyrie.md). Its owner ran it with 0.9.6: stills,
+video, two panels at once, sleep and waking, every check of `libre-panel doctor` passed. The
+MC360 (640×480, `374a:a021`) is not in the catalog yet.
+
+The **VK03 6.2"** stands as 360×960 in its chip and is mounted the long way. It is a
+MacroSilicon MS9132 USB display chip, as the [DS339](#jonsbo-ds916-and-ds339) is, so `auto`
+does not open it (USB-to-HDMI adapters have the same chip): choose `valkyrie-vk03-6.2` in
+*Settings → Panel*. Libre Panel starts it as its owner found it on the panel
+([#75](https://github.com/syntensa/libre-panel/issues/75)), from a cold start: power and
+source, its flash's serial number (`…0360*0960…` names its size), its registers and its EDID;
+then its size and timing with its pixels as UYVY. After the first picture its output goes on,
+and while it runs its state is asked at least every 250 ms, a picture or not. The brightness
+goes into the pixels. On Windows both of its USB interfaces need the WinUSB driver, set once
+with [Zadig](https://zadig.akeo.ie) as for the DS339: interface 3 (the video) and interface 0
+(Windows' HID driver has it first). On Linux, `libre-panel system-setup --linux` gives your
+user access to it. Close Myth.Cool first. Unverified: its owner tries it.
+
 ## Lian Li and others
 
 The **Lian Li Universal Screen** (8.8", 9.2") and the **HydroShift II** LCD (480×480) and OLED
@@ -344,6 +430,17 @@ layer above it once, and waits when the panel says pictures pile up. As
 [InfoPanel](https://github.com/habibrehmansg/infopanel) documents it from the MIT-licensed
 [lian-li-linux](https://github.com/sgtaziz/lian-li-linux) driver. The Universal Screen 8.8"
 runs: its owner's report in the TURZX forum; the others are unverified.
+
+**The 8.8"'s clock when the PC is off.** Once the PC has shut down or sleeps, the 8.8" can draw
+a clock of its own: L-Connect has the switch for it, and the panel keeps the choice. Libre
+Panel tells it the time each time it opens it (SetClock with mode 2, between StopPlay and
+StopClock, as L-Connect and the open drivers do), so that clock shows the time instead of
+counting from 00:00 (issue #65). Mode 2 sets the clock only: the panel's own choice whether it
+draws one stays as it is, and nothing is saved in it. Where the panel does not answer the
+time, it is opened as before. From the same
+[protocol reference](https://github.com/immortalbob/lian-li-universal-screen-protocol) as the
+light ring below; its owner saw it keep the time on an 8.8" (issue #65). The 9.2" and the
+HydroShift screens are not told the time: nothing is known of their clock.
 
 **The light ring around the Universal Screen** (its 60 ARGB LEDs, a USB device of its own,
 `0416:8050`) is a service: *Settings → Services → Light ring*. It lights the ring in one

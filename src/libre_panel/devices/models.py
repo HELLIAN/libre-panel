@@ -34,6 +34,8 @@ PROTOCOLS = {
     "usb-beada": "USB bulk (VID 0x4E58), BeadaPanel's Panel-Link, 16-bit frames",
     "usb-nzxt": "USB bulk and HID (VID 0x1E71), an NZXT Kraken's LCD, frames through its memory",
     "usb-thermaltake": "USB HID (VID 0x264A), Thermaltake's LCD, JPEG frames",
+    "usb-aigo": "USB HID (VID 0x1D6B), AIGO's case screens, JPEG frames",
+    "usb-valkyrie": "USB bulk (VID 0x374A), Valkyrie's cooler screens, BGR565 frames",
     "usb-udisp": "USB bulk (VID 0x303A), a udisp USB display (Waveshare's USB display image), a "
     'video stream of the pictures as the display asks for them (JPEG on the 2.8" round one)',
 }
@@ -428,6 +430,17 @@ MODELS: tuple[PanelModel, ...] = (
         notes="a USB display chip (MS9132), not found by auto: choose the model",
     ),
     PanelModel(
+        "valkyrie-vk03-6.2",
+        "Valkyrie",
+        "Valkyrie VK03",
+        6.2,
+        360,
+        960,
+        "usb-ms9132",
+        usb_ids=((0x345F, 0x9132),),
+        notes="a USB display chip (MS9132), not found by auto: choose the model",
+    ),
+    PanelModel(
         "hongtai-480x960",
         "Hongtai",
         "Hongtai cooler screen",
@@ -711,6 +724,30 @@ MODELS: tuple[PanelModel, ...] = (
         usb_ids=((0x264A, 0x2347),),
     ),
     PanelModel(
+        "aigo-xingcanchen",
+        "AIGO",
+        "AIGO Xingcanchen",
+        9.16,
+        462,
+        1920,
+        "usb-aigo",
+        usb_ids=((0x1D6B, 0x0103),),
+    ),
+    PanelModel(
+        "valkyrie-b360gt-vk",
+        "Valkyrie",
+        "Valkyrie B360-GT VK",
+        3.95,
+        480,
+        480,
+        "usb-valkyrie",
+        usb_ids=((0x374A, 0xA005),),
+        # (a square frame is never turned: the ruler's 2 px at the top and the bottom are those
+        # of either orientation, the landscape one's turned back into the framebuffer's here)
+        hidden=(0, 2, 0, 2),
+        portrait_clear=(2, 0, 2, 0),
+    ),
+    PanelModel(
         "waveshare-2.8-udisp",
         "Waveshare",
         "Waveshare USB Monitor",
@@ -744,6 +781,8 @@ _DRIVER_STATUS = {
         "usb-beada",
         "usb-nzxt",
         "usb-thermaltake",
+        "usb-aigo",
+        "usb-valkyrie",
         "usb-udisp",
     )
 }
@@ -772,6 +811,13 @@ _CONFIRMED: set[str] = {
     "lianli-universal-8.8",
     # shows the theme as it should, with 0.9.4 on Windows: its owner's report (#64, 0.9.5)
     "jonsbo-ds916",
+    # "worked perfectly right out of the box", with 0.9.5 on Windows: its owner's report (#54)
+    "thermalright-trofeo-9.16",
+    # stills, video, two panels at once, sleep and waking: its owner's doctor report, every
+    # check passed (#68, 0.9.6, Windows)
+    "aigo-xingcanchen",
+    # the same, its size and its hidden edges measured (#69, 0.9.6, Windows)
+    "valkyrie-b360gt-vk",
 }
 # What the panels whose drivers were written from other projects' notes cannot do (their
 # drivers say why); each begins with what all of them share: nobody has run them yet.
@@ -828,6 +874,10 @@ _LIMITS = {
     ),
     "jonsbo-ds339": _MS9132,
     "vmax-4.6": f"{_UNSEEN} {_MS9132}",
+    "valkyrie-vk03-6.2": (
+        f"{_UNSEEN} {_MS9132.removesuffix(' No smooth motion.')} Close Myth.Cool while Libre "
+        "Panel runs."
+    ),
     "hongtai-480x960": _JPEG_SERIAL,
     "hongtai-1920x462": _JPEG_SERIAL,
     "majesty-9.16": (
@@ -841,8 +891,19 @@ _LIMITS = {
     "lianli-hydroshift2-lcd": _LIANLI,
     "lianli-hydroshift2-oled": _LIANLI,
     **{m.id: _TROFEO for m in MODELS if m.protocol == "usb-thermalright"},
+    "thermalright-trofeo-9.16": _TROFEO.removeprefix(f"{_UNSEEN} "),
     **{m.id: _BEADA for m in MODELS if m.protocol == "usb-beada"},
     **{m.id: _KRAKEN for m in MODELS if m.protocol == "usb-nzxt"},
+    "aigo-xingcanchen": (
+        "It takes whole JPEG pictures: no smooth motion. Its brightness goes into the picture: "
+        "dimming darkens it. Close AIGO's program while Libre Panel runs. When Libre Panel "
+        "quits, the panel shows its own screen again."
+    ),
+    "valkyrie-b360gt-vk": (
+        "It takes whole pictures, their pixels as they are. Its brightness goes into the "
+        "picture: dimming darkens it. Close Myth.Cool while Libre Panel runs. When Libre Panel "
+        "quits, the panel shows its own screen again."
+    ),
     "thermaltake-lcd-6": (
         "Not yet seen on the hardware. It takes whole JPEG pictures: no smooth motion. Its "
         "brightness goes into the picture: dimming darkens it. Close TT RGB Plus while Libre "
