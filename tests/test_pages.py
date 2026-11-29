@@ -265,6 +265,74 @@ def test_on_a_phone_the_live_panel_starts_as_one_that_fills_the_width(pages):
         assert picture.size == size
 
 
+# How the lists of panels by maker (the READMEs' table, the website's columns) name each panel
+# the catalog calls supported: a word of its row, and what the row says of it (a size as in
+# English; where the two languages say it in words, both). A model that becomes supported
+# needs a line here, and the lists need it among the verified ones.
+VERIFIED = {
+    "turing-8.8-usb": ("Turing / TURZX", '8.8"'),
+    "turing-9.2-usb": ("Turing / TURZX", '9.2"'),
+    "turing-12.3-usb": ("Turing / TURZX", '12.3"'),
+    "turing-3.5": ("Turing Smart Screen", '3.5"'),
+    "turing-8.8": ("Turing Smart Screen", '8.8"'),
+    "jonsbo-zc360-screen": (
+        "JONSBO",
+        ("each screen its own panel", "jedes Display ein eigenes Panel"),
+    ),
+    "jonsbo-ds339": ("JONSBO", "DS339"),
+    "jonsbo-ds916": ("JONSBO", "DS916"),
+    "lianli-universal-8.8": ("Lian Li", 'Universal Screen 8.8"'),
+    "majesty-9.16": ("MAJESTY", '9.16"'),
+    "thermalright-trofeo-9.16": ("Thermalright", 'Trofeo Vision 9.16"'),
+    "waveshare-2.8-udisp": ("Waveshare", '2.8"'),
+    "weact-0.96": ("WeAct", '0.96"'),
+    "aigo-xingcanchen": ("AIGO", "Xingcanchen"),
+    "valkyrie-b360gt-vk": ("Valkyrie", "B360-GT VK"),
+}
+
+
+def listed(page: str) -> list[tuple[str, str, str]]:
+    """The panels a README or a page of the website lists by maker: each row's maker, what it
+    says is verified and what it says is not yet."""
+    text = (ROOT / page).read_text(encoding="utf-8")
+    if page.endswith(".md"):
+        (table,) = re.findall(r"^\| (?:Brand|Marke) \|.*\n\|[-|]+\|\n((?:\|.*\n)+)", text, re.M)
+        return re.findall(r"^\| \*\*(.+?)\*\* \| (.*?) \| (.*?) \| .*? \|$", table, re.M)
+    (makers,) = re.findall(r'<details[^>]* id="makers".*?</details>', text, re.S)
+    verified, not_yet, *_ = re.findall(r'<ul class="makers">(.*?)</ul>', makers, re.S)
+    row = r'<li><b>(.*?)</b>.*?<span class="desc">(.*?)</span></li>'
+    return [(maker, said, "") for maker, said in re.findall(row, verified)] + [
+        (maker, "", said) for maker, said in re.findall(row, not_yet)
+    ]
+
+
+def test_the_lists_of_panels_call_verified_what_the_catalog_calls_supported():
+    """A panel is verified when its owner's report says it runs: the catalog then calls it
+    supported (and `python tools/web_panel.py --only catalog` the finder's list), and the
+    READMEs' table and the website's columns list it among the verified, no longer among
+    those not yet."""
+    catalog = json.loads((LIVE / "panels.json").read_text(encoding="utf-8"))
+    assert set(VERIFIED) == {model["id"] for model in catalog if model["driver"] == "supported"}
+    lists = (
+        ("README.md", 0),
+        ("README.de.md", 1),
+        ("site/index.html", 0),
+        ("site/de/index.html", 1),
+    )
+    for page, german in lists:
+        rows = listed(page)
+        assert len(rows) >= 17, page
+        for model, (word, mark) in VERIFIED.items():
+            if isinstance(mark, tuple):
+                mark = mark[german]
+            elif german:
+                mark = re.sub(r"(\d)\.(\d)", r"\1,\2", mark)
+            verified = [f"{maker} {said}" for maker, said, _ in rows if word in f"{maker} {said}"]
+            assert any(mark in said for said in verified), (page, model, mark)
+            not_yet = [later for maker, said, later in rows if word in f"{maker} {said}"]
+            assert not any(mark in later for later in not_yet), (page, model, mark)
+
+
 def pages_of() -> list[str]:
     return [
         (ROOT / page).read_text(encoding="utf-8")

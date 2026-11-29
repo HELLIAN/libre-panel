@@ -126,7 +126,10 @@ FreeType's own site and checked against the SHA-256 in the script; `--freetype D
 folder that has them already. The files are kept in the repository, as the pictures and clips
 are, and made anew for a release (RELEASING.md); the website's workflow only puts the site
 together. `panels.json` is held against the catalog by `tests/test_pages.py`: after a model is
-added or confirmed, `--only catalog` writes it anew.
+added or confirmed, `--only catalog` writes it anew. A confirmed model also moves to the
+verified ones in the lists by maker, which are written by hand: the READMEs' table of
+supported panels and the columns under the finder on both pages (the same test names each
+supported model's place in them).
 
 CI checks that `rust/web` still compiles for the browser with the renderer as it is
 (`cargo clippy` there; it does not link, so it needs no FreeType), and

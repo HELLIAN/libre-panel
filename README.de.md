@@ -377,8 +377,8 @@ zur Seite, wenn seine Messwerte fehlen, und kostet nichts, solange kein Theme es
 | **BeadaPanel** | – | jedes Modell | USB |
 | **NZXT Kraken** | – | mit LCD | USB |
 | **Thermaltake** | – | 6"-LCD | USB |
-| **AIGO** | – | Gehäusedisplay des Xingcanchen | USB |
-| **Valkyrie** | – | Kühlerdisplay des B360-GT VK, VK03 6,2" | USB |
+| **AIGO** | Gehäusedisplay des Xingcanchen, 9,16" | – | USB |
+| **Valkyrie** | Kühlerdisplay des B360-GT VK, 3,95" | VK03 6,2" | USB |
 
 **Noch nicht unterstützt:** GUITION 3,5", Fuldho 3,5", AX206-Bilderrahmen sowie TL LCD,
 Galahad II LCD und Lancool 207 von Lian Li.
