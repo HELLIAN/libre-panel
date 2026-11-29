@@ -46,13 +46,15 @@ def site(tmp_path_factory):
 
 
 @contextlib.contextmanager
-def opened(url, before="", **context):
+def opened(url, before="", window=(1440, 900), **context):
     with playwright.sync_playwright() as p:
         try:
             browser = p.chromium.launch()
         except Exception as exc:  # browser not installed
             pytest.skip(f"chromium not available: {exc}")
-        page = browser.new_context(viewport={"width": 1440, "height": 900}, **context).new_page()
+        page = browser.new_context(
+            viewport={"width": window[0], "height": window[1]}, **context
+        ).new_page()
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         # the one thing the page asks of another site: the latest release's files, for its
@@ -157,6 +159,41 @@ def test_the_finder_finds_a_panel_by_its_name_size_shape_port_and_usb_id(site):
         finder.get_by_role("radio", name="Verifiziert", exact=True).click()
         expect(finder.locator(".finder-list .state.wait")).to_have_count(0)
         assert 0 < names.count() < every
+
+
+def test_on_a_narrow_window_the_sections_are_a_row_under_the_bar(site):
+    with opened(site + "de/", window=(390, 760)) as page:
+        row = page.locator("nav.tabs")
+        expect(row).to_be_visible()
+        # it is wider than the window, to be swept, and does not widen the page
+        assert row.evaluate("row => row.scrollWidth > row.clientWidth")
+        assert page.evaluate("document.documentElement.scrollWidth") == 390
+        # further down, the section being read is marked and has come into sight
+        page.evaluate("document.getElementById('faq').scrollIntoView()")
+        current = row.locator('[aria-current="true"]')
+        expect(current).to_have_text("FAQ")
+        expect(current).to_be_in_viewport(ratio=1)
+        # and a tab of the row leads to its section
+        row.get_by_role("link", name="Themes").click()
+        expect(current).to_have_text("Themes")
+        expect(page.locator("#themes h2")).to_be_in_viewport()
+
+
+def test_focus_shows_what_has_not_risen_into_view_yet(site):
+    with opened(site) as page:
+        # what is further down rises into place when it comes into view; focus that gets there
+        # first (by keys, without the page having scrolled that far) must not land on nothing
+        risen = page.evaluate(
+            """() => {
+                const waiting = '.reveals .reveal:not(.in) :is(a[href], button, summary)';
+                const control = [...document.querySelectorAll(waiting)]
+                    .filter((one) => one.getClientRects().length).pop();
+                const part = control.closest('.reveal');
+                control.focus({ preventScroll: true });
+                return document.activeElement === control && part.classList.contains('in');
+            }"""
+        )
+        assert risen
 
 
 def test_where_the_panel_cannot_run_the_page_shows_its_clip_and_says_so(site):

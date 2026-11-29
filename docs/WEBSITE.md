@@ -26,8 +26,17 @@ The ids of the old page's sections that others may have linked (`#several`, `#ru
 `#privacy`, `#origin`, every feature's) are still there: a link to something inside a tab opens
 the tab, and a link to something folded away unfolds it (`site.js`).
 
+The bar on top names the sections and marks the one being read; the line under it is how far
+down the page the reader is. On a window too narrow for the sections beside the name (1180 px
+and less) they are a second row under the bar, to be swept sideways, and the one being read
+comes to its middle.
+
 Both pages say the same in the same order and show the same pictures and clips
 (`tests/test_pages.py`); a change to one is a change to both.
+
+Text is never fainter than 4.5 : 1 against what it stands on (WCAG AA): the faintest ink,
+`--dim`, is chosen for that on every surface it is used on. What is further down rises into
+place as it comes into view; focus that gets there first shows it at once.
 
 ## The live panel
 

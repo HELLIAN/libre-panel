@@ -23,7 +23,7 @@
   --text: #edf2f7;
   --text-2: #c5cfda;
   --muted: #8f9db0;
-  --dim: #5d6c7e;
+  --dim: #7a8799;
   --accent: #2ee6d6;
   --accent-hi: #86f5ec;
   --accent-ink: #04211e;
@@ -42,6 +42,7 @@
   --gutter: 24px;
   --radius: 16px;
   --bar: 64px;
+  --bar-row: 64px;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   color-scheme: dark;
 }
@@ -417,8 +418,23 @@ h3 { font-size: 24px; letter-spacing: -0.005em; }
 
 /* -- smaller windows ------------------------------------------------------------------------- */
 
+@media (max-width: 1180px) {
+  /* The sections stay at hand where they do not fit beside the name (in German that takes
+     1165 px): a second row, to be swept. */
+  :root { --bar: 106px; }
+  .topbar-in { flex-wrap: wrap; align-content: flex-start; row-gap: 0; }
+  .brand { height: var(--bar-row); }
+  .tabs {
+    order: 10; flex: 0 0 calc(100% + var(--gutter) * 2); height: calc(var(--bar) - var(--bar-row)); align-items: center;
+    margin: 0 calc(var(--gutter) * -1); padding: 0 40px 0 calc(var(--gutter) - 11px);
+    overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+    border-top: 1px solid rgba(255, 255, 255, 0.05);
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 40px), transparent);
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs a { flex: none; padding: 5px 11px; font-size: 15px; white-space: nowrap; }
+}
 @media (max-width: 1080px) {
-  .tabs { display: none; }
   .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .columns { grid-template-columns: 1fr; }
 }
@@ -444,6 +460,7 @@ h3 { font-size: 24px; letter-spacing: -0.005em; }
   .hide-sm { display: none; }
 }
 @media (max-width: 600px) {
+  :root { --bar: 98px; --bar-row: 58px; }
   body { font-size: 16px; }
   .hero { padding-top: 26px; }
   .news { border-radius: 18px; padding: 8px 12px; }
@@ -530,7 +547,7 @@ h3 { font-size: 24px; letter-spacing: -0.005em; }
 .fold-body .points { margin-top: 8px; }
 .fold-body .media { max-width: 860px; }
 .fold-body .makers li:first-child { border-top: 0; }
-.chip.off { background: var(--surface-3); color: var(--dim); }
+.chip.off { background: var(--surface-3); color: var(--muted); }
 pre .c { color: var(--dim); }
 .steps + .fold { margin-top: 16px; }
 .os h3 { font-size: 26px; }

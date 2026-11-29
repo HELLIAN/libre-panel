@@ -615,6 +615,7 @@
     const bar = document.querySelector(".progress");
     const tabs = all('.tabs a[href^="#"]');
     let waiting = false;
+    let marked = null;
     function measured() {
       waiting = false;
       const room = document.documentElement.scrollHeight - window.innerHeight;
@@ -624,9 +625,18 @@
         const section = document.getElementById(tab.getAttribute("href").slice(1));
         if (section && section.getBoundingClientRect().top <= window.innerHeight * 0.4) current = tab;
       }
+      if (current === marked) return;
+      marked = current;
       for (const tab of tabs) {
         if (tab === current) tab.setAttribute("aria-current", "true");
         else tab.removeAttribute("aria-current");
+      }
+      // On a narrow window the tabs are a row to be swept: the section's own comes to its middle.
+      const row = tabs.length ? tabs[0].parentElement : null;
+      if (row && row.scrollWidth > row.clientWidth + 1) {
+        const at = current ? current.getBoundingClientRect() : null;
+        const left = at ? at.left - row.getBoundingClientRect().left + row.scrollLeft - (row.clientWidth - at.width) / 2 : 0;
+        row.scrollTo({ left: Math.max(0, left), behavior: still.matches ? "auto" : "smooth" });
       }
     }
     window.addEventListener(
@@ -660,6 +670,16 @@
       { rootMargin: "0px 0px -8% 0px" },
     );
     rising.forEach((element) => seen.observe(element));
+    // Focus that lands in something not risen yet (by keys, at the window's lower edge) shows
+    // it at once: nobody steers what they cannot see.
+    document.addEventListener("focusin", (event) => {
+      let waiting = event.target instanceof Element ? event.target.closest(".reveal:not(.in)") : null;
+      while (waiting) {
+        waiting.classList.add("in");
+        seen.unobserve(waiting);
+        waiting = waiting.parentElement ? waiting.parentElement.closest(".reveal:not(.in)") : null;
+      }
+    });
   }
 
   // The visitor's system first: its download leads, its card is lit.
