@@ -4,12 +4,12 @@
  sensors ─┐                                   ┌─ devices (drivers)
  Linux    │   Snapshot    ┌──────────┐ frame  │  virtual (PNG)
  LHM      ├──────────────▶│ Renderer │───────▶│  TURZX USB → the engine (H.264, JPEG)
- weather  │  readings +   └──────────┘        │  Hongtai, MAJESTY, udisp, … serial
- plugins ─┘  history           ▲              └─ a plugin's driver (plugin host)
-                               │ theme.json
+ weather  │  readings +   └──────────┘        │  Hongtai, MAJESTY, … serial
+ plugins ─┘  history           ▲              │  other makers' USB screens (NZXT, udisp, …)
+                               │ theme.json   └─ a plugin's driver (plugin host)
                         ┌──────┴──────┐
                         │ theme model │◀── the app (local web app, same renderer)
-                        └─────────────┘
+                        └─────────────┘◀── the website's live panel (rust/web, same renderer)
 ```
 
 Libre Panel is a program in Rust ([RUST.md](RUST.md) says how it came from the Python app and
@@ -19,19 +19,85 @@ Windows, and the plugin host, in which Python plugins run.
 | Part | Responsibility |
 |---|---|
 | `rust/config` | `config.toml`: every setting, its default and its errors; where the settings are (a portable copy keeps them beside the program). No defaults that point at a person or place. |
-| `rust/theme` | Theme format, validation, safe asset paths, saving; adapting a theme to another panel; which theme a panel shows when `config.toml` names none (Lumen on a bar, Libre Default elsewhere); the modules and cards laid out. |
+| `rust/theme` | Theme format, validation, safe asset paths, saving; adapting a theme to another panel; which theme a panel shows when `config.toml` names none (Lumen on a bar and on a round panel it has a version for, Libre Default elsewhere); the modules and cards laid out. |
 | `rust/render` | The renderer and every widget, effect, motion and transition; the same code serves the panel and the app's pictures. Safe format strings. What moves (gliding values, fading colours, graph histories) is kept from frame to frame and theme to theme. |
 | `rust/pixels`, `rust/decode`, `rust/text` | Pillow's operations, picture files and letters as Pillow has them, to the bit: the themes look as they did. |
-| `rust/sensors` | The sensor sources, merged by priority, with history for graphs: on Linux the kernel's files without root (hwmon, the graphics cards, NVML, RAPL), on Windows LibreHardwareMonitor through the sensor service, and the others (load, audio, PresentMon, MangoHud, the sky, …). |
-| `rust/services` | Libre Panel's own services, off until `config.toml` lists them: notices, game mode, autopilot, devices, memory (a SQLite file on this PC), cooling (FanControl's curves, read only), downloads, timer, power, AI activity, the weather (Open-Meteo, off by default), media, audio. |
-| `rust/devices` | The panel catalog, the drivers (TURZX through the engine, the Hongtai family and the MAJESTY, Waveshare, udisp, BeadaPanel, NZXT, virtual), USB and serial discovery, and `rights`: what a run with the highest rights holds back. |
+| `rust/sensors` | The sensor sources, merged by priority, with history for graphs: on Linux the kernel's files without root (hwmon, the graphics cards, NVML, RAPL), on Windows LibreHardwareMonitor through the sensor service, and the others (load, audio, what is playing, PresentMon, MangoHud, the sky, the weather from Open-Meteo or OpenWeatherMap, off by default, …). |
+| `rust/services` | Libre Panel's own services, off until `config.toml` lists them (`rust/app`'s `services` names them): notices, game mode, autopilot, devices, memory (a SQLite file on this PC), cooling (FanControl's curves, read only), downloads, timer, power, AI activity (`agents`), the light ring of Lian Li's 8.8" (`lightring`), Waveshare's USB monitors (`waveshare`). |
+| `rust/devices` | The panel catalog (`table.rs`), the drivers (TURZX through the engine, the Hongtai family and the MAJESTY, the serial panels, Lian Li, Thermalright, Thermaltake, NZXT, JONSBO, AIGO, Valkyrie, BeadaPanel, MS9132, Waveshare, udisp, virtual: a PNG file), the parts of a frame that changed (`changes`), USB and serial discovery, and `rights`: what a run with the highest rights holds back. |
 | `rust/app` | The program `libre-panel`: the command line; the main loop (`mainloop`: sample → render → diff → send, a panel's own default theme, its state); the app's server (127.0.0.1 only, and only for requests with the run's secret token: `access`) and its API; the background app, the tray, autostart, one instance at a time; the *Player* and the *Screen* (`mirror`, `capture`, `extend`, `wayland`); `meter` (how the loop is doing); the Linux setup (`linux_setup`); the plugin host's client (`plugins`). |
 | `rust/desktop` | The app's window and the tray icon, programs of their own: `libre-panel-window` (WebView2, WebKitGTK) and `libre-panel-tray`. |
-| `rust/i18n`, `rust/py`, `rust/net`, `rust/check` | The app's languages; Python's rules that the files and messages depend on (values, repr, JSON, TOML, zones); a file from the web; `lp-check`, the comparison program of the tests. |
-| `engine/` | Libre Panel's engine for the TURZX USB panels: compositing, YUV, H.264, USB. |
+| `rust/i18n`, `rust/py`, `rust/net`, `rust/check` | The app's languages; Python's rules that the files and messages depend on (values, repr, JSON, TOML, zones); a file from the web; `lp-check`, the comparison program of the tests: it runs the crates' operations one JSON line at a time (`tests/rust_check.py`, `tools/lp_check.py`). |
+| `rust/web` | `lp-web`, the website's live panel: the crates that draw a panel's frames, built as WebAssembly, in a Cargo workspace of its own that the app's build never sees; `tools/web_panel.py` makes `site/live` of it ([WEBSITE.md](WEBSITE.md)). |
+| `engine/` | Libre Panel's engine for the TURZX USB panels (the program `libre-panel-engine`, a crate outside the `rust/` workspace): compositing, YUV, H.264, USB. |
 | `sensorhost/` | The sensor service on Windows (C#): LibreHardwareMonitor with the rights its sensors need. |
-| `data/` | The app's pages (`editor`, `pages`: ES modules with Preact and htm, no build step), the themes, fonts and translations. |
-| `src/libre_panel` | The plugin host and the plugin API (Python): plugins run there, in a process of their own ([Plugins](PLUGINS.md)). |
+| `data/` | The app's pages (`editor`, `pages`: ES modules, no build step; the app's own with Preact and htm), the themes, fonts, translations (`locale/<lang>.json`) and `assets` (the udev rules, the earth's maps, NOTICE.md's copy). |
+| `src/libre_panel` | The plugin host and the plugin API (Python): plugins run there, in a process of their own ([Plugins](PLUGINS.md)). The tests also ask some of its modules (`config`, `cards`, `devices/models`) what the Rust crates must match. |
+| `tests/` | pytest. The `test_rust_*.py` files hold the crates to the Python app they replaced, through `lp-check`; what the Python app answered is kept in `tests/golden` (`golden.py`; `given/` the data, `linux/` and `win32/` the answers by system). `LP_GOLDEN=record` keeps new answers for a change meant to be seen. |
+| `tools/` | Programs for the project, not the app: `check_pages.py` (the README's, the website's and the release notes' links and pictures), `web_panel.py`, `readme_images.py` and `readme_media.py` (the pictures and clips), `design.py`, `themes_v2.py`, `community_theme.py`, `soak.py` and others. |
+| `site/` | The website on GitHub Pages, English and German (`de/`), with `live/`, the live panel ([WEBSITE.md](WEBSITE.md)). |
+| `community/themes` | The community's themes: `index.json` and each theme's zip and picture, which the app lists and installs ([Community themes](THEMES.md#community-themes)). |
+| `packaging/` | The downloads: the Windows setup (`windows/`), the AppImage (`linux/`), the plugin host's build (`pyinstaller/`), the programs they carry and their licences ([RELEASING.md](RELEASING.md)). |
+| `.github/workflows` | CI (`ci.yml`), the website (`pages.yml`), the release (`release.yml`), the check of a shared theme (`community-theme.yml`). |
+
+## For someone new
+
+### How a frame comes about
+
+The panel's loop is `rust/app/src/mainloop.rs`. For every frame:
+
+1. **Sensors.** Each source is a module of `rust/sensors/src`. Which ones run is
+   `sensors.providers` in `config.toml`; `Hub::of` in `rust/app/src/sensors.rs` makes them
+   (one arm per source's name).
+2. **Snapshot.** `Hub::snapshot` (same file) reads every source once, merges the readings by
+   the sources' order (a source's `overrides` win) and adds the numbers to their histories for
+   the graphs: a `Snapshot` (`rust/render/src/snapshot.rs`).
+3. **Theme.** The loop finds the theme's version for the panel (`theme_for`, `find_theme` in
+   `rust/theme/src/versions.rs`), reads it (`load_theme`, `rust/theme/src/model.rs`) and dresses
+   it in the person's accent, light colours and card opacity (`versions.rs` again).
+4. **Renderer.** `Renderer::new` (`rust/render/src/renderer.rs`) lays the theme's modules out
+   as plain widgets (`expand`, `rust/theme/src/modules/mod.rs`); `render_shared` draws the
+   frame of the snapshot, each widget in `Renderer::draw`, one arm per widget type.
+5. **What changed.** The renderer says which areas changed (`changed`); `show_changed` in
+   `rust/app/src/display.rs` passes them to a TURZX panel; for the drivers behind `Driver` that
+   do not stream, it works out the boxes that differ from the last frame sent
+   (`rust/devices/src/changes.rs`) and sends only those.
+6. **Driver or engine.** `rust/app/src/display.rs` sends the frame where it goes: a PNG file
+   (`rust/devices/src/png.rs`), the Hongtai family (`hongtai.rs`), another driver behind the
+   `Driver` trait (`rust/devices/src/driver.rs`, opened by its protocol in `other`), a plugin's
+   driver (`PluginDisplay`, `rust/app/src/plugins.rs`), or a TURZX panel: `turzx.rs` and
+   `engine.rs` hand it to the program `libre-panel-engine panel` (`engine/src/panel.rs`).
+
+### Where to start
+
+- **A new panel model.** The catalog is `rust/devices/src/table.rs` (`MODELS`, `PROTOCOLS`)
+  and, the same, `src/libre_panel/devices/models.py`: `tests/test_rust_theme.py` compares
+  every model of the two. A new protocol is a module of `rust/devices/src` that implements
+  `Driver`, opened in `other` in `rust/app/src/display.rs`. Tests:
+  `tests/test_rust_usb_drivers.py` or `tests/test_rust_serial_drivers.py`, and
+  `tests/test_models.py`. Read [HARDWARE.md](HARDWARE.md) first; a driver as a plugin:
+  [PLUGINS.md](PLUGINS.md#display-drivers).
+- **A new widget or module for themes.** A widget type is an arm of `Renderer::draw` and
+  usually a file of `rust/render/src`; its fields are in `rust/theme/src/tables.rs`, which
+  `tests/test_rust_theme.py` holds to `tests/golden/given/theme_tables.json`. A module is in
+  `kind_of` in `rust/theme/src/modules/mod.rs` and its group's file there. Tests:
+  `tests/test_rust_render.py`, `tests/test_rust_modules.py`, `tests/test_rust_theme.py`.
+  Read [THEMES.md](THEMES.md#widgets) and [THEMES.md](THEMES.md#modules); a widget type as a
+  plugin: [PLUGINS.md](PLUGINS.md#widget-types).
+- **A text in the app's pages.** The pages are `data/editor/app` (the app) and
+  `data/pages/web` (the console); a text is written in English as `t("…")`
+  (`data/editor/app/core/i18n.js`) and is its own key. Its nine translations go into
+  `messages` of each `data/locale/<lang>.json`. Tests: `tests/test_i18n.py` (German, held to
+  the texts the code uses, which `tests/i18n_keys.py` collects) and `tests/test_locales.py`
+  (the other eight); what a person sees: `tests/test_app_ux_*.py` (Playwright).
+- **A new sensor source.** A module of `rust/sensors/src`, made in `Hub::of` in
+  `rust/app/src/sensors.rs` and named in `PROVIDERS` in `rust/app/src/settings.rs` (what
+  Settings offers). Tests: `tests/test_rust_app.py` (for example
+  `test_home_assistant_and_json_sources_are_asked_and_read`) and the module's own Rust tests.
+  Read [CONFIGURATION.md](CONFIGURATION.md); a source as a plugin: [Plugins](#plugins) below.
+
+How the Rust crates are held to the Python app: [RUST.md](RUST.md). Releases and the
+website's build: [RELEASING.md](RELEASING.md), [WEBSITE.md](WEBSITE.md).
 
 ## Design rules
 
