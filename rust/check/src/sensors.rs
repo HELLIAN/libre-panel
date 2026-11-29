@@ -2858,7 +2858,8 @@ impl lp_services::devices::Readers for MadeUpDevices {
 /// hurry, drives, controllers, USB devices, storage]`, each with its message.
 /// The demo's snapshot (sensors/demo.py's demo_snapshot) at each of `times`, with `samples`
 /// of history: every reading in its order (key, value, unit, label, the reading it
-/// repeats), and each key's history.
+/// repeats), and each key's history; the pictures of a preview by what is in them, and as
+/// PNG files in the folder `pictures_to` names.
 fn demo(case: &Value) -> Result<Value, String> {
     let locale = std::path::PathBuf::from(case["locale"].as_str().unwrap_or(""));
     let code = case["language"].as_str().unwrap_or("en");
@@ -2895,6 +2896,12 @@ fn demo(case: &Value) -> Result<Value, String> {
                 .collect();
             let (width, height) = image.size();
             pictures.push(json!([key, image.mode().name(), width, height, sum]));
+            // (and as files, where a folder is named: the website's live panel shows them,
+            // tools/web_panel.py)
+            if let Some(folder) = case["pictures_to"].as_str() {
+                let file = std::path::Path::new(folder).join(format!("{key}.png"));
+                lp_devices::png::save(&image, &file)?;
+            }
         }
     }
     Ok(json!({"snapshots": out, "pictures": pictures}))

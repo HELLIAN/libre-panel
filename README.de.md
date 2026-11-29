@@ -29,7 +29,7 @@
     <a href="https://github.com/syntensa/libre-panel/releases/latest">Linux-Tarball</a> ·
     <a href="#mit-python">Mit Python</a> ·
     <a href="CHANGELOG.md">Was ist neu</a> ·
-    <a href="https://syntensa.github.io/libre-panel/de/">Website</a>
+    <a href="https://syntensa.github.io/libre-panel/de/">Website, mit einem Panel zum Ausprobieren</a>
   </sub>
 </p>
 

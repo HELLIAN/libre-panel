@@ -1,8 +1,13 @@
 """tools/check_pages.py: the README, the website and the release notes name only pictures and
 clips that the recipes make, links that lead somewhere, and a website that has every file it
-names and loads nothing from another site."""
+names and loads nothing from another site. And the website's live panel (site/live, made by
+tools/web_panel.py: docs/WEBSITE.md) offers what the app and its own files have."""
 
+import gzip
+import json
+import re
 import shutil
+import struct
 from pathlib import Path
 
 import pytest
@@ -125,7 +130,8 @@ def test_the_website_is_put_together_with_every_file_it_names(pages, recipes, tm
     pages.build(tmp_path / "repo", site)
     for path in ("index.html", "de/index.html", "site.css", "site.js", "images/icon.png",
                  "images/social-preview.png", "media/light.webm", "media/light.png",
-                 "fonts/Barlow-Regular.ttf", "fonts/OFL-Barlow.txt"):  # fmt: skip
+                 "fonts/Barlow-Regular.ttf", "fonts/OFL-Barlow.txt", "live/panel.js",
+                 "live/panel.wasm.gz", "live/panel.pack.gz", "live/panels.json"):  # fmt: skip
         assert (site / path).is_file(), path
     assert not (site / "fonts" / "LiberationSans-Regular.ttf").exists()  # only what it uses
     assert pages.check_site(site) == []
@@ -142,7 +148,8 @@ def test_a_website_that_misses_a_file_or_loads_from_elsewhere_is_told(pages, tmp
     (tmp_path / "index.html").write_text(
         '<link rel="stylesheet" href="site.css"><link rel="canonical" href="https://a.example/">'
         '<script src="https://cdn.example/x.js"></script><a href="de/">de</a>'
-        '<a href="#top">top</a><a href="#gone">gone</a><img src="media/missing.gif" id="top">',
+        '<a href="#top">top</a><a href="#gone">gone</a><img src="media/missing.gif" id="top">'
+        '<div data-live="live/"></div><div data-panels="live/panels.json"></div>',
         encoding="utf-8",
     )
     (tmp_path / "site.css").write_text(
@@ -155,6 +162,108 @@ def test_a_website_that_misses_a_file_or_loads_from_elsewhere_is_told(pages, tmp
         "index.html: loads https://cdn.example/x.js from another site",
         "index.html: #gone leads to no id",
         "index.html: media/missing.gif is not there",
+        "index.html: live/panel.js is not there",  # (the live panel's program and data,
+        "index.html: live/panel.pack.gz is not there",  # which the page's script loads)
+        "index.html: live/panel.wasm.gz is not there",
+        "index.html: live/panels.json is not there",
         "site.css: loads https://fonts.example/x.png from another site",
         "site.css: fonts/Barlow-Regular.ttf is not there",
     ]
+
+
+# -- the live panel ----------------------------------------------------------------------------
+
+LIVE = ROOT / "site" / "live"
+
+
+def offered(page: str) -> dict:
+    """What a page's live panel offers: its themes and the panels with theirs."""
+    text = (ROOT / page).read_text(encoding="utf-8")
+    found = re.search(r'<script type="application/json" id="live-offer">(.*?)</script>', text)
+    return json.loads(found.group(1))
+
+
+def packed() -> dict[str, int]:
+    """The files of the live panel's data, each with its length (the pack of
+    tools/web_panel.py, as site/live/panel.js reads it)."""
+    data = gzip.decompress((LIVE / "panel.pack.gz").read_bytes())
+    assert data[:4] == b"LPK1"
+    (count,) = struct.unpack_from("<I", data, 4)
+    at, files = 8, {}
+    for _ in range(count):
+        (length,) = struct.unpack_from("<H", data, at)
+        name = data[at + 2 : at + 2 + length].decode("utf-8")
+        (size,) = struct.unpack_from("<I", data, at + 2 + length)
+        files[name] = size
+        at += 2 + length + 4
+    assert at + sum(files.values()) == len(data)  # the files' bytes follow their list
+    return files
+
+
+def test_the_live_panel_offers_the_apps_own_themes_and_panels():
+    from libre_panel.devices.models import MODELS
+
+    english, german = offered("site/index.html"), offered("site/de/index.html")
+    models = {model.id for model in MODELS}
+    files = packed()
+    themes = {path.name for path in (ROOT / "data" / "themes").iterdir() if path.is_dir()}
+    assert len(english["panels"]) >= 5
+    for panel in english["panels"]:
+        assert panel["model"] in models, panel
+        assert panel["orientation"] in ("landscape", "portrait")
+        for theme in (*panel["themes"], *panel["more"]):
+            assert theme in english["themes"], theme  # it has a name on the page
+            assert theme in themes, theme  # the app has it
+            assert f"themes/{theme}/theme.json" in files, theme  # and the page brings it
+    # the German page offers the same, under its own names
+    assert [{**panel, "label": ""} for panel in german["panels"]] == [
+        {**panel, "label": ""} for panel in english["panels"]
+    ]
+    assert set(german["themes"]) == set(english["themes"])
+    # the fonts the themes are set in and the demo's readings in both languages
+    for name in ("fonts/Barlow-Regular.ttf", "demo/readings-en.json", "demo/readings-de.json",
+                 "demo/tape.json", "locale/de.json"):  # fmt: skip
+        assert files.get(name), name
+    # what "show it live" asks for anywhere on the pages can be shown
+    for page in pages_of():
+        shows = r'data-live-show data-theme="([^"]+)" data-panel="([^"]+)"'
+        for theme, panel in re.findall(shows, page):
+            (asked,) = [each for each in english["panels"] if each["id"] == panel]
+            assert theme in (*asked["themes"], *asked["more"]), (theme, panel)
+
+
+def pages_of() -> list[str]:
+    return [
+        (ROOT / page).read_text(encoding="utf-8")
+        for page in ("site/index.html", "site/de/index.html")
+    ]
+
+
+def test_the_numbers_the_pages_state_are_those_of_the_files():
+    listed = json.loads((LIVE / "panels.json").read_text(encoding="utf-8"))
+    models, makers = len(listed), len({model["vendor"] for model in listed})
+    program = (LIVE / "panel.wasm.gz").stat().st_size
+    both = program + (LIVE / "panel.pack.gz").stat().st_size
+    english, german = pages_of()
+    assert f"<b>{models}</b><span>panel models from {makers} makers</span>" in english
+    assert f"<b>{models}</b><span>Panel-Modelle von {makers} Herstellern</span>" in german
+    for page, point in ((english, "."), (german, ",")):
+        sizes = [f"{size / 1e6:.1f} MB".replace(".", point) for size in (program, both)]
+        assert f"{sizes[0]} for the program, {sizes[1]} with" in page or (
+            f"{sizes[0]} für das Programm, {sizes[1]} mit" in page
+        )
+        assert page.count(f"({sizes[1]})") == 2  # (the words of loading and of waiting)
+
+
+def test_the_panel_finder_lists_the_catalog_as_it_is():
+    """site/live/panels.json is what the website says of every panel; when a model is added
+    or confirmed, `python tools/web_panel.py --only catalog` writes it anew."""
+    from libre_panel.devices.models import MODELS
+
+    listed = json.loads((LIVE / "panels.json").read_text(encoding="utf-8"))
+    assert {(model["id"], model["driver"]) for model in listed} == {
+        (model.id, model.driver) for model in MODELS
+    }
+    for model in listed:
+        assert model["width"] >= model["height"] > 0, model  # (as it lies: landscape)
+        assert model["label"] and model["vendor"], model

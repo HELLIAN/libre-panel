@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+**Website**
+- **The panel on the website is Libre Panel itself.** The page no longer shows a clip on top:
+  it runs the renderer that draws your panel, built as WebAssembly, with the app's own themes
+  and fonts, the demo's readings and your clock. Pick a theme, a panel (a 9.2" bar, the 12.3",
+  a bar on end, 5", 3.5", the round 2.1", the 0.96" stick) and a transition, and set the load:
+  with the processor too hot, the alarm's edge shows as on the real panel. Further down, a
+  theme's *Live* button shows it on the panel, which comes along docked at the foot of the
+  window. It draws only while it is in view, never with more than a third of one processor
+  core, and waits for a click where less motion or less data is asked for; a browser that
+  cannot run it shows the clip as before. How it is made: `docs/WEBSITE.md`.
+- **The website in a new order, less than half as long.** The features one at a time in a list
+  of tabs instead of one under another, the app's views the same way, a panel finder over the
+  whole catalog (by name, size, maker or USB id), the themes large with what each is made
+  for, and what is behind it (out of the box, sensors, services, privacy, the Rust rewrite)
+  folded until asked for. Old links into the page still lead to their place.
+
 ## 0.9.7 — 2026-11-28
 
 Another panel, Valkyrie's VK03 6.2"; a ring of any reading, the CPU cores of another computer,

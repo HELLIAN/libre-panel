@@ -27,7 +27,10 @@ is not on PyPI: pip and pipx install the release's wheel by its link.
 # 3. the pictures and clips of this release (see below), looked at one by one; Libre Panel in
 #    Rust draws them (cargo build --release in rust/: lp-check and libre-panel)
 python tools/readme_images.py && python tools/readme_media.py && python tools/check_pages.py
-git add docs/images docs/media
+# 4. the website's live panel as this release draws it (docs/WEBSITE.md): the renderer for the
+#    browser, the themes and the catalog (clang with the wasm32 target, wasm32-wasip1)
+python tools/web_panel.py
+git add docs/images docs/media site/live
 git commit -am "Release 0.1.0"
 git tag v0.1.0
 git push origin main v0.1.0
@@ -274,12 +277,14 @@ formats keep loading.
 
 ## Website
 
-`site/index.html` (English) and `site/de/index.html` (German), with `site/site.css` and
-`site/site.js`, are the project's page on GitHub Pages. `pages.yml` puts the site together with
+`site/index.html` (English) and `site/de/index.html` (German), with `site/site.css`,
+`site/site.js` and the live panel in `site/live` ([WEBSITE.md](WEBSITE.md): Libre Panel's
+renderer as WebAssembly, made by `tools/web_panel.py`), are the project's page on GitHub Pages.
+`pages.yml` puts the site together with
 `python tools/check_pages.py --build _site`: the pictures of `docs/images` in `images/`, the clips
 of `docs/media` in `media/`, the app's icon and the fonts the stylesheet names (the page loads
-nothing from another site). It then checks that every file a page names is there, and publishes
-whenever one of them changes on `main`. Without the clips in `docs/media` the build fails and the
+nothing from another site). It then checks that every file a page names is there, the live
+panel's among them, and publishes whenever one of them changes on `main`. Without the clips in `docs/media` the build fails and the
 published site stays as it was, so commit them with the release (below). Pages needs turning on
 once: *Settings → Pages → Source: GitHub Actions*, then run the *Website* workflow (*Actions →
 Website → Run workflow*).
@@ -297,7 +302,7 @@ the pictures (`--only tile-cards.png panels-at-once.png`).
 | Where | What it shows |
 |---|---|
 | README.md, README.de.md | `docs/media/hero.gif` on top (`hero-de.gif` in German; their posters `hero.png` and `hero-de.png` for those who ask for less motion), under it the website's download buttons `docs/images/button-windows.png` and `button-linux.png` (`button-windows-de.png` and `button-linux-de.png` in German) and the overview's icons `icon-*.svg`; a clip for each feature (`close-up-rings`, `card-turns`, `volume-looks`, `game-entrance`, `round-report`, `screens-in-turn`, `ai-card`, `more-panels`, `screen-monitor`, `player`, `start-screen`, `small-panel`) with `round-screens.png` and `vertical.png`; the app's `app-drag-module`, `app-look` and `app-command-palette`; `themes-tour.gif` over `gallery.png`, and `module-catalog.png` |
-| site/, site/de/ | every clip of `docs/media` as WebM and MP4 with its poster (`*.png`), the GIF only where a browser has no script or no video; from `docs/images` the feature grid's `tile-*.png`, `panels-at-once`, the themes (`lumen`, `studio`, `libre-default`, `slate`, `orbit`, `column`, `pico`), `looks`, `studio-adapts`, `editor-new` and, for links shared elsewhere, `social-preview` |
+| site/, site/de/ | the live panel on top (`site/live`, not a clip), and `docs/media/light` in its place where a browser cannot run it; a clip for each feature as WebM and MP4 with its poster (`*.png`), the GIF only where a browser has no script or no video; from `docs/images` `panels-at-once`, `zc360-screens`, `vertical`, `round-screens`, `hero`, the themes (`lumen`, `studio`, `encore`, `nimbus`, `almanac`, `terra`, `arena`, `lumen-companion`, `agents`, `contrast`, `libre-default`, `slate`, `orbit`, `column`, `pico`), `looks`, `studio-adapts`, `editor-new` and, for links shared elsewhere, `social-preview` |
 | CHANGELOG.md (the release notes) | `docs/media/video-mode.gif`, `card-ignition.gif`, `game-entrance.gif`, `app-drag-module.gif` and `app-look.gif` on the tag (raw.githubusercontent.com, so the tag must hold them), in the highlights at the top of the version's section |
 | The repository's social preview | `docs/images/social-preview.png`, uploaded by hand in *Settings → General → Social preview* |
 

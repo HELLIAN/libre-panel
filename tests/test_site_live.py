@@ -1,0 +1,149 @@
+"""The website's live panel in a real browser (docs/WEBSITE.md): the site as it is published,
+Libre Panel's renderer as WebAssembly drawing the app's themes in it, and the clip in its
+place where a browser cannot run it. Skipped without Playwright or Chromium."""
+
+import contextlib
+import functools
+import http.server
+import io
+import re
+import threading
+from pathlib import Path
+
+import pytest
+
+playwright = pytest.importorskip("playwright.sync_api")
+
+from PIL import Image  # noqa: E402
+from playwright.sync_api import expect  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+NO_PANEL = "delete window.DecompressionStream;"  # (a browser that cannot unpack the program)
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):  # (the test's output is the test's)
+        pass
+
+
+@pytest.fixture(scope="module")
+def site(tmp_path_factory):
+    """The website put together as the workflow does, served from this machine."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.syspath_prepend(str(ROOT / "tools"))
+        import check_pages
+    folder = tmp_path_factory.mktemp("site") / "site"
+    try:
+        check_pages.build(ROOT, folder)
+    except FileNotFoundError as missing:  # (docs/media is made for a release)
+        pytest.skip(str(missing))
+    assert check_pages.check_site(folder) == []
+    handler = functools.partial(Quiet, directory=str(folder))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_address[1]}/"
+    server.shutdown()
+
+
+@contextlib.contextmanager
+def opened(url, before="", **context):
+    with playwright.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except Exception as exc:  # browser not installed
+            pytest.skip(f"chromium not available: {exc}")
+        page = browser.new_context(viewport={"width": 1440, "height": 900}, **context).new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        # the one thing the page asks of another site: the latest release's files, for its
+        # download buttons. Not from a test.
+        page.route("https://api.github.com/**", lambda route: route.fulfill(status=404, body="{}"))
+        if before:
+            page.add_init_script(before)
+        page.goto(url)
+        yield page
+        assert errors == []
+        browser.close()
+
+
+def test_the_page_runs_the_apps_renderer_and_its_controls_steer_it(site):
+    with opened(site) as page:
+        stage = page.locator("#live")
+        expect(stage).to_have_class(re.compile(r"\bis-live\b"), timeout=60_000)
+        expect(stage.locator(".live-text")).to_have_text('Lumen v2 · 9.2" bar · 1920 × 480')
+        # frames are drawn, and the page says how long each took
+        expect(stage.locator(".live-stat")).to_have_text(
+            re.compile(r"^[\d.]+ ms a frame · \d+ fps$"), timeout=20_000
+        )
+        picture = Image.open(io.BytesIO(stage.locator(".screen").screenshot())).convert("L")
+        low, high = picture.getextrema()
+        assert high - low > 100  # a picture, not a blank screen
+        # the knob follows the demo until the visitor takes it
+        expect(stage.locator("output")).to_have_text(re.compile(r"^Demo \d+ %$"), timeout=10_000)
+
+        # another theme, with the transition the console names
+        stage.get_by_role("radio", name="Arena v2", exact=True).click()
+        expect(stage.locator(".live-text")).to_have_text('Arena v2 · 9.2" bar · 1920 × 480')
+        expect(stage.get_by_role("radio", name="Arena v2", exact=True)).to_be_checked()
+        # another panel: the theme laid out for it, the frame in its shape
+        stage.get_by_role("radio", name='2.1" round', exact=True).click()
+        expect(stage.locator(".live-text")).to_have_text('Arena v2 · 2.1" round · 480 × 480')
+        expect(stage.locator(".device")).to_have_attribute("data-shape", "round")
+        stage.get_by_role("radio", name="Bar on end", exact=True).click()
+        expect(stage.locator(".live-text")).to_have_text("Arena v2 · Bar on end · 480 × 1920")
+        # a theme the new panel does not offer gives way to one it does
+        stage.get_by_role("radio", name='0.96"', exact=True).click()
+        stage.get_by_role("radio", name="Pico", exact=True).click()
+        stage.get_by_role("radio", name='9.2" bar', exact=True).click()
+        expect(stage.locator(".live-text")).to_have_text('Lumen v2 · 9.2" bar · 1920 × 480')
+
+        # the load is the visitor's, and the demo's again
+        knob = stage.locator("#live-load")
+        knob.fill("100")
+        expect(stage.locator("output")).to_have_text("100 %")
+        stage.locator('[data-act="demo"]').click()
+        expect(stage.locator("output")).to_have_text(re.compile(r"^Demo"))
+
+        # paused, nothing is drawn; out of sight it comes along, docked
+        stage.locator('[data-act="pause"]').click()
+        expect(stage).to_have_class(re.compile(r"\bis-paused\b"))
+        expect(stage.locator(".live-stat")).to_have_text("")
+        stage.locator('[data-act="pause"]').click()
+        page.locator("#themes").scroll_into_view_if_needed()
+        dock = page.locator("#dock")
+        expect(dock).to_have_class(re.compile(r"\bis-up\b"))
+        expect(dock.locator("canvas")).to_have_count(1)
+        page.locator('.theme-live[data-theme="nimbus"]').click()
+        expect(dock.locator("b")).to_have_text("Nimbus")
+        dock.locator(".dock-close").click()
+        expect(dock).not_to_have_class(re.compile(r"\bis-up\b"))
+
+
+def test_the_german_page_draws_the_panel_in_german(site):
+    with opened(site + "de/") as page:
+        stage = page.locator("#live")
+        expect(stage).to_have_class(re.compile(r"\bis-live\b"), timeout=60_000)
+        expect(stage.locator(".live-text")).to_have_text('Lumen v2 · 9,2"-Leiste · 1920 × 480')
+        expect(stage.get_by_role("radio", name="Hoher Kontrast", exact=True)).to_be_visible()
+
+
+def test_where_the_panel_cannot_run_the_page_shows_its_clip_and_says_so(site):
+    with opened(site, before=NO_PANEL) as page:
+        expect(page.locator("html")).to_have_class(re.compile(r"\bno-live\b"))
+        expect(page.locator("#live > .media video")).to_be_visible()
+        expect(page.locator("#live .console")).to_be_hidden()
+        # the page claims a live panel only where there is one
+        expect(page.locator(".news.live-only")).to_be_hidden()
+        expect(page.locator(".news.recorded-only")).to_be_visible()
+        expect(page.locator("#how")).to_be_hidden()
+        expect(page.locator(".theme-live").first).to_be_hidden()
+
+
+def test_asked_for_less_motion_the_panel_waits_for_the_visitor(site):
+    with opened(site, reduced_motion="reduce") as page:
+        stage = page.locator("#live")
+        expect(stage.locator(".live-text")).to_contain_text("waits for you")
+        page.wait_for_timeout(1500)
+        expect(stage).not_to_have_class(re.compile(r"\bis-live\b"))  # nothing was loaded
+        stage.locator('[data-act="pause"]').click()
+        expect(stage).to_have_class(re.compile(r"\bis-live\b"), timeout=60_000)

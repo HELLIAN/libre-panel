@@ -258,6 +258,16 @@ jobs:
           cargo clippy --release --all-targets -- -D warnings
           cargo test --release
           cargo build --release
+      # the website's live panel (rust/web, docs/WEBSITE.md): the renderer as it is now still
+      # compiles for the browser. Checked, not linked: the program itself, with its FreeType,
+      # is built by tools/web_panel.py for a release.
+      - name: The website's panel compiles for the browser (Linux)
+        if: runner.os == 'Linux'
+        working-directory: rust/web
+        run: |
+          rustup target add wasm32-wasip1
+          cargo fmt --all --check
+          cargo clippy --release --locked -- -D warnings
       # (the Pillow they are compared with: docs/RUST.md; a new one changes nothing unseen)
       # (pyusb, in dev, for the simulated TURZX panel of tests/test_rust_app.py, which speaks
       # its errors)
@@ -470,7 +480,7 @@ jobs:
         run: |
           pip install -q playwright
           python -m playwright install --with-deps chromium
-          python -m pytest -q -rs tests/test_app_browser.py tests/test_app_ux_*.py tests/test_sequence_browser.py tests/test_panel_files_browser.py tests/test_readme_media.py
+          python -m pytest -q -rs tests/test_app_browser.py tests/test_app_ux_*.py tests/test_sequence_browser.py tests/test_panel_files_browser.py tests/test_site_live.py tests/test_readme_media.py
       # lp-check's answers to the comparisons that passed, as tests/golden keeps them: what
       # the Python app answered, for the comparisons once it is gone (tests/golden.py)
       - name: The comparisons' answers
