@@ -18,6 +18,15 @@
   for, and what is behind it (out of the box, sensors, services, privacy, the Rust rewrite)
   folded until asked for. Old links into the page still lead to their place.
 
+**Faster**
+- **Rings across a round panel cost about half.** A ring gauge's track with its ticks and the
+  gradient along its scale do not hang on its value. They were drawn anew with every step of
+  a ring that moves, and are now drawn once and kept. On a round 2.8" at 25 fps with the
+  demo's readings, a frame of Orbit takes 23 to 25 ms where it took 50 to 54, so it reaches
+  22 frames a second where it reached 13 to 14, and a frame of Lumen v2 takes 17 to 18 ms
+  where it took 26. The pictures are the same, pixel for pixel. What a large ring still
+  costs is its glow, made anew for every step.
+
 ## 0.9.7 — 2026-11-28
 
 Another panel, Valkyrie's VK03 6.2"; a ring of any reading, the CPU cores of another computer,

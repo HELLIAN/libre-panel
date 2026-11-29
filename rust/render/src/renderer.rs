@@ -206,6 +206,9 @@ pub struct Renderer {
     /// lit rings' grooves, their whole sweeps lit and their starts' light, kept (lit.py's
     /// _PICTURES for rings)
     pub(crate) ring_pictures: RefCell<HashMap<String, Rc<Image>>>,
+    /// what of a ring gauge stays while its value moves, kept by what it is made of: its track
+    /// with its ticks, and the colours along its scale (gauge.rs)
+    pub(crate) gauge_kept: RefCell<HashMap<String, Rc<Image>>>,
     /// the letters' pictures kept (_glyphs)
     pub(crate) glyphs: RefCell<crate::text::Glyphs>,
     /// graphs that step a reading at a time and rest between (config.toml's graph_steps: the
@@ -453,6 +456,7 @@ impl Renderer {
             strips: HashMap::new(),
             strip_count: 0,
             ring_pictures: RefCell::new(HashMap::new()),
+            gauge_kept: RefCell::new(HashMap::new()),
             glyphs: RefCell::new(crate::text::Glyphs::default()),
             graph_steps: false,
             sample_before: None,
@@ -1480,8 +1484,10 @@ impl Renderer {
                 return Ok(piece.clone());
             }
         }
-        let piece = build(self)?;
-        let piece = Rc::new(self.effects(w, piece)?);
+        let piece = crate::prof::part("piece", || build(self))?;
+        let piece = Rc::new(crate::prof::part("piece effects", || {
+            self.effects(w, piece)
+        })?);
         self.cache.insert(id, (content, piece.clone()));
         Ok(piece)
     }

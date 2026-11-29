@@ -508,7 +508,12 @@ if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScop
   const handlers = {
     async init(message) {
       canvas = message.canvas || null;
-      if (canvas) context = canvas.getContext("2d", { alpha: false });
+      if (canvas) {
+        context = canvas.getContext("2d", { alpha: false });
+        // (a browser that hands a canvas over but cannot draw on it here: the page is told,
+        // and shows its clip)
+        if (!context) throw new Error("no 2d context on the canvas handed over");
+      }
       if (message.glow && typeof OffscreenCanvas !== "undefined") light = makeLight(message.glow);
       interval = 1000 / (message.fps || 25);
       const began = performance.now();
