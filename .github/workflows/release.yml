@@ -58,6 +58,10 @@ jobs:
       contents: read
       actions: read
     uses: ./.github/workflows/ci.yml
+    # (the libraries and the Rust dependencies the downloads carry built from their sources,
+    # nothing taken from what a run before kept: ci.yml's caches of them)
+    with:
+      fresh: true
 
   github-release:
     timeout-minutes: 15

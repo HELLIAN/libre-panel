@@ -73,6 +73,36 @@ def test_the_release_fetches_before_it_builds_and_checks_the_built_folder():
     assert "if:" not in appimage[appimage.rindex("- name:", 0, check) : check]
 
 
+def test_a_release_builds_from_the_sources_alone_with_nothing_a_run_before_kept():
+    """The DLLs and the compiled Rust dependencies go into the downloads, and nothing pins what
+    a run before kept of them (where fetch_tools.py holds a kept file to its SHA-256): a
+    release's run of ci.yml ("fresh", which release.yml passes) restores and saves neither
+    cache, and builds both. Elsewhere inputs.fresh is not there, which reads as false."""
+    release = read(".github", "workflows", "release.yml")
+    assert "uses: ./.github/workflows/ci.yml\n" in job(release, "app")
+    assert re.search(r"\n    with:\n      fresh: true\n", job(release, "app"))
+    ci = read(".github", "workflows", "ci.yml")
+    head = ci[: ci.index("\njobs:")]
+    called = head[head.index("\n  workflow_call:\n") :]
+    assert "\n    inputs:\n      fresh:\n" in called
+    fresh = called[called.index("      fresh:\n") :]
+    assert "        type: boolean\n        default: false\n" in fresh
+    names = re.findall(r"^  ([a-z][a-z0-9-]*):\n", ci[ci.index("\njobs:") :], re.M)
+    for name in names:
+        for step in job(ci, name).split("\n      - "):
+            cached = re.search(r"uses: actions/cache/(restore|save)@v5", step)
+            if cached and ("rust/target/" in step or "/libs-built\n" in step):
+                condition = re.search(r"^        if: (.+)$", step, re.M)
+                assert condition and "!inputs.fresh" in condition[1], (name, step)
+            if "  python tools/ci_deps.py" in step or "run: python packaging/windows/b" in step:
+                condition = re.search(r"^        if: (.+)$", step, re.M)[1]
+                assert "inputs.fresh" in condition, (name, step)
+    # (the build runs where "fresh" is set, whatever a restore it skipped would have said)
+    for step in job(ci, "rust-windows").split("\n      - "):
+        if "run: python packaging/windows/build_libs.py" in step:
+            assert "(inputs.fresh || steps.libs-built.outputs.cache-hit != 'true')" in step
+
+
 def test_the_setup_and_the_appimage_are_proven_with_the_same_check():
     installer = read("packaging", "windows", "test_installer.py")
     assert "check_tools.py" in installer and '"--tools"' in installer
@@ -106,6 +136,85 @@ def test_the_downloads_carry_the_notice_that_names_their_sources():
     assert "cp NOTICE.md libre-panel-rust/licenses/" in job(ci, "rust-windows")  # Windows
     assert "cp LICENSE README.md NOTICE.md dist/libre-panel/" in job(ci, "appimage")  # Linux
     assert 'cp NOTICE.md "$app/licenses/"' in job(ci, "appimage")
+
+
+def test_the_libraries_built_on_windows_are_kept_between_runs_and_put_in_place_either_way():
+    """libjpeg-turbo, libwebp and FreeType come out the same every run: a run keeps the DLLs
+    packaging/windows/build_libs.py built, under a key of the sources' archives, the script and
+    the runner's image, and builds them only where that key was missed. What the later steps
+    need (the DLLs where they look, the PATH, LP_LIBJPEG and the others, the licences from the
+    unpacked sources) happens on a hit too."""
+    steps = job(read(".github", "workflows", "ci.yml"), "rust-windows").split("\n      - ")
+
+    def step(text):
+        return next(i for i, step in enumerate(steps) if text in step)
+
+    sources = step("name: The sources of libjpeg-turbo 3.2.0, libwebp 1.6.0 and FreeType")
+    key, restore = step("id: libs-key"), step("id: libs-built")
+    built = step("python packaging/windows/build_libs.py")
+    save = next(i for i in range(restore + 1, len(steps)) if "libs-built\n" in steps[i]
+                and "actions/cache/save@v5" in steps[i])  # fmt: skip
+    placed = step('cp -r "$RUNNER_TEMP/libs-built/." "$RUNNER_TEMP/libs/"')
+    folder = step("name: libre-panel to try on a PC (Windows)")
+    assert sources < key < restore < built < save < placed < folder
+    assert (
+        "tar -xzf jpeg.tar.gz && tar -xzf webp.tar.gz && tar -xzf freetype.tar.gz"
+        in (steps[sources])
+    )
+    assert "sha256sum jpeg.tar.gz webp.tar.gz freetype.tar.gz" in steps[key]
+    assert 'echo "key=libs-built-$RUNNER_OS-$ImageOS-$sources"' in steps[key]
+    cache_key = (
+        "key: ${{ steps.libs-key.outputs.key }}-${{ hashFiles('packaging/windows/build_libs.py') }}"
+    )
+    assert "actions/cache/restore@v5" in steps[restore]
+    for i in (restore, save):
+        assert cache_key in steps[i] and "restore-keys" not in steps[i]
+    assert "if: ${{ runner.os == 'Windows' && !inputs.fresh }}\n" in steps[restore]
+    assert (
+        "if: ${{ runner.os == 'Windows' && (inputs.fresh || "
+        "steps.libs-built.outputs.cache-hit != 'true') }}\n"
+    ) in steps[built]
+    assert (
+        "if: ${{ runner.os == 'Windows' && !inputs.fresh && "
+        "steps.libs-built.outputs.cache-hit != 'true' }}\n"
+    ) in steps[save]
+    for i in (sources, key, restore, placed):
+        assert "cache-hit" not in steps[i].split("\n", 2)[1]
+    for line in ('>> "$GITHUB_PATH"', 'echo "LP_LIBJPEG=', 'echo "LP_LIBWEBPMUX=',
+                 "ls -l jpeg/Release/*.dll webp/Release/*.dll freetype/Release/*.dll"):  # fmt: skip
+        assert line in steps[placed], line
+    # (the commands are the script's alone, so that its hash stands for them)
+    assert not any("cmake" in step for step in steps)
+
+
+def test_the_windows_libraries_are_built_each_in_its_folder_and_copied_where_ci_keeps_them(
+    tmp_path,
+):
+    build_libs = load("build_libs_wiring", PACKAGING / "windows" / "build_libs.py")
+    sources, out, ran = tmp_path / "libs", tmp_path / "libs-built", []
+
+    def run(command, cwd=None, **kwargs):
+        ran.append(command)
+        if command[:2] == ["cmake", "--build"]:
+            release = sources / command[2] / "Release"
+            release.mkdir(parents=True)
+            for name in {"jpeg": ["jpeg62"], "webp": ["libwebp", "libsharpyuv"],
+                         "freetype": ["freetype"]}[command[2]]:  # fmt: skip
+                (release / f"{name}.dll").write_bytes(b"MZ " + name.encode())
+            (release / "unused.lib").write_bytes(b"")
+        return subprocess.CompletedProcess(command, 0, stdout="-- SIMD extensions: AVX2\n")
+
+    copied = build_libs.build(sources, out, run)
+    assert ran[0][:3] == ["choco", "install", "nasm"]
+    assert [command[2] for command in ran if command[:2] == ["cmake", "--build"]] == [
+        "jpeg", "webp", "freetype"
+    ]  # fmt: skip
+    assert ["-S", "libjpeg-turbo-3.2.0", "-B", "jpeg"] == ran[1][1:5]
+    assert sorted(path.relative_to(out).as_posix() for path in copied) == [
+        "freetype/Release/freetype.dll", "jpeg/Release/jpeg62.dll",
+        "webp/Release/libsharpyuv.dll", "webp/Release/libwebp.dll",
+    ]  # fmt: skip
+    assert (out / "jpeg" / "Release" / "jpeg62.dll").read_bytes() == b"MZ jpeg62"
 
 
 def test_the_fetched_tools_go_next_to_the_program_under_the_name_the_app_looks_for():

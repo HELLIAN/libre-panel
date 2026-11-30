@@ -50,6 +50,16 @@ programs are built; rustfmt, clippy and the crates' own tests run beside them in
 `rust-check`). On `main` a commit that already passed on another branch is not run again. A
 new top-level folder needs its line in the map (`tests/test_ci_jobs.py` says so).
 
+CI keeps between runs what comes out the same every time, each under a key of everything that
+could change it, and takes it only where that key is the same: the programs
+`packaging/fetch_tools.py` downloads; on Windows the sources of libjpeg-turbo, libwebp and
+FreeType and the DLLs `packaging/windows/build_libs.py` builds of them (a change of that script,
+of the sources or of the runner's Windows image builds them anew); and the Rust dependencies as
+the jobs `rust-linux` and `rust-windows` compiled them, without the workspace's own crates
+(`tools/ci_deps.py`; a new `rust/Cargo.lock`, compiler or runner image compiles them anew). A
+release's run takes neither the libraries nor the dependencies from a run before: it builds
+them from their sources (`docs/RELEASING.md`).
+
 Please keep pull requests focused, add tests for behaviour changes, and run the
 checks above. By contributing you agree that your work is licensed under
 GPL-3.0-or-later.

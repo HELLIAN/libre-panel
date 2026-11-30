@@ -102,8 +102,10 @@ zip, the AppImage started with and without a tray, the Linux archive unpacked an
 from) and the wheels for pip and pipx (packaging/platform_wheel.py: the Rust app as the
 downloads carry it, for Linux and for Windows), each installed into an environment of its own
 and tried. The downloads and the wheels are the Rust app's, not the Python package's own wheel or
-source (pip would make the Python app of them). Only when all of that passed, it publishes
-the GitHub Release with all files and `SHA256SUMS`, the SHA-256 of each (the
+source (pip would make the Python app of them). A release's run builds the Windows libraries
+(libjpeg-turbo, libwebp, FreeType) and the Rust dependencies from their sources, taking nothing
+that CI keeps of them between runs (`ci.yml`'s input `fresh`, which `release.yml` passes).
+Only when all of that passed, it publishes the GitHub Release with all files and `SHA256SUMS`, the SHA-256 of each (the
 app's *Update to* checks its download against it), its notes taken from the
 CHANGELOG section (a hotfix's, such as 0.9.1's, followed by the sections down to
 the release it fixes, and a candidate's, such as 0.9.5rc3's, by those of the

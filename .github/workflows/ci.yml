@@ -10,8 +10,16 @@ on:
     # folder, and a run for it would first wait for someone's approval (a bot opened the pull
     # request) and then take half an hour: such a pull request, and its merge, run nothing.
     paths-ignore: ["community/themes/**"]
-  # (release.yml: the downloads of a release are those this workflow builds and tries)
+  # (release.yml: the downloads of a release are those this workflow builds and tries, with
+  # "fresh": the libraries and the Rust dependencies those downloads carry built from their
+  # sources, nothing taken from a run before, as nothing pins what such a run kept; elsewhere
+  # inputs.fresh is not there, which reads as false)
   workflow_call:
+    inputs:
+      fresh:
+        description: "Build everything from its sources, nothing a run before kept"
+        type: boolean
+        default: false
   # by hand: "quick" builds and packages the downloads and tries them, without the test suites
   # and the Rust comparisons (an hour on Windows): to see a change of the packaging in minutes;
   # "answers" runs the comparisons without holding them to their snapshots (tests/golden),
@@ -365,6 +373,32 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev
+      # The dependencies as a run before compiled them (this step, its key's and the last two
+      # of the job; to be left out, all four go): cargo's downloads and rust/target, keyed by
+      # the job, the system, its image, the compiler and rust/Cargo.lock (not in rust-check,
+      # which nothing waits for: its own entries would double what the caches weigh),
+      # so that a new lock, compiler or image starts anew; exact keys only, saved only where the
+      # key was missed, so it never grows. Without the workspace's own crates (tools/ci_deps.py
+      # takes them out before it is saved): those are built from the checkout every time, and
+      # cargo takes a dependency from it only where its fingerprint is the same. Not for a
+      # release ("fresh"): its programs are built from the sources alone.
+      - name: The compiler and the image (the key of the compiled dependencies)
+        id: rust-key
+        shell: bash
+        run: |
+          compiler=$(rustc -V | cut -d' ' -f2,3 | tr -d '(' | tr ' ' '-')
+          echo "key=rust-deps-$GITHUB_JOB-$RUNNER_OS-$ImageOS-$compiler" >> "$GITHUB_OUTPUT"
+      - name: The dependencies as a run before compiled them
+        if: ${{ !inputs.fresh }}
+        id: rust-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            rust/target/
+          key: ${{ steps.rust-key.outputs.key }}-${{ hashFiles('rust/Cargo.lock') }}
       # (only what the comparisons and the downloads take: the crates' form, lints and own
       # tests are the job rust-check's, beside this one)
       - name: Build the crates
@@ -437,52 +471,62 @@ jobs:
             https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz
           get freetype.tar.gz e61b31ab26358b946e767ed7eb7f4bb2e507da1cfefeb7a8861ace7fd5c899a1 \
             https://download.savannah.gnu.org/releases/freetype/freetype-2.14.3.tar.gz
+          # (unpacked whether the libraries are built or kept: the downloads carry their licences)
+          tar -xzf jpeg.tar.gz && tar -xzf webp.tar.gz && tar -xzf freetype.tar.gz
       - name: Kept for the runs after (Windows)
         if: runner.os == 'Windows' && steps.libs-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: ${{ runner.temp }}/libs-cache
           key: libs-${{ runner.os }}-libjpeg-turbo-3.2.0-libwebp-1.6.0-freetype-2.14.3
-      - name: libjpeg-turbo 3.2.0 and libwebp 1.6.0 for the comparisons (Windows)
+      # The libraries as a run before built them (packaging/windows/build_libs.py: the same DLLs
+      # every time, two minutes to build), keyed by what could change them: the sources' archives
+      # (their bytes, which the step above checked against the pinned SHA-256), the script's
+      # commands and the runner's image (ImageOS: a new Windows image brings a new Visual Studio;
+      # not ImageVersion, which changes weekly and is rolled out over days, so that a run's two
+      # jobs could keep two keys). Exact keys only; saved where the key was missed, so a stale
+      # build is never taken. To build anew by hand: any change of the script. Not for a release
+      # ("fresh"): the DLLs its downloads carry are built from the sources checked above.
+      - name: The key of the built libraries (Windows)
+        if: runner.os == 'Windows'
+        id: libs-key
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/libs"
+          sources=$(sha256sum jpeg.tar.gz webp.tar.gz freetype.tar.gz | sha256sum | cut -c1-16)
+          echo "key=libs-built-$RUNNER_OS-$ImageOS-$sources" >> "$GITHUB_OUTPUT"
+      - name: The libraries a run before built (Windows)
+        if: ${{ runner.os == 'Windows' && !inputs.fresh }}
+        id: libs-built
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/libs-built
+          key: ${{ steps.libs-key.outputs.key }}-${{ hashFiles('packaging/windows/build_libs.py') }}
+      - name: libjpeg-turbo 3.2.0, libwebp 1.6.0 and FreeType 2.14.3 built (Windows)
+        if: ${{ runner.os == 'Windows' && (inputs.fresh || steps.libs-built.outputs.cache-hit != 'true') }}
+        shell: bash
+        run: python packaging/windows/build_libs.py "$RUNNER_TEMP/libs" "$RUNNER_TEMP/libs-built"
+      - name: The built libraries kept for the runs after (Windows)
+        if: ${{ runner.os == 'Windows' && !inputs.fresh && steps.libs-built.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ runner.temp }}/libs-built
+          key: ${{ steps.libs-key.outputs.key }}-${{ hashFiles('packaging/windows/build_libs.py') }}
+      # (built or kept: where the steps after take them, beside their sources and licences)
+      - name: libjpeg-turbo, libwebp and FreeType for the comparisons and the app (Windows)
         if: runner.os == 'Windows'
         shell: bash
         run: |
           python -c "from PIL import features as f; print('Pillow has libjpeg-turbo', f.version_feature('libjpeg_turbo'), 'and libwebp', f.version_module('webp'))"
-          choco install nasm -y --no-progress > /dev/null
-          export PATH="$PATH:/c/Program Files/NASM"
+          cp -r "$RUNNER_TEMP/libs-built/." "$RUNNER_TEMP/libs/"
           cd "$RUNNER_TEMP/libs"
-          tar -xzf jpeg.tar.gz && tar -xzf webp.tar.gz
-          # (CMake builds with the newest Visual Studio the runner has, and says which)
-          cmake -S libjpeg-turbo-3.2.0 -B jpeg -A x64 \
-            -DENABLE_STATIC=OFF -DWITH_TURBOJPEG=OFF -DREQUIRE_SIMD=ON > jpeg.log
-          grep -h -E "^-- (Building for|SIMD extensions)" jpeg.log || true
-          cmake --build jpeg --config Release --parallel > /dev/null
-          cmake -S libwebp-1.6.0 -B webp -A x64 -DBUILD_SHARED_LIBS=ON \
-            -DWEBP_BUILD_ANIM_UTILS=OFF -DWEBP_BUILD_CWEBP=OFF -DWEBP_BUILD_DWEBP=OFF \
-            -DWEBP_BUILD_GIF2WEBP=OFF -DWEBP_BUILD_IMG2WEBP=OFF -DWEBP_BUILD_VWEBP=OFF \
-            -DWEBP_BUILD_WEBPINFO=OFF -DWEBP_BUILD_WEBPMUX=OFF -DWEBP_BUILD_EXTRAS=OFF > /dev/null
-          cmake --build webp --config Release --parallel > /dev/null
-          ls jpeg/Release/*.dll webp/Release/*.dll
+          ls -l jpeg/Release/*.dll webp/Release/*.dll freetype/Release/*.dll
           # (libwebp's DLLs find each other, and libsharpyuv, on the PATH)
           cygpath -w "$PWD/webp/Release" >> "$GITHUB_PATH"
           echo "LP_LIBJPEG=$(cygpath -w "$PWD/jpeg/Release/jpeg62.dll")" >> "$GITHUB_ENV"
           echo "LP_LIBWEBP=$(cygpath -w "$PWD/webp/Release/libwebp.dll")" >> "$GITHUB_ENV"
           echo "LP_LIBWEBPDEMUX=$(cygpath -w "$PWD/webp/Release/libwebpdemux.dll")" >> "$GITHUB_ENV"
           echo "LP_LIBWEBPMUX=$(cygpath -w "$PWD/webp/Release/libwebpmux.dll")" >> "$GITHUB_ENV"
-      # Windows has no FreeType of its own and Pillow's is built into it: libre-panel.exe draws
-      # its letters with this one, the version Pillow 13.0 has (the letters' comparisons with
-      # Pillow do not run with it yet: docs/RUST.md, R2)
-      - name: FreeType 2.14.3 for libre-panel.exe (Windows)
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          cd "$RUNNER_TEMP/libs"
-          tar -xzf freetype.tar.gz
-          cmake -S freetype-2.14.3 -B freetype -A x64 -DBUILD_SHARED_LIBS=ON \
-            -DFT_DISABLE_ZLIB=ON -DFT_DISABLE_BZIP2=ON -DFT_DISABLE_PNG=ON \
-            -DFT_DISABLE_HARFBUZZ=ON -DFT_DISABLE_BROTLI=ON > /dev/null
-          cmake --build freetype --config Release --parallel > /dev/null
-          ls freetype/Release/*.dll
       # the programs for the job rust-compare (with Linux's engine, Windows' libraries): in a
       # tar, which keeps the executable bits that an artifact's zip would lose
       - name: The programs for the comparisons
@@ -591,6 +635,23 @@ jobs:
           name: libre-panel-rust-app
           path: libre-panel-rust
           retention-days: 7
+      # (where the key was missed, once every step above is done with the programs)
+      - name: Only the dependencies kept for the runs after
+        if: ${{ !inputs.fresh && steps.rust-cache.outputs.cache-hit != 'true' }}
+        shell: bash
+        run: |
+          python tools/ci_deps.py rust
+          du -sh rust/target ~/.cargo/registry/index ~/.cargo/registry/cache || true
+      - name: The dependencies kept for the runs after
+        if: ${{ !inputs.fresh && steps.rust-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            rust/target/
+          key: ${{ steps.rust-key.outputs.key }}-${{ hashFiles('rust/Cargo.lock') }}
 
   rust-windows:
     # rust-linux's steps (the alias of its anchor &rust-build) on Windows: what waits for
@@ -732,19 +793,21 @@ jobs:
       # recorded, as digests, and what the cases were made of) and against Pillow and Python's
       # library, in three parts of about the same time:
       # the drawing's (two thirds of it all) in two by the tests' names, one "-k" the other's
-      # "not", so that a new test is in one of them; the other crates' in the third
+      # "not", so that a new test is in one of them; the other crates' in the third. (The
+      # download cards' two tests, a minute on Windows, went to the first: the second took
+      # 8.1 minutes there, the first and the third 6.6.)
       - name: The crates compared (1 of 3)
         if: matrix.part == 'crates-1'
         env:
           LP_GOLDEN_OUT: ${{ runner.temp }}/golden  # (the answers, as golden.py keeps them)
           LP_GOLDEN: ${{ inputs.answers && 'record' || '' }}
-        run: python -u -X faulthandler -m pytest -v -rfE --durations=20 tests/test_rust_render.py -k "fan or moving or countdown"
+        run: python -u -X faulthandler -m pytest -v -rfE --durations=20 tests/test_rust_render.py -k "fan or moving or countdown or download_cards"
       - name: The crates compared (2 of 3)
         if: matrix.part == 'crates-2'
         env:
           LP_GOLDEN_OUT: ${{ runner.temp }}/golden
           LP_GOLDEN: ${{ inputs.answers && 'record' || '' }}
-        run: python -u -X faulthandler -m pytest -v -rfE --durations=20 tests/test_rust_render.py -k "not (fan or moving or countdown)"
+        run: python -u -X faulthandler -m pytest -v -rfE --durations=20 tests/test_rust_render.py -k "not (fan or moving or countdown or download_cards)"
       - name: The crates compared (3 of 3)
         if: matrix.part == 'crates-3'
         env:

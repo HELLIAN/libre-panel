@@ -223,6 +223,11 @@ def test_the_crates_comparisons_are_split_into_parts_each_test_in_one():
     first, second, third = (run for _, _, run in parts)
     chosen = re.search(r'tests/test_rust_render\.py -k "(.+)"$', first)[1]
     assert second.endswith(f'tests/test_rust_render.py -k "not ({chosen})"')
+    # (each word of the first half's names a test there: a renamed test moves no time unseen)
+    render = (ROOT / "tests" / "test_rust_render.py").read_text(encoding="utf-8")
+    names = re.findall(r"^def (test_\w+)", render, re.M)
+    for word in set(re.findall(r"\w+", chosen)) - {"or", "and", "not"}:
+        assert any(word in name for name in names), word
     files = re.findall(r"tests/(\w+\.py)", third)
     assert len(files) == len(set(files)) and "test_rust_render.py" not in files
     elsewhere = {"test_rust_render.py", "test_rust_app.py", "test_rust_plugins.py",
@@ -311,3 +316,68 @@ def test_the_rust_code_is_checked_beside_the_builds_and_no_check_is_dropped():
     assert "rust/web" not in build and "rustup component add" not in build
     assert "        run: cargo build --release\n" in build
     assert "rust-check" not in "".join(re.findall(r"^    needs: (.+)$", ci, re.M))
+
+
+def test_the_compiled_dependencies_are_kept_whole_and_without_the_workspace_s_own_crates():
+    """What is compiled of the dependencies is kept between runs (cargo's downloads and
+    rust/target) in the builds, which the comparisons wait for (not in rust-check, which nothing
+    waits for), under a key of the job, the system, its image, the compiler and rust/Cargo.lock,
+    restored before cargo and saved after the folder's last use, only where the key was missed
+    (so that it never grows), and without a crate of the workspace's: those are always built
+    anew. A release's run ("fresh") neither restores nor saves it: see test_packaging_wiring."""
+    ci = WORKFLOW.read_text(encoding="utf-8")
+    paths = ("~/.cargo/registry/index/", "~/.cargo/registry/cache/", "~/.cargo/git/db/",
+             "rust/target/")  # fmt: skip
+    key = "key: ${{ steps.rust-key.outputs.key }}-${{ hashFiles('rust/Cargo.lock') }}"
+    steps = job(ci, "rust-linux").split("\n      - ")
+    restore = next(i for i, step in enumerate(steps) if "id: rust-cache" in step)
+    prune, save = (i for i, step in enumerate(steps) if "steps.rust-cache.outputs" in step)
+    built = next(i for i, step in enumerate(steps) if "cargo build --release\n" in step)
+    assert restore - 1 == next(i for i, step in enumerate(steps) if "id: rust-key" in step)
+    assert restore < built < prune == save - 1 == len(steps) - 2
+    assert not any("rust/target" in step for step in steps[save + 1 :])
+    assert "uses: actions/cache/restore@v5" in steps[restore]
+    assert "uses: actions/cache/save@v5" in steps[save]
+    for i in (restore, save):
+        assert all(f"            {path}\n" in steps[i] for path in paths)
+        assert key in steps[i] and "restore-keys" not in steps[i]
+    for i in (prune, save):
+        assert "steps.rust-cache.outputs.cache-hit != 'true'" in steps[i]
+    assert "python tools/ci_deps.py rust\n" in steps[prune]
+    assert 'echo "key=rust-deps-$GITHUB_JOB-$RUNNER_OS-$ImageOS-$compiler"' in steps[restore - 1]
+    for name in ("rust-check", "rust-compare-linux", "engine"):
+        assert "rust-cache" not in job(ci, name) and "ci_deps" not in job(ci, name), name
+
+
+def test_only_the_dependencies_are_left_in_the_target_folder_that_ci_keeps(tmp_path):
+    spec = importlib.util.spec_from_file_location("ci_deps", ROOT / "tools" / "ci_deps.py")
+    ci_deps = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ci_deps)
+    metadata = {"packages": [
+        {"name": "lp-render", "targets": [
+            {"name": "lp_render", "kind": ["lib"]},
+            {"name": "build-script-build", "kind": ["custom-build"]},
+        ]},
+        {"name": "lp-check", "targets": [{"name": "lp-check", "kind": ["bin"]},
+                                         {"name": "frames", "kind": ["test"]}]},
+    ]}  # fmt: skip
+    own = ci_deps.own_names(metadata)
+    assert {"lp-render", "lp_render", "lp-check", "lp_check", "frames"} <= own
+    assert "build-script-build" not in own
+    release = tmp_path / "release"
+    for name in ("lp-check", "lp-check.d", "incremental/lp_render-0123456789abcdef/x",
+                 "deps/liblp_render-0123456789abcdef.rlib", "deps/lp_check-0123456789abcdef.exe",
+                 "deps/frames-0123456789abcdef", "build/lp-render-0123456789abcdef/out/x",
+                 ".fingerprint/lp-check-0123456789abcdef/bin-lp-check",
+                 "deps/libserde-0123456789abcdef.rlib", "deps/serde-0123456789abcdef.d",
+                 "build/serde-0123456789abcdef/build-script-build",
+                 ".fingerprint/serde-0123456789abcdef/lib-serde",
+                 "deps/libreplace-0123456789abcdef.rlib"):  # fmt: skip
+        (release / name).parent.mkdir(parents=True, exist_ok=True)
+        (release / name).write_bytes(b"")
+    gone = {path.relative_to(release).as_posix() for path in ci_deps.own_entries(release, own)}
+    assert gone == {"lp-check", "lp-check.d", "incremental",
+                    "deps/liblp_render-0123456789abcdef.rlib",
+                    "deps/lp_check-0123456789abcdef.exe", "deps/frames-0123456789abcdef",
+                    "build/lp-render-0123456789abcdef",
+                    ".fingerprint/lp-check-0123456789abcdef"}  # fmt: skip
