@@ -76,6 +76,11 @@
   keeps a clock's *digits seconds* between 0.01 and 1, where the digits move; *Light* on an
   icon and *Acrylic* on a module say where they show (the weather's icons, a module's
   lettering). A theme that has such values looks as before.
+- **The log says what further tries to reach a panel met.** A panel that stopped answering was
+  one line in the log ("panel not available: … (retrying in the background)"), and nothing
+  until it came back, whatever the tries in between met. A try that fails for another reason
+  than the one last said now writes it ("panel still not available: …"), a few times at most;
+  a panel that is simply not plugged in is one line, as before.
 
 **Fixed**
 - **A config.toml that still asks for LibreHardwareMonitor inside Libre Panel has its

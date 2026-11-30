@@ -39,6 +39,27 @@ use crate::switch::{self, Blend};
 const BACKOFF_S: [f64; 5] = [1.0, 2.0, 5.0, 10.0, 30.0];
 /// ... and one that restarts to clear its hung decoder, after so long
 const RESTART_RETRY_S: f64 = 1.0;
+/// while a panel stays away, so many further reasons are written to the log (each try's where
+/// it is another than the last said): a reason that changes with every try must not fill it
+const MORE_REASONS: u32 = 5;
+
+/// What a failed try of the panel writes to the log. The first of a run says that it is tried
+/// again in the background. A later try says its reason only where it is another than the one
+/// last `said`, and only `MORE_REASONS` times in a run (`more` counts them): a panel that
+/// stopped answering and does not come back shows in the log what each new try met (issue 54
+/// on GitHub: a MAJESTY that hung, and nothing after the first line), and one that is simply
+/// not plugged in is one line, as before.
+fn failure_line(failures: u32, why: &str, said: &str, more: u32) -> Option<String> {
+    if failures == 0 {
+        Some(format!(
+            "panel not available: {why} (retrying in the background)"
+        ))
+    } else if why != said && more < MORE_REASONS {
+        Some(format!("panel still not available: {why}"))
+    } else {
+        None
+    }
+}
 /// config.toml is looked at this often
 const WATCH_S: f64 = 1.0;
 /// a video panel's frame rate while a game runs, where [modes.game] names none
@@ -258,6 +279,9 @@ pub struct MainLoop {
     /// how often the panel failed in a row, and when it is tried again
     failures: u32,
     retry_at: f64,
+    /// the reason of a failed try last written to the log, and how many more of this run were
+    said_why: String,
+    said_more: u32,
     /// why the one frame asked for (`run --once`) could not be shown: the loop ends with it
     pub fatal: Option<String>,
     /// what is wrong with the theme that cannot be shown, where it is there (`instead`)
@@ -630,6 +654,8 @@ impl MainLoop {
             panel: None,
             failures: 0,
             retry_at: 0.0,
+            said_why: String::new(),
+            said_more: 0,
             fatal: None,
             missing_why: String::new(),
             had_panel: false,
@@ -1139,10 +1165,13 @@ impl MainLoop {
             self.fatal = Some(why.to_string());
             return;
         }
-        if self.failures == 0 {
-            say(&format!(
-                "panel not available: {why} (retrying in the background)"
-            ));
+        if let Some(line) = failure_line(self.failures, why, &self.said_why, self.said_more) {
+            say(&line);
+            self.said_more = match self.failures {
+                0 => 0,
+                _ => self.said_more + 1,
+            };
+            self.said_why = why.to_string();
         }
         if let Ok(mut status) = self.status.lock() {
             status.detail = why.to_string();
@@ -2619,6 +2648,37 @@ fn frames_a_second(
         .max(1);
     }
     fps.max(1)
+}
+
+#[cfg(test)]
+mod failure_tests {
+    use super::*;
+
+    #[test]
+    fn a_panel_that_stays_away_says_each_new_reason_and_not_the_same_one_again() {
+        let first = failure_line(0, "no panel found", "", 0);
+        assert_eq!(
+            first.as_deref(),
+            Some("panel not available: no panel found (retrying in the background)")
+        );
+        // (not plugged in: the same answer at every try is one line)
+        assert_eq!(failure_line(1, "no panel found", "no panel found", 0), None);
+        assert_eq!(
+            failure_line(40, "no panel found", "no panel found", 0),
+            None
+        );
+        // (another answer at a later try is said)
+        let next = failure_line(3, "COM4 does not answer", "serial write failed", 0);
+        assert_eq!(
+            next.as_deref(),
+            Some("panel still not available: COM4 does not answer")
+        );
+        // (and one that changes with every try does not fill the log)
+        assert!(failure_line(9, "try 9", "try 8", MORE_REASONS - 1).is_some());
+        assert_eq!(failure_line(9, "try 9", "try 8", MORE_REASONS), None);
+        // (a new run of failures begins with the first line again, whatever was said before)
+        assert!(failure_line(0, "x", "x", MORE_REASONS).is_some());
+    }
 }
 
 #[cfg(test)]
