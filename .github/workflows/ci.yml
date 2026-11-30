@@ -721,6 +721,11 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then
             mv win-libs "$RUNNER_TEMP/libs"
             libs="$RUNNER_TEMP/libs"
+            # (the FreeType the download carries, beside the programs as there: a runner is an
+            # administrator, and with those rights the app takes a library only from its own
+            # folder, Windows' or one only administrators may change, never from a folder of
+            # the PATH that others may write, where some other program's FreeType would do)
+            cp "$libs/freetype/Release/freetype.dll" rust/target/release/
             # (libwebp's DLLs find each other, and libsharpyuv, on the PATH)
             cygpath -w "$libs/webp/Release" >> "$GITHUB_PATH"
             echo "LP_LIBJPEG=$(cygpath -w "$libs/jpeg/Release/jpeg62.dll")" >> "$GITHUB_ENV"

@@ -228,5 +228,5 @@ def test_what_only_the_tests_and_developers_set_is_read_through_the_gate():
     assert past == {}
     python = (ROOT / "src" / "libre_panel").rglob("*.py")
     asked = r"os\.environ(?:\.get)?[(\[]\s*\"(\w+)\""
-    said = {name for path in python for name in re.findall(asked, path.read_text())}
+    said = {name for path in python for name in re.findall(asked, path.read_text(encoding="utf-8"))}
     assert "LIBRE_PANEL_HOME" in said and not (said - {"LP_TEST_RIGHTS"}) & GATED
