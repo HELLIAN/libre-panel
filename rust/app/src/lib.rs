@@ -1730,8 +1730,10 @@ fn own_handles() {
 }
 
 pub fn main(default: &str) -> ExitCode {
-    // (the libraries the program carries are found where it carries them: lp_rights::library)
-    lp_devices::rights::library::search_safely();
+    // (the libraries the program carries are found where it carries them: lp_rights::library;
+    // with the highest rights on Windows no library looked for on PATH and no junction of a
+    // user's followed, which the log says where Windows cannot: logs::to_file)
+    lp_devices::rights::at_start();
     own_handles();
     logs::log_panics();
     let mut args: Vec<String> = std::env::args().skip(1).collect();

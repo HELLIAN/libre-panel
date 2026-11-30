@@ -154,8 +154,16 @@
   from its own folder, Windows' and folders only administrators may change, starts the
   program it checked and not one a link was switched to afterwards, writes the picture file
   only into a folder only administrators may change (*Settings → Overview* says when it does
-  not), and keeps the task file and the update in its own folder. Without administrator
-  rights nothing changes.
+  not), and keeps the task file and the update in its own folder. A folder in Program Files
+  or Windows counts as one only administrators may change only where neither it nor a folder
+  above it lets anyone else change it, as its owner and permissions say: `C:\Windows\Temp`,
+  where every user may write, and a folder an installer opened to all no longer do. On a
+  Windows that can (Microsoft names Windows 11), no junction that a program without the rights
+  laid in your settings folder is followed, so what Libre Panel writes there goes nowhere else;
+  where Windows cannot, the log says so once. Started as root through `sudo`, `doas` or
+  `pkexec`, it keeps its settings in root's own folder, not in the one of yours that `sudo -E`
+  named, and as root it writes its log and `config.toml` through no link laid at their names.
+  Without administrator rights nothing changes.
 - **A plugin's graph scrolls between readings.** `context.progress(now)` told a plugin's
   widget or screen 1 at every frame, because the app did not tell the plugin host when the
   last reading came. It now gives what the app's own graphs move by, from 0 to 1 between two

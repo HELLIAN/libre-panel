@@ -54,8 +54,12 @@ fn speak(home: &home::Home) {
 }
 
 fn main() {
-    // (with the highest rights on Windows no library is looked for on PATH: lp_rights::library)
-    lp_devices::rights::library::search_safely();
+    // (with the highest rights on Windows no library is looked for on PATH, and no junction a
+    // user made is followed: lp_rights::at_start)
+    lp_devices::rights::at_start();
+    if let Some(note) = lp_devices::rights::links_note() {
+        eprintln!("libre-panel-window: {note}");
+    }
     let mut url = None;
     let mut view = None;
     let mut args = std::env::args().skip(1);

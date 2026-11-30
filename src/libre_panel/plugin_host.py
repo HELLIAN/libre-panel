@@ -1245,6 +1245,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--clock-zero", type=float, default=None,
                         help="where the app's clock began on time.perf_counter's")  # fmt: skip
     args = parser.parse_args(argv)
+    # (with the highest rights on Windows no junction a user made is followed: it writes into
+    # the user's settings folder; said once the log is there)
+    from libre_panel import rights
+
+    links = rights.trust_links()
     if args.clock_zero is not None:  # (libre_panel.clock() is then the app's clock)
         libre_panel.count_from(args.clock_zero)
     # (a program a plugin starts gets the system's libraries, not the download's: bundled.py)
@@ -1257,6 +1262,8 @@ def main(argv: list[str] | None = None) -> int:
     # (the app puts each line into its own log: "<level>\t<logger>\t<message>")
     logging.basicConfig(stream=sys.stderr, level=logging.INFO,
                         format="%(levelname)s\t%(name)s\t%(message)s")  # fmt: skip
+    if links:
+        log.warning("%s", links)
     threading.Thread(target=_warm, name="plugin-warm", daemon=True).start()
     Host(channel, args.folder).serve()
     return 0

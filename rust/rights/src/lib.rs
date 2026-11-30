@@ -9,9 +9,10 @@
 //! - it starts a program (the engine, ffmpeg, PresentMon) and writes the panel's picture file
 //!   only in a folder that only administrators may change, and what it starts is the path that
 //!   was judged, its links followed ([`checked`]):
-//!   - Windows: Program Files and Windows (as the registry of the machine names them), and the
-//!     folder of the program itself with its `tools`: whoever may write there may replace Libre
-//!     Panel anyway;
+//!   - Windows: in Program Files or Windows (as the registry of the machine names them) where
+//!     neither it nor a folder above it lets anyone but an administrator change it, as its
+//!     owner and DACL say (acl.rs); and the folder of the program itself with its `tools`,
+//!     whoever may write there: they may replace Libre Panel anyway;
 //!   - elsewhere, as root: a file or folder that, with every folder above it, belongs to root
 //!     and that nobody else may write to (a folder anyone may write to with the sticky bit, as
 //!     /tmp, keeps what is root's in it root's);
@@ -20,7 +21,12 @@
 //!   rights may have written it ([`environment_believed`], [`believed_var_os`]);
 //! - on Windows it loads a library only by its full path, from its own folder, Windows' system
 //!   folder or a safe folder on PATH, and never looks for one on PATH or in the current folder
-//!   (library.rs).
+//!   (library.rs); and each of its programs follows no junction that a program without the
+//!   rights made (in the user's settings folder, which it writes into: [`at_start`]);
+//! - elsewhere, as root that sudo, doas or pkexec started, the user's own folder that the
+//!   caller's environment names is not where it keeps its settings, root's own is
+//!   ([`home_believed`]), and the log and config.toml are not written through a link
+//!   ([`not_followed`]).
 //!
 //! Without those rights nothing is held back. A crate of its own so that every crate that
 //! reads the environment or loads a library (lp-text and lp-decode too, below lp-devices,
@@ -29,6 +35,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+pub mod acl;
 pub mod library;
 
 /// Whether this program runs with administrator rights (Windows) or as root (elsewhere).
@@ -196,15 +203,21 @@ fn machine_text(key: &str, name: &str) -> Option<String> {
     Some(String::from_utf16_lossy(&buffer[..end])).filter(|text| !text.is_empty())
 }
 
-/// protected_folders: Windows: the folders only administrators may change, the program's own
-/// among them.
+/// protected_folders: Windows: the folders a file must lie in to be used with the highest
+/// rights: the machine's (where only administrators may change it too: [`judged`]) and the
+/// program's own.
 pub fn protected_folders() -> Vec<PathBuf> {
     let mut folders = machine_folders();
-    if let Some(own) = program_folder() {
-        folders.push(own.join("tools"));
-        folders.push(own);
-    }
+    folders.extend(own_folders());
     folders
+}
+
+/// The folder of the program itself and its `tools`: what lies there may be used with the
+/// highest rights, whoever may change it. Whoever may write there may replace Libre Panel's
+/// own program, which is started with the rights anyway (autostart warns where that is a
+/// folder of the user's).
+fn own_folders() -> Vec<PathBuf> {
+    program_folder().map_or_else(Vec::new, |own| vec![own.join("tools"), own])
 }
 
 /// Windows: the machine's own folders that only administrators may change (Program Files and
@@ -280,7 +293,8 @@ pub fn inside(path: &Path, folders: &[PathBuf]) -> bool {
 }
 
 /// _safe: safe_place with the highest rights: on Windows inside `folders` (the protected
-/// ones), elsewhere belonging to root all the way up.
+/// ones), and, outside the program's own folder, where only administrators may change it and
+/// every folder above it (acl.rs); elsewhere belonging to root all the way up.
 pub fn safe(path: &Path, folders: &[PathBuf]) -> bool {
     judged(path, folders).is_some()
 }
@@ -295,7 +309,11 @@ pub fn judged(path: &Path, folders: &[PathBuf]) -> Option<PathBuf> {
         let _ = folders;
         root_only(&resolved, &[0])
     };
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    let safe = inside(&resolved, folders)
+        && (inside(&resolved, &own_folders())
+            || acl::administrators_only(&plain(resolved.clone())));
+    #[cfg(not(any(unix, windows)))]
     let safe = inside(&resolved, folders);
     safe.then(|| plain(resolved))
 }
@@ -374,6 +392,154 @@ pub fn which(name: &str, passed: &mut Vec<PathBuf>) -> Option<PathBuf> {
     None
 }
 
+/// What became of Windows' redirection trust at this program's start ([`at_start`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Links {
+    /// not asked for: without the highest rights, or not on Windows
+    Unasked,
+    /// on: this process follows no junction that a program without the rights made
+    Refused,
+    /// this Windows has none (SetProcessMitigationPolicy failed with this code): the start
+    /// went on, junctions followed as before
+    Followed(u32),
+}
+
+static LINKS: std::sync::OnceLock<Links> = std::sync::OnceLock::new();
+
+/// At the start of each program of the suite that can run with the highest rights (the app,
+/// its window and its tray icon, lp-panel; the engine does the same itself): no library looked
+/// for by its bare name on PATH or in the current folder ([`library::search_safely`]), and, with
+/// the rights on Windows, Windows' redirection trust enforced (RedirectionGuard): a junction
+/// that a program without the rights made is not followed by this process, so that one laid in
+/// the user's settings folder, which every program of the user's may write and Libre Panel
+/// writes into (config.toml, themes, the log, the AI agents' settings), leads no write of
+/// Libre Panel's elsewhere. Junctions an administrator made (Windows' own) and those made
+/// before a Windows that has it are followed as before; symbolic links (which ask for a right
+/// an ordinary user has only in Developer Mode) and hard links are not its question. Microsoft
+/// names it for Windows 11 (the spooler's setting from 22H2); where Windows has it not, the
+/// call fails, the start goes on, and the app's log says so once ([`links_note`]).
+pub fn at_start() -> Links {
+    library::search_safely();
+    *LINKS.get_or_init(|| guarded(cfg!(windows) && elevated(), trust_links))
+}
+
+/// What to do of redirection trust at the start: asked for (`trust`, the code of a failure)
+/// only with the highest rights on Windows (`high`), and what came of it; a failure is said,
+/// it stops nothing.
+fn guarded(high: bool, trust: impl FnOnce() -> Result<(), u32>) -> Links {
+    if !high {
+        return Links::Unasked;
+    }
+    match trust() {
+        Ok(()) => Links::Refused,
+        Err(code) => Links::Followed(code),
+    }
+}
+
+/// SetProcessMitigationPolicy(ProcessRedirectionTrustPolicy, EnforceRedirectionTrust).
+#[cfg(windows)]
+fn trust_links() -> Result<(), u32> {
+    use windows_sys::Win32::Foundation::GetLastError;
+    use windows_sys::Win32::System::Threading::{
+        ProcessRedirectionTrustPolicy, SetProcessMitigationPolicy,
+    };
+    // PROCESS_MITIGATION_REDIRECTION_TRUST_POLICY's flags: EnforceRedirectionTrust, the first
+    let enforce: u32 = 1;
+    // SAFETY: the policy's structure (one DWORD of flags) and its size
+    let done = unsafe {
+        SetProcessMitigationPolicy(
+            ProcessRedirectionTrustPolicy,
+            std::ptr::from_ref(&enforce).cast(),
+            size_of::<u32>(),
+        )
+    };
+    match done {
+        0 => Err(unsafe { GetLastError() }), // SAFETY: a call without arguments
+        _ => Ok(()),
+    }
+}
+
+#[cfg(not(windows))]
+fn trust_links() -> Result<(), u32> {
+    Ok(()) // (never asked: Windows' own)
+}
+
+/// What the log says once where redirection trust was asked for and Windows has none; none
+/// else.
+pub fn links_note() -> Option<String> {
+    note_of(*LINKS.get()?)
+}
+
+fn note_of(links: Links) -> Option<String> {
+    match links {
+        Links::Followed(code) => Some(format!(
+            "this Windows does not hold back junctions that programs without administrator \
+             rights made (redirection trust: error {code}); Libre Panel runs with the highest \
+             rights and follows them where it writes"
+        )),
+        Links::Unasked | Links::Refused => None,
+    }
+}
+
+/// Whether the variables that name the user's own folders, where Libre Panel keeps its
+/// settings and writes (LIBRE_PANEL_HOME, XDG_CONFIG_HOME, HOME), are taken as they are: on
+/// Windows always (with the rights it is the same user's own folder, whose links it does not
+/// follow: [`at_start`]); elsewhere where the environment is believed. As root that sudo,
+/// doas or pkexec started, they may name the caller's folder (`sudo -E`), where every program of
+/// the caller's may lay a link that leads a write of root's anywhere: root's own folder is
+/// used instead ([`own_home`]), as plain `sudo` gives it.
+pub fn home_believed() -> bool {
+    cfg!(windows) || environment_believed()
+}
+
+/// Elsewhere than on Windows: the home folder of the user this program runs as, as the
+/// system's users are listed (getpwuid), not as the environment says; none on Windows.
+pub fn own_home() -> Option<PathBuf> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        // SAFETY: a struct of pointers and numbers, all of which may be zero
+        let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
+        let mut buffer = vec![0 as libc::c_char; 16 << 10];
+        let mut found: *mut libc::passwd = std::ptr::null_mut();
+        // SAFETY: the entry and a buffer of the size given, which its texts point into
+        let code = unsafe {
+            libc::getpwuid_r(
+                libc::geteuid(),
+                &mut entry,
+                buffer.as_mut_ptr(),
+                buffer.len(),
+                &mut found,
+            )
+        };
+        if code != 0 || found.is_null() || entry.pw_dir.is_null() {
+            return None;
+        }
+        // SAFETY: a text in `buffer`, ending in a nul
+        let folder = unsafe { std::ffi::CStr::from_ptr(entry.pw_dir) };
+        let folder = PathBuf::from(std::ffi::OsStr::from_bytes(folder.to_bytes()));
+        Some(folder).filter(|folder| !folder.as_os_str().is_empty())
+    }
+    #[cfg(not(unix))]
+    {
+        None
+    }
+}
+
+/// `open` for a file Libre Panel writes by a name of its own into a folder that may be the
+/// user's (the log, config.toml's new text): with the highest rights elsewhere than on Windows
+/// a link at the last part of the path is not followed (O_NOFOLLOW), and the open fails rather
+/// than write with root's rights wherever the link leads. (A folder of the path that is a link
+/// is not this question: [`home_believed`]. On Windows a junction is: [`at_start`].)
+pub fn not_followed(open: &mut std::fs::OpenOptions) -> &mut std::fs::OpenOptions {
+    #[cfg(unix)]
+    if elevated() {
+        use std::os::unix::fs::OpenOptionsExt;
+        open.custom_flags(libc::O_NOFOLLOW);
+    }
+    open
+}
+
 #[cfg(test)]
 mod switch_tests {
     use super::*;
@@ -421,6 +587,60 @@ mod switch_tests {
         let path = std::env::var_os("PATH").filter(|path| !path.is_empty());
         assert_eq!(believed_var_os("PATH"), path.filter(|_| believed));
         assert_eq!(believed_var_os("LP_NO_SUCH_VARIABLE_OF_THE_TESTS"), None);
+    }
+
+    #[test]
+    fn redirection_trust_is_asked_for_only_with_the_rights_and_its_failure_stops_nothing() {
+        let never = || -> Result<(), u32> { panic!("not asked without the rights") };
+        assert_eq!(guarded(false, never), Links::Unasked);
+        assert_eq!(guarded(true, || Ok(())), Links::Refused);
+        // (where Windows has none: said once, and the start goes on)
+        assert_eq!(guarded(true, || Err(87)), Links::Followed(87));
+        assert!(note_of(Links::Followed(87)).is_some_and(|note| note.contains("error 87")));
+        assert_eq!(note_of(Links::Refused), None);
+        assert_eq!(note_of(Links::Unasked), None);
+        // (this program's own: on Windows as its rights are, elsewhere never asked)
+        let links = at_start();
+        assert_eq!(at_start(), links); // (once a program)
+        if !cfg!(windows) || !elevated() {
+            assert_eq!(links, Links::Unasked);
+            assert_eq!(links_note(), None);
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_turns_redirection_trust_on_where_it_has_it() {
+        use windows_sys::Win32::System::Threading::{
+            GetCurrentProcess, GetProcessMitigationPolicy, ProcessRedirectionTrustPolicy,
+        };
+        // (the call itself, as at the start with the rights; a runner is an administrator)
+        let done = trust_links();
+        let mut flags: u32 = 0;
+        // SAFETY: the policy's structure (one DWORD of flags) and its size
+        let read = unsafe {
+            GetProcessMitigationPolicy(
+                GetCurrentProcess(),
+                ProcessRedirectionTrustPolicy,
+                std::ptr::from_mut(&mut flags).cast(),
+                size_of::<u32>(),
+            )
+        };
+        match done {
+            Ok(()) => assert!(read != 0 && flags & 1 == 1, "{read} {flags:#x}"),
+            Err(code) => assert!(note_of(Links::Followed(code)).is_some(), "{code}"),
+        }
+    }
+
+    #[test]
+    fn the_folders_the_settings_are_kept_in_are_the_environments_where_it_is_believed() {
+        assert_eq!(home_believed(), cfg!(windows) || environment_believed());
+        // (root's own folder, as the system lists its users)
+        if cfg!(unix) {
+            assert!(own_home().is_some_and(|home| home.is_absolute()));
+        } else {
+            assert_eq!(own_home(), None);
+        }
     }
 
     #[test]
@@ -504,5 +724,29 @@ mod tests {
                 || !Path::new("/usr").exists()
         );
         assert!(!inside(Path::new("/usr/bin/env"), &[PathBuf::from("/var")]));
+    }
+
+    #[test]
+    fn with_the_highest_rights_a_link_at_the_end_of_a_path_written_is_not_followed() {
+        let own = std::env::temp_dir().join(format!("lp-not-followed-{}", std::process::id()));
+        std::fs::create_dir_all(&own).unwrap();
+        let (target, link) = (own.join("elsewhere"), own.join("libre-panel.log"));
+        std::fs::write(&target, b"kept").unwrap();
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let mut open = std::fs::OpenOptions::new();
+        let opened = not_followed(open.create(true).append(true)).open(&link);
+        // (with them it fails, and what the link leads to is as it was; without them the
+        // user's own link is followed, as always)
+        assert_eq!(opened.is_err(), elevated(), "{opened:?}");
+        drop(opened);
+        if elevated() {
+            assert_eq!(std::fs::read(&target).unwrap(), b"kept");
+        }
+        let plain = own.join("plain.log");
+        let mut open = std::fs::OpenOptions::new();
+        assert!(not_followed(open.create(true).append(true))
+            .open(&plain)
+            .is_ok());
+        std::fs::remove_dir_all(&own).unwrap();
     }
 }

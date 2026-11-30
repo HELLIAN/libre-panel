@@ -447,32 +447,56 @@ fn small_pages() {
 #[cfg(not(target_os = "linux"))]
 fn small_pages() {}
 
-/// With the highest rights on Windows (the app's, which started it), a library asked for by
-/// its bare name is looked for only in the engine's folder and Windows' system folder, never
-/// on PATH or in the current folder, which programs without those rights may change (as the
-/// app's lp_rights::library::search_safely). Without them as the system does.
+/// With the highest rights on Windows (the app's, which started it), as the app's
+/// lp_rights::at_start: a library asked for by its bare name is looked for only in the
+/// engine's folder and Windows' system folder, never on PATH or in the current folder, which
+/// programs without those rights may change; and no junction that such a program made is
+/// followed (Windows' redirection trust: where this Windows has none, the start goes on, and
+/// the standard error, which the app logs, says so). Without them as the system does.
 #[cfg(windows)]
-fn search_safely() {
+fn at_start() {
     use windows::Win32::System::LibraryLoader::{
         SetDefaultDllDirectories, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS,
     };
+    use windows_sys::Win32::System::Threading::{
+        ProcessRedirectionTrustPolicy, SetProcessMitigationPolicy,
+    };
     // SAFETY: calls without arguments, and with flags only.
     unsafe {
-        if windows_sys::Win32::UI::Shell::IsUserAnAdmin() != 0 {
-            let _ = SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+        if windows_sys::Win32::UI::Shell::IsUserAnAdmin() == 0 {
+            return;
         }
+        let _ = SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+    }
+    // (PROCESS_MITIGATION_REDIRECTION_TRUST_POLICY's flags: EnforceRedirectionTrust, the first)
+    let enforce: u32 = 1;
+    // SAFETY: the policy's structure (one DWORD of flags) and its size
+    let done = unsafe {
+        SetProcessMitigationPolicy(
+            ProcessRedirectionTrustPolicy,
+            std::ptr::from_ref(&enforce).cast(),
+            size_of::<u32>(),
+        )
+    };
+    if done == 0 {
+        // SAFETY: a call without arguments
+        let code = unsafe { windows_sys::Win32::Foundation::GetLastError() };
+        eprintln!(
+            "libre-panel-engine: this Windows does not hold back junctions that programs \
+             without administrator rights made (redirection trust: error {code})"
+        );
     }
 }
 
 #[cfg(not(windows))]
-fn search_safely() {}
+fn at_start() {}
 
 /// Large blocks kept for the next frame (heap.rs), on Windows.
 #[global_allocator]
 static HEAP: heap::Global = heap::Global::new(std::alloc::System);
 
 fn main() -> ExitCode {
-    search_safely();
+    at_start();
     heap::install(&HEAP);
     small_pages();
     let args: Vec<String> = std::env::args().skip(1).collect();

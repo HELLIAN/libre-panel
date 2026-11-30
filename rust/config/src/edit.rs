@@ -641,7 +641,14 @@ fn write(path: &Path, text: &str) -> Result<()> {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(".tmp");
     let tmp = path.with_file_name(name);
-    std::fs::write(&tmp, as_written(text)).map_err(|e| os_error(&e))?;
+    // (with the highest rights elsewhere than on Windows not through a link at its name:
+    // config.toml's folder is the user's, lp_rights::not_followed)
+    let mut open = std::fs::OpenOptions::new();
+    open.write(true).create(true).truncate(true);
+    lp_devices::rights::not_followed(&mut open)
+        .open(&tmp)
+        .and_then(|mut file| std::io::Write::write_all(&mut file, as_written(text).as_bytes()))
+        .map_err(|e| os_error(&e))?;
     for attempt in 0..REPLACE_TRIES {
         match std::fs::rename(&tmp, path) {
             Ok(()) => return Ok(()),

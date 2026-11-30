@@ -21,6 +21,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from libre_panel import rights
 from libre_panel.sequence import Step, StepError, parse_steps
 
 log = logging.getLogger(__name__)
@@ -327,9 +328,10 @@ def config_dir() -> Path:
     """Per-user directory holding config.toml and user themes.
 
     LIBRE_PANEL_HOME overrides it (tests, a folder of one's own), then a portable copy's
-    ``data`` folder (:func:`portable_dir`).
+    ``data`` folder (:func:`portable_dir`). As root that sudo, doas or pkexec started, the
+    variables that name the caller's folders are not taken (rights.home_believed).
     """
-    override = os.environ.get("LIBRE_PANEL_HOME")
+    override = os.environ.get("LIBRE_PANEL_HOME") if rights.home_believed() else None
     if override:
         return Path(override)
     portable = portable_dir()
@@ -343,8 +345,8 @@ def usual_dir() -> Path:
     if sys.platform == "win32":
         base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
         return Path(base) / "LibrePanel"
-    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
-    return Path(base) / "libre-panel"
+    named = os.environ.get("XDG_CONFIG_HOME") if rights.home_believed() else None
+    return Path(named or rights.home() / ".config") / "libre-panel"
 
 
 LOG_FILENAME = "libre-panel.log"
@@ -1582,7 +1584,9 @@ REPLACE_WAIT_S = 0.025  # later it can (the panel reads config.toml when it chan
 
 def _write(path: Path, text: str) -> None:
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
+    # (as root not through a link at its name: config.toml's folder may be a user's)
+    with open(tmp, "w", encoding="utf-8", opener=rights.not_followed) as file:
+        file.write(text)
     for attempt in range(REPLACE_TRIES):
         try:
             os.replace(tmp, path)

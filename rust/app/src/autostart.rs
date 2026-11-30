@@ -381,13 +381,19 @@ pub fn writable_by_user(program: &Path, home: &Path) -> bool {
     }
 }
 
-/// The user's folder (Path.home()).
+/// The user's folder (Path.home()); as root that sudo, doas or pkexec started, root's own, not
+/// the caller's that `sudo -E` keeps: the AI agents' settings and the start at login are
+/// written there (lp_rights::home_believed).
 pub fn user_home() -> PathBuf {
     let named = match cfg!(windows) {
         true => std::env::var_os("USERPROFILE"),
         false => std::env::var_os("HOME"),
     };
-    named.map(PathBuf::from).unwrap_or_default()
+    named
+        .filter(|_| lp_devices::rights::home_believed())
+        .map(PathBuf::from)
+        .or_else(lp_devices::rights::own_home)
+        .unwrap_or_default()
 }
 
 #[cfg(windows)]
@@ -591,8 +597,9 @@ impl Autostart {
         if self.kind() != "xdg" {
             return None;
         }
+        // (as root through sudo, root's own: user_home)
         let base = std::env::var_os("XDG_CONFIG_HOME")
-            .filter(|base| !base.is_empty())
+            .filter(|base| !base.is_empty() && lp_devices::rights::home_believed())
             .map_or_else(|| self.home.join(".config"), PathBuf::from);
         Some(base.join("autostart").join(DESKTOP_FILE))
     }

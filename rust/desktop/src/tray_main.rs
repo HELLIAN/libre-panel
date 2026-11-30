@@ -225,8 +225,12 @@ fn default_of(state: &Dict) -> Option<String> {
 }
 
 fn main() {
-    // (with the highest rights on Windows no library is looked for on PATH: lp_rights::library)
-    lp_devices::rights::library::search_safely();
+    // (with the highest rights on Windows no library is looked for on PATH, and no junction a
+    // user made is followed: lp_rights::at_start)
+    lp_devices::rights::at_start();
+    if let Some(note) = lp_devices::rights::links_note() {
+        eprintln!("libre-panel-tray: {note}");
+    }
     let Some(url) = std::env::args().nth(1) else {
         eprintln!("usage: libre-panel-tray URL");
         std::process::exit(2);

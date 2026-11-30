@@ -117,12 +117,14 @@ website's build: [RELEASING.md](RELEASING.md), [WEBSITE.md](WEBSITE.md).
   (`rights`). On Windows every program the same user runs may write to the user's profile,
   where `config.toml` and the plugin folders lie. So while Libre Panel runs as administrator
   (or as root), it loads no plugin folders from there and starts ffmpeg, PresentMon and the
-  AI agents' programs only from folders that only administrators may change: Program Files,
-  Windows and its own folder (as root: folders that belong to root all the way up). A
+  AI agents' programs only from folders that only administrators may change: in Program
+  Files and Windows where no one else may change them or a folder above them (their owner
+  and DACL), and its own folder (as root: folders that belong to root all the way up). A
   `video.ffmpeg` elsewhere is passed over for one that is safe, and Settings → Overview says
   what was held back. It starts the path it checked, loads its libraries and writes the
-  panel's picture file only there too, and believes the tests' and developers' variables only
-  where no program without the rights can have set them (`rust/rights`).
+  panel's picture file only there too, believes the tests' and developers' variables only
+  where no program without the rights can have set them, and follows no junction in the
+  profile that a program without the rights made (`rust/rights`).
 - **A broken part never blanks the panel.** A failing sensor or widget is
   logged and skipped.
 - **Optional features are plugins.** Anything that serves one setup (special

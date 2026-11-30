@@ -379,9 +379,11 @@ folder.
 settings folder, which is yours: `%APPDATA%\LibrePanel` can be written by you and by
 administrators, no other user, but by every program you run, also one without administrator
 rights. So what the settings name is used with those rights only from a folder that only
-administrators may change (*Program Files*, *Windows*, or the folder of the download itself):
-ffmpeg (`video.ffmpeg`), PresentMon (`[sensors.presentmon] path`) and the plugins in
-`plugins\`; one named elsewhere is passed
+administrators may change: in *Program Files* or *Windows* where neither it nor a folder above it
+lets anyone else change it, as its owner and its permissions say (every user may write to
+`C:\Windows\Temp`, and an installer may open a folder of its own to them), or in the folder of
+the download itself: ffmpeg (`video.ffmpeg`), PresentMon (`[sensors.presentmon] path`) and the
+plugins in `plugins\`; one named elsewhere is passed
 over (*Settings → Overview* says which), and the programs the download carries itself (ffmpeg and
 PresentMon in its `tools` folder) are used. What is started is the place that was checked, its
 links followed, so a link changed after the check leads nowhere new. The panel's picture file
@@ -397,6 +399,17 @@ could have set them: not for a Libre Panel installed in *Program Files*, whose e
 takes your environment, nor, as root on Linux, for one started through `sudo`, `doas` or
 `pkexec`. The task's file that the elevated start is set up with, and an update's setup from
 its download to its start, lie in the program's own folder, not in your `%TEMP%`.
+What it writes into your settings folder with those rights (`config.toml`, themes, the log, the
+AI agents' settings, a plugin's files) follows no junction there that a program without them
+made: each of Libre Panel's programs turns on Windows' redirection trust at its start, which
+Microsoft names for Windows 11; where Windows has none, the log says so once. Junctions that an
+administrator made, Windows' own among them, are followed as before. A settings folder that is
+itself such a junction, made in an ordinary terminal (`mklink /J`), is not reached with those
+rights; make it in a terminal opened as administrator, or name the folder with
+`LIBRE_PANEL_HOME` (below). As root on Linux started through `sudo`, `doas` or `pkexec`, Libre
+Panel keeps its settings in root's own folder, not in the one of the user whose variables
+`sudo -E` kept, and as root it writes the log and `config.toml` through no link laid at their
+names.
 Take care with a folder made directly under `C:\`, as `C:\LibrePanelData`
 or `C:\Tools` would be: every user of the PC can change what is in it unless you take their
 rights away, and that would let another user run a program with administrator rights, whether it

@@ -25,15 +25,24 @@ pub fn portable_dir(program: Option<&Path>) -> Option<PathBuf> {
         .then(|| folder.join("data"))
 }
 
-/// Path.home(): the person's own folder.
+/// Path.home(): the person's own folder; as root that sudo, doas or pkexec started, root's own
+/// (lp_rights::home_believed).
 fn home() -> PathBuf {
     let name = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
-    PathBuf::from(std::env::var_os(name).unwrap_or_default())
+    std::env::var_os(name)
+        .filter(|_| lp_devices::rights::home_believed())
+        .map(PathBuf::from)
+        .or_else(lp_devices::rights::own_home)
+        .unwrap_or_default()
 }
 
+/// A variable that names a folder of the person's, where it is set and taken: not as root that
+/// sudo, doas or pkexec started, where it may name the caller's (sudo -E), whose programs may
+/// lay links in it that lead a write of root's anywhere (lp_rights::home_believed).
 fn set(name: &str) -> Option<PathBuf> {
     std::env::var_os(name)
         .filter(|value| !value.is_empty())
+        .filter(|_| lp_devices::rights::home_believed())
         .map(PathBuf::from)
 }
 

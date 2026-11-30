@@ -51,6 +51,12 @@ struct Sink {
 
 static SINK: Mutex<Option<Sink>> = Mutex::new(None);
 
+/// The log's file opened to add to: with the highest rights elsewhere than on Windows not
+/// through a link at its name (lp_rights::not_followed).
+fn appended(path: &Path) -> std::io::Result<File> {
+    lp_devices::rights::not_followed(OpenOptions::new().create(true).append(true)).open(path)
+}
+
 /// _log_file: the background app's entries into the log file from now on (there is no
 /// terminal to read); its path.
 pub fn to_file() -> std::io::Result<PathBuf> {
@@ -58,7 +64,7 @@ pub fn to_file() -> std::io::Result<PathBuf> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let file = OpenOptions::new().create(true).append(true).open(&path)?;
+    let file = appended(&path)?;
     let size = file.metadata().map_or(0, |m| m.len());
     let mut sink = SINK
         .lock()
@@ -68,6 +74,14 @@ pub fn to_file() -> std::io::Result<PathBuf> {
         file,
         size,
     });
+    drop(sink);
+    // (what the start held back and could not: said once a run, lp_rights::at_start)
+    static SAID: AtomicBool = AtomicBool::new(false);
+    if let Some(note) = lp_devices::rights::links_note() {
+        if !SAID.swap(true, Ordering::Relaxed) {
+            log(Level::Warning, "libre_panel.rights", &note);
+        }
+    }
     Ok(path)
 }
 
@@ -119,10 +133,7 @@ fn roll_over(sink: &mut Sink) -> std::io::Result<()> {
     if sink.path.exists() {
         std::fs::rename(&sink.path, &first)?;
     }
-    sink.file = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&sink.path)?;
+    sink.file = appended(&sink.path)?;
     sink.size = 0;
     Ok(())
 }

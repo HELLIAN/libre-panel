@@ -45,12 +45,234 @@ def test_on_windows_only_the_folders_of_administrators_are_safe(tmp_path):
     protected = [tmp_path / "Program Files", tmp_path / "Windows"]
     for folder in protected:
         folder.mkdir()
-    assert rights._safe(tmp_path / "Program Files" / "ffmpeg" / "ffmpeg.exe", True, protected)
-    assert rights._safe(tmp_path / "Windows" / "System32" / "x.exe", True, protected)
-    assert not rights._safe(tmp_path / "Users" / "me" / "ffmpeg.exe", True, protected)
+
+    def read(loose=()):
+        """Each part an administrator's, with System32's entries; those in ``loose`` let every
+        user add files to them."""
+
+        def security(part):
+            extra = [(USERS, rights.WRITE_DATA, "allowed")] if part.name in loose else []
+            return INSTALLER, system32() + extra
+
+        return security
+
+    def safe(path, loose=()):
+        return rights._safe(path, True, protected, read=read(loose))
+
+    assert safe(tmp_path / "Program Files" / "ffmpeg" / "ffmpeg.exe")
+    assert safe(tmp_path / "Windows" / "System32" / "x.exe")
+    assert not safe(tmp_path / "Users" / "me" / "ffmpeg.exe")
     # a way out of a protected folder is followed to where it leads
-    assert not rights._safe(tmp_path / "Program Files" / ".." / "Users" / "x.exe", True, protected)
-    assert not rights._safe(tmp_path / "Program Files Evil" / "x.exe", True, protected)
+    assert not safe(tmp_path / "Program Files" / ".." / "Users" / "x.exe")
+    assert not safe(tmp_path / "Program Files Evil" / "x.exe")
+    # in the machine's folders, a place every user may add to is not (C:\Windows\Temp)
+    assert not safe(tmp_path / "Windows" / "Temp" / "x.exe", loose=("Temp",))
+    assert safe(tmp_path / "Windows" / "Temp" / "x.exe", loose=("Windows",))  # (further up)
+    nobody = rights._safe(tmp_path / "Windows" / "x.exe", True, protected, read=lambda part: None)
+    assert not nobody  # (what cannot be read)
+
+
+# -- Windows: who may change a file or folder (rust/rights/src/acl.rs's tests, the same) ----------
+
+SYSTEM, ADMINS, USERS, AUTHENTICATED = "S-1-5-18", "S-1-5-32-544", "S-1-5-32-545", "S-1-5-11"
+INSTALLER = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
+SOMEONE = "S-1-5-21-1-2-3-1001"
+MODIFY, READ_EXECUTE, FULL = 0x1_301BF, 0x1_200A9, 0x1F_01FF  # (as Windows' dialogs give them)
+
+
+def system32():
+    """System32's entries as Windows sets them up: the effective ones, then the inherit-only."""
+    return [
+        (INSTALLER, FULL, "allowed"),
+        (SYSTEM, MODIFY, "allowed"),
+        (ADMINS, MODIFY, "allowed"),
+        (USERS, READ_EXECUTE, "allowed"),
+        (INSTALLER, rights.GENERIC_ALL, "inherit-only"),
+        (SYSTEM, rights.GENERIC_ALL, "inherit-only"),
+        (ADMINS, rights.GENERIC_ALL, "inherit-only"),
+        (USERS, 0xA000_0000, "inherit-only"),  # (GENERIC_READ, GENERIC_EXECUTE)
+        ("S-1-3-0", rights.GENERIC_ALL, "inherit-only"),
+    ]
+
+
+def test_what_windows_keeps_for_administrators_is_theirs_alone():
+    for counted in (rights.ITSELF, rights.HOLDER, rights.ABOVE):
+        for owner in (SYSTEM, ADMINS, INSTALLER):
+            assert not rights._others_may_change(owner, system32(), counted)
+    assert not rights._others_may_change(INSTALLER, [], rights.ITSELF)  # (only its owner)
+    assert rights._others_may_change(INSTALLER, None, rights.ABOVE)  # (no DACL: everyone's)
+
+
+def test_an_owner_that_is_no_administrator_may_change_it_whatever_the_entries_say():
+    for owner in (SOMEONE, USERS, "S-1-3-0", ""):
+        assert rights._others_may_change(owner, system32(), rights.ABOVE), owner
+    owners = [("S-1-3-4", FULL, "allowed")]  # (OWNER RIGHTS: what the owner may do)
+    assert not rights._others_may_change(ADMINS, owners, rights.ITSELF)
+    assert rights._others_may_change(SOMEONE, owners, rights.ITSELF)
+
+
+def test_each_right_that_counts_counts_where_it_counts():
+    def may(given, counted):
+        return rights._others_may_change(INSTALLER, [*system32(), (USERS, given, "allowed")],
+                                         counted)  # fmt: skip
+
+    itself = (rights.WRITE_DATA, rights.APPEND_DATA, rights.WRITE_ATTRIBUTES, rights.DELETE_CHILD,
+              rights.DELETE, rights.WRITE_DAC, rights.WRITE_OWNER)  # fmt: skip
+    assert all(may(right, rights.ITSELF) for right in itself)
+    # on a file's folder adding counts too, further up not (every user may make a folder in C:\)
+    for right in (rights.WRITE_DATA, rights.APPEND_DATA):
+        assert may(right, rights.HOLDER) and not may(right, rights.ABOVE), hex(right)
+    for right in (rights.DELETE_CHILD, rights.DELETE, rights.WRITE_DAC, rights.WRITE_OWNER):
+        assert may(right, rights.HOLDER) and may(right, rights.ABOVE), hex(right)
+    assert not may(rights.WRITE_ATTRIBUTES, rights.ABOVE)
+    others = READ_EXECUTE | rights.WRITE_EA | rights.READ_CONTROL | rights.SYNCHRONIZE
+    assert not any(may(others, counted) for counted in (rights.ITSELF, rights.HOLDER, rights.ABOVE))
+    assert may(rights.GENERIC_WRITE, rights.ITSELF) and not may(rights.GENERIC_WRITE, rights.ABOVE)
+    assert may(rights.GENERIC_ALL, rights.ABOVE) and may(MODIFY, rights.ABOVE)
+
+
+def test_who_counts_as_an_administrator_and_whose_entries_are_passed_over():
+    for who in (SYSTEM, ADMINS, INSTALLER, "S-1-3-0", "S-1-3-1"):
+        assert not rights._others_may_change(ADMINS, [(who, FULL, "allowed")], rights.ITSELF)
+    for who in (USERS, AUTHENTICATED, SOMEONE, "S-1-1-0", "S-1-15-2-1", ""):
+        assert rights._others_may_change(ADMINS, [(who, FULL, "allowed")], rights.ITSELF), who
+
+
+def test_a_deny_entry_makes_nothing_safe_and_an_inherit_only_one_gives_nothing_here():
+    dacl = [(USERS, FULL, "denied"), (AUTHENTICATED, MODIFY, "allowed")]
+    assert rights._others_may_change(ADMINS, dacl, rights.ABOVE)
+    assert not rights._others_may_change(ADMINS, [(USERS, FULL, "denied")], rights.ITSELF)
+    # C:\ as Windows sets it up: Authenticated Users may make folders in it, and own what they
+    # make (Modify, inherit-only); nothing that is in it now is theirs
+    root = [
+        (ADMINS, FULL, "allowed"),
+        (SYSTEM, FULL, "allowed"),
+        (USERS, READ_EXECUTE, "allowed"),
+        (AUTHENTICATED, MODIFY, "inherit-only"),
+        (AUTHENTICATED, rights.APPEND_DATA, "allowed"),
+    ]
+    assert not rights._others_may_change(INSTALLER, root, rights.ABOVE & ~rights.DELETE)
+    assert rights._others_may_change(INSTALLER, root, rights.HOLDER)  # (a file laid in C:\)
+    assert rights._others_may_change(ADMINS, [("", rights.WRITE_DATA, "unknown")], rights.ITSELF)
+
+
+def test_an_entry_is_read_by_its_type_and_flags():
+    assert rights._kind(0, 0) == rights._kind(0, 0x10) == rights._kind(9, 0x3) == "allowed"
+    assert rights._kind(0, 0x8 | 0x3) == rights._kind(1, 0x8) == "inherit-only"
+    assert {rights._kind(denied, 0) for denied in (1, 6, 10, 12)} == {"denied"}
+    assert {rights._kind(other, 0) for other in (5, 11, 0x11, 0x13)} == {"unknown"}
+
+
+def test_every_part_of_the_path_is_read_with_the_rights_that_count_there():
+    program = Path("/c/Windows/System32/cmd.exe")
+
+    def read(loose=(), asked=None):
+        def security(part):
+            if asked is not None:
+                asked.append(part)
+            dacl = system32()
+            if part.name in loose:
+                dacl.append((USERS, rights.WRITE_DATA | rights.APPEND_DATA, "allowed"))
+            if part.parent == part:
+                dacl.append((AUTHENTICATED, rights.DELETE, "allowed"))  # (a root's: no matter)
+            return INSTALLER, dacl
+
+        return security
+
+    assert rights._walked(program, False, read())
+    assert not rights._walked(program, False, read(("System32",)))
+    assert rights._walked(program, False, read(("Windows", "c")))
+    assert not rights._walked(Path("/c/Windows/Temp"), True, read(("Temp",)))
+    assert rights._walked(Path("/c/Windows/Temp/x"), True, read(("Temp",)))
+    assert not rights._walked(Path("/c/Windows/Temp/x.exe"), False, read(("Temp",)))
+    assert not rights._walked(program, False, lambda part: None if part.name == "Windows" else
+                              read()(part))  # fmt: skip
+
+    def theirs(part):
+        return (SOMEONE if part.name == "System32" else ADMINS), system32()
+
+    assert not rights._walked(program, False, theirs)
+    asked = []
+    rights._walked(program, False, read(asked=asked))
+    parts = ["/c/Windows/System32/cmd.exe", "/c/Windows/System32", "/c/Windows", "/c", "/"]
+    assert asked == [Path(part) for part in parts]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' own folders and who may change them")
+def test_on_windows_its_temporary_folder_is_not_safe_and_its_command_line_is():
+    import ctypes
+
+    buffer = ctypes.create_unicode_buffer(512)
+    length = ctypes.windll.kernel32.GetSystemWindowsDirectoryW(buffer, len(buffer))
+    windows = Path(buffer.value[:length])  # (as the system names it, not SystemRoot)
+    assert rights._administrators_only(windows / "System32" / "cmd.exe")
+    assert rights._administrators_only(windows / "System32")
+    assert not rights._administrators_only(windows / "Temp")
+    assert rights._safe(windows / "System32" / "cmd.exe", True)
+    assert not rights._safe(windows / "Temp", True)
+    assert rights._security(windows / "no such folder of the tests") is None
+
+
+# -- what the plugin host does at its start, and where it keeps its settings ----------------------
+
+
+def test_redirection_trust_is_asked_for_only_with_the_rights_and_its_failure_stops_nothing():
+    def never():
+        raise AssertionError("not asked without the rights")
+
+    assert rights._guarded(False, never) == "unasked"
+    assert rights._guarded(True, lambda: None) == "refused"
+    assert rights._guarded(True, lambda: 87) == 87  # (this Windows has none: said, and on)
+    assert "error 87" in rights._note_of(87)
+    assert rights._note_of("refused") is None and rights._note_of("unasked") is None
+    if sys.platform != "win32":
+        assert rights.trust_links() is None
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' redirection trust")
+def test_windows_turns_redirection_trust_on_where_it_has_it():
+    import ctypes
+
+    code = rights._trust_links()  # (the call itself, as at the host's start)
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+    policy = kernel32.GetProcessMitigationPolicy
+    policy.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_size_t)
+    flags = ctypes.c_uint32(0)
+    # (ProcessRedirectionTrustPolicy; its flags, EnforceRedirectionTrust the first)
+    read = policy(kernel32.GetCurrentProcess(), 16, ctypes.byref(flags), ctypes.sizeof(flags))
+    if code is None:
+        assert read and flags.value & 1, (read, flags.value)
+    else:
+        assert rights._note_of(code)
+
+
+def test_as_root_through_sudo_the_settings_are_roots_own(monkeypatch, tmp_path):
+    """The variables that name the user's folders are not taken as root that sudo, doas or
+    pkexec started (sudo -E keeps the caller's): root's own folder, as plain sudo gives it."""
+    from libre_panel import config
+
+    monkeypatch.setattr(rights.sys, "platform", "linux")
+    for name in ("SUDO_UID", "DOAS_USER", "PKEXEC_UID"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("LIBRE_PANEL_HOME", str(tmp_path / "theirs"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(rights, "own_home", lambda: tmp_path / "root")
+    for euid in (1000, 0):
+        monkeypatch.setattr(rights.os, "geteuid", lambda euid=euid: euid, raising=False)
+        assert rights.home_believed()  # (root's own, a container's or a service's: as it says)
+        assert config.config_dir() == tmp_path / "theirs"
+    monkeypatch.setenv("SUDO_UID", "1000")  # (as root)
+    assert not rights.home_believed()
+    roots = tmp_path / "root" / ".config" / "libre-panel"
+    assert config.config_dir() == config.usual_dir() == roots
+    assert rights.home() == tmp_path / "root"
+    monkeypatch.setattr(rights.os, "geteuid", lambda: 1000, raising=False)
+    assert rights.home_believed()  # (sudo's variable, but no root: nothing to hold back)
+    monkeypatch.setattr(rights.sys, "platform", "win32")
+    monkeypatch.setattr(rights.os, "geteuid", lambda: 0, raising=False)
+    assert rights.home_believed()  # (Windows: the same user's own folder, links not followed)
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="owners and modes are POSIX'")
@@ -230,3 +452,25 @@ def test_what_only_the_tests_and_developers_set_is_read_through_the_gate():
     asked = r"os\.environ(?:\.get)?[(\[]\s*\"(\w+)\""
     said = {name for path in python for name in re.findall(asked, path.read_text(encoding="utf-8"))}
     assert "LIBRE_PANEL_HOME" in said and not (said - {"LP_TEST_RIGHTS"}) & GATED
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows' junctions are at_start's question")
+def test_with_the_highest_rights_config_toml_is_not_written_through_a_link_at_its_name(
+    tmp_path, monkeypatch
+):
+    from libre_panel import config
+
+    path, elsewhere = tmp_path / "config.toml", tmp_path / "elsewhere"
+    elsewhere.write_text("kept", encoding="utf-8")
+    (tmp_path / "config.toml.tmp").symlink_to(elsewhere)  # (laid by a program of the user's)
+    monkeypatch.setattr(rights, "elevated", lambda: True)
+    with pytest.raises(OSError):
+        config._write(path, "[device]\n")
+    assert elsewhere.read_text(encoding="utf-8") == "kept" and not path.exists()
+    (tmp_path / "config.toml.tmp").unlink()
+    config._write(path, "[device]\n")  # (where there is none, as always)
+    assert path.read_text(encoding="utf-8") == "[device]\n"
+    monkeypatch.setattr(rights, "elevated", lambda: False)  # (the user's own link: followed)
+    (tmp_path / "config.toml.tmp").symlink_to(elsewhere)
+    config._write(path, "[x]\n")
+    assert path.read_text(encoding="utf-8") == "[x]\n"
