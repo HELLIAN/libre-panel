@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from rust_check import run
 
-pytestmark = pytest.mark.snapshot  # (what Python answered: tests/golden)
+pytestmark = pytest.mark.snapshot  # (tests/golden; first what Python answered)
 
 SECONDS = 3.0  # (how long the edge pulses: render/alarm.py's, lp-render's alarm.rs)
 

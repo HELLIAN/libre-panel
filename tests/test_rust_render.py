@@ -36,7 +36,7 @@ from rust_check import image, noise, pillow_libjpeg, pillow_libwebp, run
 from libre_panel import fonts, i18n
 from libre_panel.sensors.base import Reading, Snapshot
 
-pytestmark = pytest.mark.snapshot  # (what the Python app answered: tests/golden)
+pytestmark = pytest.mark.snapshot  # (tests/golden; first what the Python app answered)
 
 # the line icons' names as icons.py had them, in its order, and those the lit finish draws as
 # the weather's symbols (render/lit.py's)

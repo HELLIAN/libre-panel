@@ -16,7 +16,7 @@ import pytest
 from PIL import Image
 from rust_check import run
 
-pytestmark = pytest.mark.snapshot  # (what morph.py answered: tests/golden)
+pytestmark = pytest.mark.snapshot  # (tests/golden; first what morph.py answered)
 
 
 def _bits(x: float) -> str:
