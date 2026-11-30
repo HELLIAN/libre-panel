@@ -23,10 +23,9 @@ plugin host (`plugin-host/libre-panel-plugins` beside the app, Python with Libre
 package), which the app starts only where plugins are installed: a plugin folder, or a
 package installed with pip beside the host (the app reads the packages' entry points from
 their files; without plugins no Python runs). Every kind of part above works there with the
-same API, but for what this guide says the app does not ask (a screen's `prepare` and
-`suppresses`, a toast style's `layer`); what a plugin draws is drawn in the host and handed to the app
-as pixels, and the app gives a widget type's picture the widget's opacity, shadow and glow as
-it gives its own widgets theirs. A display driver gets the app's frames there (see *Display
+same API; what a plugin draws is drawn in the host and handed to the app as pixels, and the
+app gives a widget type's picture the widget's opacity, shadow and glow as it gives its own
+widgets theirs. A display driver gets the app's frames there (see *Display
 drivers*).
 
 ## Installing
@@ -620,9 +619,10 @@ class Studio(Screen):
   published, e.g. `media.cover`, or None), `state(key, default)` (a dict or
   list a service published) and `assets`, the plugin's own folder for
   pre-rendered files.
-- `suppresses = {"music"}` names toast kinds the screen shows anyway; the app does
-  not read it yet. Toasts are left out while the theme's widgets show the same
-  (`audio.volume`: `volume`, `media.title`: `music`).
+- `suppresses = {"music"}` names toast kinds the screen shows anyway: while it is
+  on show, a message of such a kind is left out (`host.notify` answers
+  `Delivery(False, "screen")`), as toasts are left out while the theme's widgets
+  show the same (`audio.volume`: `volume`, `media.title`: `music`).
 - Do not change an image after returning it; return the same object when
   nothing changed. An RGB image with no widgets on top goes to the panel as
   it is, without compositing (about 4 ms less per frame at 1920×480).
@@ -638,9 +638,12 @@ class Studio(Screen):
   scrolls between readings.
 - `__init__` also runs for every preview in the editor, which then calls
   `close()`: keep expensive loading in a module-level cache.
-- `prepare()` (optional) is not called: the plugin host has no request for
-  it. Load what the first frames need (pre-rendered layers, caches) in a
-  module-level cache or in the first `render`, which must work without it.
+- `prepare()` (optional) loads what the first frames need (pre-rendered layers,
+  caches). It runs once, on a thread of its own, when the theme comes to the
+  panel (not in a preview): a switch to the theme waits for it while the theme
+  before goes on showing, and at the start the screen's first frame waits for
+  it; either way at most two seconds, then the screen draws without it. So
+  `render` must work without it.
 - Design offers installed screens in the theme's *Fine-tuning* (select nothing,
   then *Fine-tuning → screen*), with their options.
 
@@ -713,7 +716,7 @@ video mode (a separate overlay would make the video judder).
 - `kind` says what a message is about (`"music"`, `"volume"`, `"device"`,
   …). A theme switches kinds off with `"toast": {"off": ["music"]}`, and a
   theme whose widgets show the volume or the title leaves out `volume` or
-  `music` (a screen's `suppresses` is not read yet). A
+  `music`, as a screen leaves out the kinds its `suppresses` names. A
   message of such a kind that comes is dropped; one already on show when
   such a theme comes goes on unseen (it still holds back lower ranks) and
   shows again when the theme goes, on its own clock.
@@ -725,9 +728,9 @@ video mode (a separate overlay would make the video judder).
   *Control* page, which sends a test message of each kind) can tell whether the
   message will show. `delivery.shown` (also its truth value) is True when
   nothing stands in the way; otherwise `delivery.reason` is `"theme"` (the
-  theme switches the kind off), `"screen"` (the theme's widgets show it) or
-  `"no-panel"` (the panel is not connected or paused: the message waits for
-  it). It is the answer of the moment: a theme or screen that comes before the
+  theme switches the kind off), `"screen"` (the theme's widgets or its screen
+  show it) or `"no-panel"` (the panel is not connected or paused: the message
+  waits for it). It is the answer of the moment: a theme or screen that comes before the
   message is due changes it, and a message of a higher rank can still take its
   place. A message that will not show is handed over all the same.
 
@@ -786,12 +789,19 @@ Two more methods let a style decide its timing:
   `seconds` holds, asked before anything else sees it (default: the
   theme's hold time), e.g. a hold time from the style's own design.
 
-And one that the app does not ask:
+And one that makes a style cheaper, where it puts its toast on the frame as
+one picture:
 
-- `layer(size, toast, age, previous)`, optional, is not called: the plugin
-  host has no request for it. A plugin's style always draws with `draw` on
-  the frame the app composed, also where the engine composes the frames
-  (`[video] engine_layers`).
+- `layer(size, toast, age, previous)`, optional: that picture (RGBA, with the
+  alpha it is laid through) and where it goes, `(picture, x, y)`, or None
+  while nothing shows. A style that has it is asked for it instead of `draw`,
+  and Libre Panel lays the picture through its alpha as it lays its own card:
+  only the picture goes from the plugin host to the app, not the whole frame
+  there and back (at 1920×480 a frame took about 2 ms for it instead of 15),
+  and nothing but where it goes while you return the same picture object.
+  Where the engine composes the frames (`[video] engine_layers`), the picture
+  goes to it as one more piece. Make `draw` draw the same: it is what a style
+  without `layer` is asked.
 
 The style instance stays across theme switches while the theme names the
 same style with the same options at the same size, so what it keeps per
@@ -834,7 +844,7 @@ self.host.set_mode(None, transition=("entrance", {"title": game, "kind": "end"})
 
 A plugin can add its own, by a name with a dot (`myplugin.curtain`) so that it never meets one
 Libre Panel brings; `config.toml`'s `transition` and a service's `transition=` name it
-(Settings → Panel → Transitions offers only Libre Panel's own):
+(Settings → Panel → Transitions offers it too, under *From plugins*):
 
 ```python
 from libre_panel.plugins import Transition

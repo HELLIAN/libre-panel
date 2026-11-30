@@ -252,8 +252,9 @@ class ToastStyle:
     ``self.anchor`` is the theme's toast position. A style that lays its toast as one
     picture through its alpha may also have ``layer(size, toast, age, previous)``, which
     returns that picture (RGBA, with the alpha it is laid through) and where it goes,
-    ``(picture, x, y)``, or None while nothing shows: an engine that composes the frames
-    then lays it itself (rust/render/src/scene.rs; docs/PLUGINS.md).
+    ``(picture, x, y)``, or None while nothing shows: the app then asks for that instead
+    of ``draw`` and lays it itself, on the frame or, where an engine composes the frames,
+    as one more piece of them (docs/PLUGINS.md).
 
     The instance stays across theme switches while the theme names the same
     style with the same options at the same size, so what it keeps per toast

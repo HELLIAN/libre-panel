@@ -20,7 +20,7 @@ use lp_devices::models::{find_model, PanelModel};
 use lp_pixels::{Filter, Image, Transpose};
 use lp_py::Value;
 use lp_render::alarm::AlarmEdge;
-use lp_render::overlays::ToastLayer;
+use lp_render::overlays::{ToastLayer, TOAST_PIECE};
 use lp_render::renderer::Drawing;
 use lp_render::{Moment, Options, Renderer, Snapshot};
 use lp_services::host::{Delivery, Event, PluginHost, LEFT_OUT, NO_PANEL, OFF_IN_THEME};
@@ -62,6 +62,9 @@ fn failure_line(failures: u32, why: &str, said: &str, more: u32) -> Option<Strin
 }
 /// config.toml is looked at this often
 const WATCH_S: f64 = 1.0;
+/// a switch waits this long at most for the new theme's screen to prepare (app.py's
+/// _Warmup.LIMIT_S), the theme before going on meanwhile
+const PREPARE_S: f64 = 2.0;
 /// a video panel's frame rate while a game runs, where [modes.game] names none
 const GAME_STREAM_FPS: i64 = 24;
 /// the notices service's reading: a sensor is at its critical limit
@@ -289,6 +292,9 @@ pub struct MainLoop {
     /// a panel was in use: one that is gone is waited for (`driver = "auto"`)
     had_panel: bool,
     renderer: Option<Renderer>,
+    /// the renderer of a theme a switch goes to once its screen is prepared (a plugin's
+    /// `prepare()`), its name and since when it waits
+    preparing: Option<(String, f64, Renderer)>,
     /// the name of the theme the renderer draws
     shown: String,
     /// a theme that could not be shown, and why: not tried again until something changes
@@ -660,6 +666,7 @@ impl MainLoop {
             missing_why: String::new(),
             had_panel: false,
             renderer: None,
+            preparing: None,
             shown: String::new(),
             refused: None,
             dark: false,
@@ -968,12 +975,16 @@ impl MainLoop {
             _ => now,
         };
         if self.last_frame.is_none() {
-            // (the frame shown last went as its layers: its pixels made now)
-            self.last_frame = self
-                .last_scene
-                .as_ref()
-                .and_then(|scene| scene.compose().ok())
-                .map(Rc::new);
+            // (the frame shown last went as its layers: its pixels made now, the theme's alone
+            // and, where a message lay over it, as it showed)
+            if let Some(scene) = &self.last_scene {
+                let mut theirs = scene.clone();
+                theirs.pieces.retain(|(name, _)| name != TOAST_PIECE);
+                if theirs.pieces.len() < scene.pieces.len() {
+                    self.shown_frame = scene.compose().ok().map(Rc::new);
+                }
+                self.last_frame = theirs.compose().ok().map(Rc::new);
+            }
         }
         let began = Blend::begin(
             kind,
@@ -1653,6 +1664,30 @@ impl MainLoop {
         Ok(renderer)
     }
 
+    /// The renderer of the theme `name` for a switch to it, once it may come (app.py's
+    /// _warmed): at once, unless its plugin screen prepares while another theme is on show,
+    /// which then goes on until it is prepared or PREPARE_S have passed (None meanwhile).
+    fn prepared_renderer(&mut self, name: &str, now: f64) -> Result<Option<Renderer>, String> {
+        let renderer = match self.preparing.take() {
+            Some((waits, since, renderer)) if waits == name => {
+                let over = now - since >= PREPARE_S || self.renderer.is_none();
+                if !over && !renderer.plugins.as_ref().is_none_or(|p| p.prepared()) {
+                    self.preparing = Some((waits, since, renderer));
+                    return Ok(None);
+                }
+                return Ok(Some(renderer));
+            }
+            // (another theme is due now: that one goes)
+            _ => self.renderer_of(name)?,
+        };
+        let prepares = renderer.plugins.as_ref().is_some_and(|p| !p.prepared());
+        if prepares && self.renderer.is_some() {
+            self.preparing = Some((name.to_string(), now, renderer));
+            return Ok(None);
+        }
+        Ok(Some(renderer))
+    }
+
     /// The frame made the panel's size where the theme is another (fit_frame: scaled into it,
     /// the theme's background round it).
     fn fitted(&self, frame: Rc<Image>, renderer: &Renderer) -> Result<Rc<Image>, String> {
@@ -1678,8 +1713,11 @@ impl MainLoop {
 
     /// _layered (the main loop's choice): whether this frame may go as its layers, the engine
     /// composing it: a panel that takes them, and nothing here that needs its pixels (a
-    /// transition, a message, the alarm's edge, plugins, the live picture, the colour check,
-    /// the panel's number, a frame fitted to another size).
+    /// transition, a message in a style that lays none, the alarm's edge, a plugin's screen or
+    /// widget type, the live picture, the colour check, the panel's number, a frame fitted to
+    /// another size). A message in the built-in card or a volume's look goes as one more piece
+    /// (ToastLayer::layered); a plugin's transition or toast style needs the pixels only while
+    /// it plays or shows, which the transition and the message say.
     fn layered_now(&self, renderer: &Renderer, size: (usize, usize), now: f64) -> bool {
         if !self.panel.as_ref().is_some_and(Display::takes_scenes) {
             return false;
@@ -1695,9 +1733,12 @@ impl MainLoop {
             renderer.theme.height.max(1) as usize,
         );
         self.blend.is_none()
-            && !self.toasts.as_ref().is_some_and(ToastLayer::active)
+            && self.toasts.as_ref().is_none_or(ToastLayer::layered)
             && !self.alarm.showing(now)
-            && renderer.plugins.is_none()
+            && renderer
+                .plugins
+                .as_ref()
+                .is_none_or(|plugins| !plugins.draws())
             && !watched
             && theme == size
             && crate::colour_show::now(number).is_none()
@@ -2096,6 +2137,13 @@ impl MainLoop {
             policy
         });
         let may_switch = policy != Some("wait");
+        if self
+            .preparing
+            .as_ref()
+            .is_some_and(|(waits, ..)| *waits != name)
+        {
+            self.preparing = None; // (a theme that prepared and is due no more)
+        }
         let rebuild = self.renderer.is_none() || self.relook;
         if may_switch && (rebuild || name != self.shown) {
             let refused = (self.refused.as_ref())
@@ -2111,8 +2159,10 @@ impl MainLoop {
                     made
                 }
                 Some(_) => None,
-                None => match self.renderer_of(&name) {
-                    Ok(renderer) => Some((renderer, name.clone(), String::new())),
+                None => match self.prepared_renderer(&name, started) {
+                    Ok(Some(renderer)) => Some((renderer, name.clone(), String::new())),
+                    // (the theme on show goes on while the next one's screen prepares)
+                    Ok(None) => None,
                     Err(why) if self.renderer.is_some() && !self.shown.is_empty() => {
                         // (a half-written file, a theme taken away: the one on show stays)
                         say(&format!(
@@ -2349,7 +2399,17 @@ impl MainLoop {
             (None, Some(showing)) => Ok(Rc::new(self.player.frame(showing, size, renderer.fps))),
             (None, None) if layered => {
                 match lp_render::prof::part("render", || renderer.render_scene(snapshot, started)) {
-                    Ok((Drawing::Scene(layers), _)) => {
+                    Ok((Drawing::Scene(mut layers), _)) => {
+                        // the message on show, as one more piece over the theme's
+                        if let Some(toasts) = &mut self.toasts {
+                            let size = layers.size;
+                            let laid = lp_render::prof::part("dress", || {
+                                toasts.piece(size, started, &renderer)
+                            });
+                            if let Some(piece) = laid {
+                                layers.pieces.push((TOAST_PIECE.into(), piece));
+                            }
+                        }
                         scene = Some(layers);
                         Err(String::new()) // (the frame goes as its layers below)
                     }
@@ -2379,7 +2439,8 @@ impl MainLoop {
         let (moving, due) = if let Some(scene) = scene {
             self.meter.drew(self.clock() - drawing);
             self.shown_drawn = None;
-            let (moving, due) = (renderer.moving, renderer.due);
+            let (mut moving, due) = (renderer.moving, renderer.due);
+            moving |= self.toasts.as_ref().is_some_and(ToastLayer::active);
             self.renderer = Some(renderer);
             self.show_scene(scene, started);
             (moving, due)

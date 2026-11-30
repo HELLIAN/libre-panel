@@ -1250,6 +1250,19 @@ pub fn driver_names(settings: &Path) -> Vec<String> {
     }
 }
 
+/// The transitions the plugins bring, by name, sorted, without one by the name of Libre Panel's
+/// own (overlays.transition_choices); none without plugins.
+pub fn transition_names(settings: &Path) -> Vec<String> {
+    let mut names = match shared(settings) {
+        Some(Ok(host)) => host.names("transitions"),
+        _ => Vec::new(),
+    };
+    names.retain(|name| !lp_render::transitions::BUILT_IN.contains(&name.as_str()));
+    names.sort_unstable();
+    names.dedup();
+    names
+}
+
 /// `[device]` (or a `[[panels]]` table) as config.toml writes it, for a plugin's driver
 /// (config.py's DeviceConfig, made by _parse_device).
 fn device_table(device: &lp_config::DeviceConfig) -> Dict {
@@ -1577,10 +1590,18 @@ fn rgb_or_rgba(frame: &lp_pixels::Image) -> Option<Vec<u8>> {
 
 /// What the installed plugins draw for a renderer (lp_render::Plugins): their widget types and
 /// the theme's screen, drawn by the plugin host (plugins/drawing.py) for the theme as this app
-/// has it, their pieces handed back.
+/// has it, their pieces handed back; their transitions and toast styles, with the theme's
+/// context.
 pub struct PluginDrawing {
     host: Arc<PluginHost>,
-    drawing: Value,
+    /// the drawing in the plugin host: opened with the renderer where something of a plugin
+    /// draws into the theme's frames (`draws`), else once a plugin's transition or toast style
+    /// starts for it (they draw with its context); None until then
+    drawing: std::cell::RefCell<Option<Value>>,
+    /// what opens it (draw.open's fields: the theme as the host takes it)
+    opening: Dict,
+    /// whether the theme has a plugin's screen or one of its widget types
+    draws: bool,
     /// the snapshot sent last (a frame's widgets share one: sent once)
     snapshot: std::cell::RefCell<Value>,
     /// the pictures sent, by key: the mark of their pixels
@@ -1590,10 +1611,16 @@ pub struct PluginDrawing {
     screen: std::cell::RefCell<Option<std::rc::Rc<lp_pixels::Image>>>,
     /// the frame shown and the toast on show, as the renderer last told them
     seen: Shared2,
+    /// the toast kinds the theme's screen shows itself (its `suppresses`, told at the opening)
+    suppresses: Vec<String>,
+    /// the screen's `prepare()` runs in the host (told at the opening, asked until it is done)
+    preparing: std::cell::Cell<bool>,
 }
 
 impl PluginDrawing {
-    /// For `renderer`'s theme where it holds a widget type a plugin has, or a screen; None
+    /// For `renderer`'s theme where it holds a widget type a plugin has, or a screen (opened
+    /// in the host at once), or where plugins bring a transition or a toast style (opened in
+    /// the host when one starts for it: a theme that shows neither costs no request); None
     /// otherwise, or where no plugin host runs.
     pub fn open(settings: &Path, renderer: &lp_render::Renderer) -> Option<PluginDrawing> {
         let theme = &renderer.theme;
@@ -1602,15 +1629,14 @@ impl PluginDrawing {
             return None;
         };
         let types = host.names("widgets");
-        let needed = has_screen
-            || !host.names("transitions").is_empty()
-            || !host.names("toasts").is_empty()
+        let draws = has_screen
             || renderer.widgets.iter().any(|w| {
                 types
                     .iter()
                     .any(|t| t == lp_render::widget::text(w, "type"))
             });
-        if !needed {
+        let starts = !host.names("transitions").is_empty() || !host.names("toasts").is_empty();
+        if !draws && !starts {
             return None;
         }
         let mut told = Dict::default();
@@ -1634,26 +1660,60 @@ impl PluginDrawing {
         fields.insert("theme".into(), Value::Dict(told));
         fields.insert("preview".into(), Value::Bool(renderer.options.preview));
         fields.insert("animate".into(), Value::Bool(renderer.options.animate));
-        let (answer, _) = match host.request("draw.open", fields, &[]) {
-            Ok(answer) => answer,
-            Err(why) => {
-                crate::logs::say("libre_panel.plugins", &format!("plugins: {why}"));
-                return None;
-            }
-        };
-        let drawing = PluginDrawing {
+        let mut drawing = PluginDrawing {
             host,
-            drawing: field(&answer, "drawing").clone(),
+            drawing: std::cell::RefCell::new(None),
+            opening: fields,
+            draws,
             snapshot: std::cell::RefCell::new(Value::None),
             sent: std::cell::RefCell::new(HashMap::new()),
             last: std::cell::RefCell::new(HashMap::new()),
             screen: std::cell::RefCell::new(None),
             seen: Shared2::default(),
+            suppresses: Vec::new(),
+            preparing: std::cell::Cell::new(false),
         };
-        for said in warnings_of(&answer) {
-            renderer.warn_of(said);
+        if draws {
+            let answer = match drawing.opened() {
+                Ok(answer) => answer,
+                Err(why) => {
+                    crate::logs::say("libre_panel.plugins", &format!("plugins: {why}"));
+                    return None;
+                }
+            };
+            drawing.suppresses = match field(&answer, "suppresses") {
+                Value::List(kinds) => kinds
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect(),
+                _ => Vec::new(),
+            };
+            for said in warnings_of(&answer) {
+                renderer.warn_of(said);
+            }
+            drawing
+                .preparing
+                .set(matches!(field(&answer, "preparing"), Value::Bool(true)));
         }
         Some(drawing)
+    }
+
+    /// The drawing opened in the plugin host (draw.open): its answer.
+    fn opened(&self) -> Result<Dict, String> {
+        let (answer, _) = self.host.request("draw.open", self.opening.clone(), &[])?;
+        *self.drawing.borrow_mut() = Some(field(&answer, "drawing").clone());
+        Ok(answer)
+    }
+
+    /// The drawing in the plugin host, opened where it is not yet (for a theme that has no
+    /// screen and no widget type of a plugin's, nothing it tells needs saying).
+    fn drawing(&self) -> Result<Value, String> {
+        if let Some(drawing) = self.drawing.borrow().as_ref() {
+            return Ok(drawing.clone());
+        }
+        self.opened()?;
+        Ok(self.drawing.borrow().clone().unwrap_or(Value::None))
     }
 
     /// The fields of a draw request for this frame: the snapshot where it is not the one sent
@@ -1662,9 +1722,9 @@ impl PluginDrawing {
         &self,
         snapshot: &lp_render::Snapshot,
         frame: &lp_render::plugin::Frame,
-    ) -> (Dict, Vec<u8>) {
+    ) -> Result<(Dict, Vec<u8>), String> {
         let mut fields = Dict::default();
-        fields.insert("drawing".into(), self.drawing.clone());
+        fields.insert("drawing".into(), self.drawing()?);
         let mut timing = Dict::default();
         timing.insert("now".into(), Value::Float(frame.now));
         timing.insert("fps".into(), Value::Float(frame.fps));
@@ -1714,7 +1774,7 @@ impl PluginDrawing {
         }
         sent.retain(|key, _| snapshot.images.contains_key(key));
         fields.insert("pictures".into(), Value::List(pictures));
-        (fields, blob)
+        Ok((fields, blob))
     }
 
     fn ask(&self, op: &str, fields: Dict, blob: &[u8]) -> Result<(Dict, Vec<u8>), String> {
@@ -1908,12 +1968,15 @@ fn toast_dict(toast: &lp_render::overlays::Toast) -> Value {
     Value::Dict(told)
 }
 
-/// A plugin's toast style started in the plugin host.
+/// A plugin's toast style started in the plugin host: whether it lays its toast as one picture
+/// (its `layer`), and the picture it gave last.
 struct HostToastStyle {
     host: Arc<PluginHost>,
     style: Value,
     leave_s: f64,
     seen: std::cell::RefCell<Shared2>,
+    lays: bool,
+    laid: std::cell::RefCell<Option<std::rc::Rc<lp_pixels::Image>>>,
 }
 
 impl HostToastStyle {
@@ -1996,6 +2059,45 @@ impl lp_render::plugin::PluginToastStyle for HostToastStyle {
         self.leave_s
     }
 
+    fn lays(&self) -> bool {
+        self.lays
+    }
+
+    fn layer(
+        &self,
+        size: (i64, i64),
+        toast: &lp_render::overlays::Toast,
+        age: f64,
+        previous: Option<(&lp_render::overlays::Toast, f64)>,
+    ) -> Result<Option<(std::rc::Rc<lp_pixels::Image>, i64, i64)>, String> {
+        let mut fields = Dict::default();
+        Self::toasts(&mut fields, toast, previous);
+        fields.insert("age".into(), Value::Float(age));
+        fields.insert(
+            "size".into(),
+            Value::List(vec![Value::int(size.0), Value::int(size.1)]),
+        );
+        // (the picture it gave last, held here: one it gives again is not sent again)
+        let kept = self.laid.borrow().clone();
+        fields.insert("kept".into(), Value::Bool(kept.is_some()));
+        let answer = self.ask("toast.layer", fields, &[]);
+        let (answer, data) = answer.inspect_err(|_| *self.laid.borrow_mut() = None)?;
+        let (x, y) = (int_of(field(&answer, "x")), int_of(field(&answer, "y")));
+        let picture = if matches!(field(&answer, "same"), Value::Bool(true)) {
+            kept.ok_or("the plugin host gave the picture before, which is not here")?
+        } else if let Value::Dict(told) = field(&answer, "picture") {
+            let (w, h) = size_of(field(told, "size")).ok_or("a picture of no size")?;
+            let picture = lp_pixels::Image::from_bytes(lp_pixels::Mode::RGBA, w, h, data)
+                .map_err(|e| e.to_string())?;
+            std::rc::Rc::new(picture)
+        } else {
+            *self.laid.borrow_mut() = None;
+            return Ok(None);
+        };
+        *self.laid.borrow_mut() = Some(std::rc::Rc::clone(&picture));
+        Ok(Some((picture, x, y)))
+    }
+
     fn rebind(&self, plugins: &dyn lp_render::Plugins, anchor: &str) {
         if let Some(seen) = plugins.seen() {
             if let Ok(seen) = seen.downcast::<std::cell::RefCell<Seen>>() {
@@ -2023,11 +2125,34 @@ impl lp_render::Plugins for PluginDrawing {
     }
 
     fn handle(&self) -> i64 {
-        int_of(&self.drawing)
+        self.drawing().map_or(0, |drawing| int_of(&drawing))
     }
 
     fn seen(&self) -> Option<std::rc::Rc<dyn std::any::Any>> {
         Some(std::rc::Rc::clone(&self.seen) as std::rc::Rc<dyn std::any::Any>)
+    }
+
+    fn suppresses(&self) -> Vec<String> {
+        self.suppresses.clone()
+    }
+
+    fn draws(&self) -> bool {
+        self.draws
+    }
+
+    fn prepared(&self) -> bool {
+        if !self.preparing.get() {
+            return true;
+        }
+        let mut fields = Dict::default();
+        fields.insert("drawing".into(), self.drawing().unwrap_or(Value::None));
+        // (a host that does not answer: the theme comes without waiting for it)
+        let done = match self.host.request("draw.prepared", fields, &[]) {
+            Ok((answer, _)) => !matches!(field(&answer, "prepared"), Value::Bool(false)),
+            Err(_) => true,
+        };
+        self.preparing.set(!done);
+        done
     }
 
     fn toast_style(
@@ -2039,8 +2164,12 @@ impl lp_render::Plugins for PluginDrawing {
         if !self.host.names("toasts").iter().any(|known| known == name) {
             return None;
         }
+        let drawing = match self.drawing() {
+            Ok(drawing) => drawing,
+            Err(why) => return Some(Err(why)),
+        };
         let mut fields = Dict::default();
-        fields.insert("drawing".into(), self.drawing.clone());
+        fields.insert("drawing".into(), drawing);
         fields.insert("name".into(), Value::from(name));
         fields.insert("options".into(), Value::Dict(options.clone()));
         fields.insert("anchor".into(), Value::from(anchor));
@@ -2053,6 +2182,8 @@ impl lp_render::Plugins for PluginDrawing {
                         style: field(&told, "style").clone(),
                         leave_s: HostToastStyle::seconds(&told),
                         seen: std::cell::RefCell::new(std::rc::Rc::clone(&self.seen)),
+                        lays: matches!(field(&told, "layer"), Value::Bool(true)),
+                        laid: std::cell::RefCell::new(None),
                     }) as Box<dyn lp_render::plugin::PluginToastStyle>
                 }),
         )
@@ -2071,8 +2202,12 @@ impl lp_render::Plugins for PluginDrawing {
         {
             return None;
         }
+        let drawing = match self.drawing() {
+            Ok(drawing) => drawing,
+            Err(why) => return Some(Err(why)),
+        };
         let mut fields = Dict::default();
-        fields.insert("drawing".into(), self.drawing.clone());
+        fields.insert("drawing".into(), drawing);
         fields.insert("name".into(), Value::from(name));
         fields.insert("params".into(), Value::Dict(params.clone()));
         Some(
@@ -2108,7 +2243,7 @@ impl lp_render::Plugins for PluginDrawing {
         snapshot: &lp_render::Snapshot,
         frame: &lp_render::plugin::Frame,
     ) -> Result<lp_render::plugin::Drawing<std::rc::Rc<lp_render::Piece>>, String> {
-        let (mut fields, blob) = self.frame_fields(snapshot, frame);
+        let (mut fields, blob) = self.frame_fields(snapshot, frame)?;
         fields.insert("widget".into(), Value::Dict(widget.clone()));
         let (answer, data) = self.ask("draw.widget", fields, &blob)?;
         let id = lp_render::widget::text(widget, "id").to_string();
@@ -2136,7 +2271,7 @@ impl lp_render::Plugins for PluginDrawing {
         snapshot: &lp_render::Snapshot,
         frame: &lp_render::plugin::Frame,
     ) -> Result<lp_render::plugin::Drawing<std::rc::Rc<lp_pixels::Image>>, String> {
-        let (fields, blob) = self.frame_fields(snapshot, frame);
+        let (fields, blob) = self.frame_fields(snapshot, frame)?;
         let (answer, data) = self.ask("draw.screen", fields, &blob)?;
         let made = if matches!(field(&answer, "same"), Value::Bool(true)) {
             self.screen.borrow().clone()
@@ -2251,8 +2386,11 @@ fn rgb(image: &lp_pixels::Image) -> Result<std::borrow::Cow<'_, lp_pixels::Image
 
 impl Drop for PluginDrawing {
     fn drop(&mut self) {
+        let Some(drawing) = self.drawing.borrow_mut().take() else {
+            return; // (never opened)
+        };
         let mut fields = Dict::default();
-        fields.insert("drawing".into(), self.drawing.clone());
+        fields.insert("drawing".into(), drawing);
         let _ = self.host.request("draw.close", fields, &[]);
     }
 }

@@ -503,16 +503,19 @@ fn json_sources(config: &Config) -> Value {
     ])
 }
 
-fn transition_list() -> Vec<(&'static str, &'static str)> {
+/// The transitions to choose from (overlays.transition_choices): Libre Panel's own, then those
+/// of the plugins (`plugins`, plugins::transition_names), each with its group.
+fn transition_list(plugins: &[String]) -> Vec<(&str, &'static str)> {
     let plain = PLAIN_TRANSITIONS.iter().map(|name| (*name, "plain"));
     let elaborate = ELABORATE_TRANSITIONS
         .iter()
         .map(|name| (*name, "elaborate"));
-    plain.chain(elaborate).collect()
+    let theirs = plugins.iter().map(|name| (name.as_str(), "plugin"));
+    plain.chain(elaborate).chain(theirs).collect()
 }
 
-fn known_transitions() -> Vec<&'static str> {
-    transition_list()
+fn known_transitions(plugins: &[String]) -> Vec<&str> {
+    transition_list(plugins)
         .into_iter()
         .map(|(name, _)| name)
         .collect()
@@ -865,7 +868,8 @@ impl Settings<'_> {
                 ("builtin", Value::Bool(false)),
             ]));
         }
-        let transitions = transition_list()
+        let theirs = crate::plugins::transition_names(&self.home.settings);
+        let transitions = transition_list(&theirs)
             .into_iter()
             .map(|(id, group)| dict([("id", text(id)), ("group", text(group))]))
             .collect();
@@ -1009,7 +1013,12 @@ impl Settings<'_> {
                 false => Err(bad(format!("{name}: cannot be taken out"))),
             };
         }
-        let Some(cleaned) = rule(name, name, value, config, &self.drivers()) else {
+        // (the plugins' transitions where it is one: those may be chosen too)
+        let theirs = match name.starts_with("transitions.") {
+            true => crate::plugins::transition_names(&self.home.settings),
+            false => Vec::new(),
+        };
+        let Some(cleaned) = rule(name, name, value, config, &self.drivers(), &theirs) else {
             return Err(bad(format!("unknown setting {}", repr(name))));
         };
         let cleaned = toml_of(&cleaned?).ok_or_else(unwritable)?;
@@ -2198,7 +2207,7 @@ fn check_panels(value: &Value, config: &Config, drivers: &[String]) -> Answer<Ve
                 "brightness_offset" => whole(&name, item, -50, 50)?,
                 "video" => panel_video(&name, item)?,
                 _ => match default.contains_key(key) {
-                    true => rule(&format!("device.{key}"), &name, item, config, drivers)
+                    true => rule(&format!("device.{key}"), &name, item, config, drivers, &[])
                         .unwrap_or_else(|| Err(bad(format!("unknown setting {}", repr(&name)))))?,
                     false => return Err(bad(format!("unknown setting {}", repr(&name)))),
                 },
@@ -2449,10 +2458,10 @@ fn rule_hotkey(name: &str, value: &Value, config: &Config) -> Answer<Value> {
     Ok(Value::Str(combo))
 }
 
-/// A transition by its name: one Libre Panel brings, or "random"; "" where the occasion may
-/// leave it to the service or the default (`empty`).
-fn rule_transition(name: &str, value: &Value, empty: bool) -> Answer<Value> {
-    let mut allowed = known_transitions();
+/// A transition by its name: one Libre Panel or a plugin (`plugins`) brings, or "random"; ""
+/// where the occasion may leave it to the service or the default (`empty`).
+fn rule_transition(name: &str, value: &Value, empty: bool, plugins: &[String]) -> Answer<Value> {
+    let mut allowed = known_transitions(plugins);
     allowed.push(lp_config::RANDOM_TRANSITION);
     allowed.sort_unstable();
     if empty {
@@ -2462,8 +2471,8 @@ fn rule_transition(name: &str, value: &Value, empty: bool) -> Answer<Value> {
 }
 
 /// What "random" picks from: one to 32 transitions, each once.
-fn rule_random(name: &str, value: &Value) -> Answer<Value> {
-    let known = known_transitions();
+fn rule_random(name: &str, value: &Value, plugins: &[String]) -> Answer<Value> {
+    let known = known_transitions(plugins);
     let given: Option<Vec<&str>> = match value {
         Value::List(items) if (1..=32).contains(&items.len()) => {
             items.iter().map(Value::as_str).collect()
@@ -2488,13 +2497,15 @@ fn rule_random(name: &str, value: &Value) -> Answer<Value> {
 
 /// The rule of the setting `key`, applied to `value` (`name`: what an error calls it); None
 /// for a setting there is no rule for.
-/// `drivers`: the display drivers to choose from (the app's and the plugins').
+/// `drivers`: the display drivers to choose from (the app's and the plugins'); `transitions`:
+/// the plugins' transitions, which may be chosen beside Libre Panel's own.
 fn rule(
     key: &str,
     name: &str,
     value: &Value,
     config: &Config,
     drivers: &[String],
+    transitions: &[String],
 ) -> Option<Answer<Value>> {
     use lp_config as c;
     let speeds: Vec<&str> = c::TRANSITION_SPEEDS
@@ -2529,13 +2540,13 @@ fn rule(
         "device.night_from" | "device.night_to" => time_of_day(name, value),
         "device.at" => rule_at(name, value),
         "across" => a_text(name, value, 300),
-        "transitions.default" => rule_transition(name, value, false),
+        "transitions.default" => rule_transition(name, value, false, transitions),
         "transitions.speed" => choice(name, value, &speeds),
         "transitions.canvas" => flag(name, value),
         "shine.rings" | "shine.graphs" | "shine.music" | "shine.downloads" | "shine.sun" => {
             flag(name, value)
         }
-        "transitions.random" => rule_random(name, value),
+        "transitions.random" => rule_random(name, value, transitions),
         "device.output" => plain_text(name, value, 260, true).map(Value::Str),
         "device.port" => a_text(name, value, 64),
         "video.mode" => choice(name, value, &["auto", "on", "off"]),
@@ -2590,7 +2601,7 @@ fn rule(
             let (table, rest) = key.split_once('.')?;
             match table {
                 "transitions" if c::TRANSITION_OCCASIONS.contains(&rest) => {
-                    rule_transition(name, value, true)
+                    rule_transition(name, value, true, transitions)
                 }
                 "hotkeys" if HOTKEYS.contains(&rest) => rule_hotkey(name, value, config),
                 _ => return None,

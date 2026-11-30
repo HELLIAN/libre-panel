@@ -233,3 +233,97 @@ def test_a_plugins_driver_is_handed_whole_frames_made_of_the_parts_the_app_sends
     assert driver.got[-1] == (driver.got[-1][0], (0, 0, 8, 6))
     host.display_close({"display": ident}, b"")
     assert driver.closed and ident not in host.displays and ident not in host.frames
+
+
+def test_a_toast_style_s_layer_is_asked_for_its_picture_and_an_unchanged_one_is_not_sent_again(
+    plugin_folder, isolated_home
+):
+    """toast.open says whether a style lays its toast as one picture (``layer``); toast.layer
+    gives that picture (RGBA) and where it goes, or only where it goes ("same") where the style
+    gives the picture it gave last and the app still has it."""
+    from plugin_parts import LAID_PARTS, LAID_STYLE, TOAST_PARTS, TOAST_STYLE
+
+    from libre_panel.plugin_host import Host
+
+    plugin_folder(LAID_STYLE, LAID_PARTS)
+    plugin_folder(TOAST_STYLE, TOAST_PARTS)
+    host = Host(None, isolated_home / "plugins")  # type: ignore[arg-type]
+    theme = {"name": "t", "width": 80, "height": 40, "palette": {"accent": "#22d3ee"}}
+    drawing = host.draw_open({"theme": theme, "preview": False}, b"")["drawing"]
+    laid = host.toast_open({"drawing": drawing, "name": "demo.laid", "options": {}}, b"")
+    band = host.toast_open({"drawing": drawing, "name": "demo.band", "options": {}}, b"")
+    assert (laid["layer"], band["layer"]) == (True, False)
+    asked = {"style": laid["style"], "toast": {"text": "hi"}, "previous": None, "age": 0.5,
+             "size": [80, 40], "kept": False}  # fmt: skip
+    told, data = host.toast_layer(asked, b"")
+    assert told == {"x": 0, "y": 0, "picture": {"size": [80, 30]}}
+    assert Image.frombytes("RGBA", (80, 30), data).getpixel((5, 5)) == (30, 30, 220, 255)
+    assert host.toast_layer({**asked, "kept": True}, b"") == ({"x": 0, "y": 0, "same": True}, b"")
+    # (an app that lost it gets it again)
+    assert host.toast_layer({**asked, "kept": False}, b"")[1] == data
+    host.toast_close({"style": laid["style"]}, b"")
+    assert laid["style"] not in host.laid
+
+
+SLOW_SCREEN = """
+import threading
+
+from PIL import Image
+
+from libre_panel.plugins import Screen
+
+seen = []
+go = threading.Event()
+
+
+class Slow(Screen):
+    name = "slow"
+    api = 1
+
+    def prepare(self):
+        seen.append(("prepare", threading.current_thread().name))
+        go.wait(10)
+        seen.append(("prepared", None))
+
+    def render(self, snapshot, now):
+        return Image.new("RGB", self.context.size)
+
+    def close(self):
+        seen.append(("close", None))
+"""
+
+
+def test_a_drawing_closed_while_its_screen_prepares_closes_the_screen_once_that_is_done(
+    plugin_folder, isolated_home
+):
+    """draw.open starts a screen's ``prepare()`` on a thread of its own (not for a preview);
+    draw.close does not wait for it (the app's loop would stand still meanwhile): the screen is
+    closed once it is done, never while it runs."""
+    import sys
+    import time
+
+    from libre_panel.plugin_host import Host
+
+    package = plugin_folder(SLOW_SCREEN, {"libre_panel.screens": {"slow": "Slow"}})
+    host = Host(None, isolated_home / "plugins")  # type: ignore[arg-type]
+    theme = {"name": "t", "width": 8, "height": 4, "screen": {"name": "slow", "options": {}}}
+    preview = host.draw_open({"theme": theme, "preview": True}, b"")
+    assert preview["preparing"] is False
+    host.draw_close({"drawing": preview["drawing"]}, b"")
+    seen = sys.modules[package].seen
+    assert seen == [("close", None)]
+    seen.clear()
+    opened = host.draw_open({"theme": theme, "preview": False}, b"")
+    assert opened["preparing"] is True
+    assert host.draw_prepared({"drawing": opened["drawing"]}, b"") == {"prepared": False}
+    until = time.monotonic() + 5
+    while not seen and time.monotonic() < until:
+        time.sleep(0.01)
+    assert seen == [("prepare", "plugin-prepare")]
+    begun = time.monotonic()
+    host.draw_close({"drawing": opened["drawing"]}, b"")
+    assert time.monotonic() - begun < 0.5 and seen == [("prepare", "plugin-prepare")]
+    sys.modules[package].go.set()
+    while len(seen) < 3 and time.monotonic() < until:
+        time.sleep(0.01)
+    assert seen == [("prepare", "plugin-prepare"), ("prepared", None), ("close", None)]

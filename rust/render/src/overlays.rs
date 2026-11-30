@@ -17,7 +17,7 @@ use crate::band::BandStyle;
 use crate::icons;
 use crate::light;
 use crate::looks::{self, Look};
-use crate::piece::{Failed, Result};
+use crate::piece::{Failed, Piece, Result};
 use crate::renderer::Renderer;
 
 /// The volume's looks by name (volume_looks.py's VOLUME_LOOKS).
@@ -25,6 +25,9 @@ pub const VOLUME_LOOKS: [&str; 4] = looks::NAMES;
 
 /// Supersampling for smooth corners.
 const SS: i64 = 3;
+
+/// The name of the message's piece among a frame's pieces (ToastLayer._over's).
+pub const TOAST_PIECE: &str = "\0toast";
 
 /// The kinds of message a screen shows itself when it reads these: the volume where its number
 /// or bar is, what plays where its title is, a session that waits for you (SHOWN_BY).
@@ -219,6 +222,9 @@ pub struct ToastLayer {
     failed: Option<String>,
     /// what Python logs: a style that is not installed, a failure
     pub log: Vec<String>,
+    /// the last toast laid over a frame of layers: its picture, where, and its piece (the same
+    /// picture in the same place is the same piece: the engine has it already)
+    piece: Option<(Rc<Image>, i64, i64, Rc<Piece>)>,
 }
 
 impl ToastLayer {
@@ -247,6 +253,7 @@ impl ToastLayer {
             suppressed: HashSet::new(),
             failed: None,
             log: Vec::new(),
+            piece: None,
         };
         layer.set_renderer(renderer);
         layer
@@ -255,13 +262,16 @@ impl ToastLayer {
     /// set_renderer: a new theme (and its renderer): its style, hold time and the kinds left
     /// out. The style goes on, with what it keeps per toast, while the theme names the same one
     /// with the same options at the same size. (A plugin's screen leaves out its own kinds too:
-    /// they come with the plugins.)
+    /// its `suppresses`, which come with the plugins' drawing.)
     pub fn set_renderer(&mut self, renderer: &Renderer) {
         let theme = &renderer.theme;
         let settings = Settings::of(&theme.toast);
         let size = (theme.width, theme.height);
         self.off = settings.off.iter().cloned().collect();
         self.left_out = shown_by(renderer).into_iter().map(String::from).collect();
+        if let Some(plugins) = &renderer.plugins {
+            self.left_out.extend(plugins.suppresses());
+        }
         self.suppressed = self.off.union(&self.left_out).cloned().collect();
         let same = self
             .settings
@@ -392,8 +402,8 @@ impl ToastLayer {
     }
 
     /// layered: whether the frame may go as its layers with what shows of the toasts: no toast
-    /// shows, or its style lays it as one picture through its alpha (the card does: `laid`; the
-    /// band does not).
+    /// shows, or its style lays it as one picture through its alpha (the card does: `laid`, and
+    /// a plugin's style that has `layer`; the band does not).
     pub fn layered(&self) -> bool {
         let Some(current) = &self.current else {
             return true;
@@ -402,7 +412,11 @@ impl ToastLayer {
             return true; // (it goes on unseen)
         }
         Self::look_of(&current.toast).is_some()
-            || !matches!(self.style, Some(Style::Band(_) | Style::Plugin(_)))
+            || match &self.style {
+                Some(Style::Band(_)) => false,
+                Some(Style::Plugin(style)) => style.lays(),
+                _ => true,
+            }
     }
 
     /// set_aside: a transition begins that the toast on show must not cover: it leaves now and
@@ -672,6 +686,16 @@ impl ToastLayer {
             (None, Some(Style::Band(band))) => band
                 .draw(frame, &toast, age, replaced, &self.context, renderer)
                 .map(|drawn| drawn.map(|d| (d, None))),
+            // (one that lays its toast as one picture: laid on the frame as the card is)
+            (None, Some(Style::Plugin(style))) if style.lays() => {
+                let size = (frame.width() as i64, frame.height() as i64);
+                let previous = replaced.map(|(t, a)| (t.as_ref(), a));
+                match style.layer(size, &toast, age, previous).map_err(Failed) {
+                    Ok(Some((picture, x, y))) => laid_on(frame, &picture, x, y).map(Some),
+                    Ok(None) => Ok(None),
+                    Err(e) => Err(e),
+                }
+            }
             (None, Some(Style::Plugin(style))) => style
                 .draw(frame, &toast, age, replaced.map(|(t, a)| (t.as_ref(), a)))
                 .map(|drawn| Some((drawn, None)))
@@ -733,6 +757,10 @@ impl ToastLayer {
                 band.draw(&composed, &toast, age, replaced, &self.context, renderer)
                     .map(|drawn| drawn.map(Over::Frame))
             }
+            (None, Some(Style::Plugin(style))) if style.lays() => style
+                .layer(size, &toast, age, replaced.map(|(t, a)| (t.as_ref(), a)))
+                .map(|laid| laid.map(|(picture, x, y)| Over::Layer(picture, x, y)))
+                .map_err(Failed),
             (None, Some(Style::Plugin(style))) => {
                 let (w, h) = (size.0.max(0) as usize, size.1.max(0) as usize);
                 let composed = Image::new(Mode::RGB, w, h, &[0, 0, 0]);
@@ -764,10 +792,41 @@ impl ToastLayer {
         }
     }
 
+    /// The toast on show as one more piece of a frame of `size` the engine composes
+    /// (ToastLayer._over): its picture laid through its alpha where it goes, as `draw` lays it
+    /// on a frame; the same picture in the same place is the piece of the frame before. None
+    /// where nothing shows, or where its style lays none (`layered` says no to such a frame).
+    pub fn piece(&mut self, size: (i64, i64), now: f64, renderer: &Renderer) -> Option<Rc<Piece>> {
+        let Some(Over::Layer(picture, x, y)) = self.laid(size, now, false, renderer) else {
+            return None;
+        };
+        if let Some((kept, kx, ky, piece)) = &self.piece {
+            if Rc::ptr_eq(kept, &picture) && (*kx, *ky) == (x, y) {
+                return Some(Rc::clone(piece));
+            }
+        }
+        let piece = Rc::new(Piece::new(Image::clone(&picture), x, y));
+        self.piece = Some((picture, x, y, Rc::clone(&piece)));
+        Some(piece)
+    }
+
     pub fn close(&mut self) {
         self.style = None;
         self.looks.clear();
+        self.piece = None;
     }
+}
+
+/// `frame` with `picture` (RGBA) laid on it at (x, y) through its alpha, as a frame of layers
+/// composes such a piece, and the box it covers.
+fn laid_on(frame: &Image, picture: &Image, x: i64, y: i64) -> Result<(Image, Option<[i64; 4]>)> {
+    if picture.mode() != Mode::RGBA {
+        return Err(Failed("a toast's picture is not RGBA".into()));
+    }
+    let mut out = frame.clone();
+    crate::compose::paste(&mut out, picture, x, y, true)?;
+    let (w, h) = (picture.width() as i64, picture.height() as i64);
+    Ok((out, Some([x, y, x + w, y + h])))
 }
 
 /// The look `name` of those in use, made where it is not yet (with the theme's anchor).

@@ -36,6 +36,22 @@
   22 frames a second where it reached 13 to 14, and a frame of Lumen v2 takes 17 to 18 ms
   where it took 26. The pictures are the same, pixel for pixel. What a large ring still
   costs is its glow, made anew for every step.
+- **A message on the panel no longer makes Libre Panel compose the frames.** Where the
+  engine composes the frames, a frame with a message on it was composed by Libre Panel and
+  sent as pixels; a message in the built-in card or in one of the volume's looks now goes to
+  the engine as one more piece, the engine's frame the same as Libre Panel's, pixel for
+  pixel. Lumen on the 12.3" at 25 fps with the demo's readings and the bit rate fixed, a
+  message on show all along: Libre Panel takes 4.0 to 4.6 ms a frame where it took 15.0 to
+  15.7 (its own profile, over ten seconds at a time, with a simulated panel and the engine).
+  With a plugin installed that brings only a transition, the same frames without a message
+  take 3.0 to 3.1 ms where they took 11.5 to 11.7.
+- **A message in a plugin's toast style with `layer` takes a third of the time, through the
+  engine a seventh.** The style is now asked for its picture alone, which Libre Panel lays
+  as it lays its own card, instead of drawing on the whole frame, which went to the plugin
+  host and back every frame. At 1920×480 and 25 fps a frame with its message takes 6.1 to
+  6.3 ms where it took 18.9 to 20.0 (the style's part 2.0 ms instead of 15), and on the 12.3"
+  with Lumen, where the picture goes to the engine as one more piece, 4.7 to 4.8 ms where it
+  took 32.5 to 33.3.
 
 **New**
 - **A download that lost a part says so at once.** Where FFmpeg or Libre Panel's engine has
@@ -156,6 +172,25 @@
 - **Settings → Overview names the plugins held back.** With administrator rights the plugin
   host does not load plugin folders that others may change; only the log said which. The
   Overview now names each, as it names the programs it does not start.
+- **A screen that shows what plays itself no longer gets the message about it on top.** A
+  plugin's screen says which messages it shows itself (`suppresses = {"music"}`), and Libre
+  Panel drew the "now playing" card over it all the same: the music twice on the panel. Such
+  a message is now left out while the screen is on show, and the service that sent it hears
+  why ("screen"), as with a theme whose widgets show the title.
+- **A plugin's transition can be chosen in Settings.** *Settings → Panel → Transitions*
+  offered only Libre Panel's own and refused a plugin's, which config.toml could name all
+  the same. The plugins' transitions are now listed too, under *From plugins*, for every
+  occasion and for the random choice.
+- **A plugin's screen gets ready before it shows.** A screen's `prepare()`, where it loads
+  what its first frames need, was never run, so such a screen came without it. It now runs
+  on a thread of its own when the theme comes to the panel: the theme before goes on
+  showing meanwhile, and at the start the screen's first frame waits for it, either way at
+  most two seconds. A preview in Design does not run it.
+- **A plugin with a transition or a toast style no longer keeps the frames from the
+  engine.** Where Libre Panel's engine composes the frames, every frame of every theme went
+  as pixels, composed by Libre Panel, as soon as a plugin brought a transition or a toast
+  style. They go as their layers again, as without plugins; only while a plugin's
+  transition plays, or its message shows, does Libre Panel compose them.
 - The load card and the status page no longer keep places for what the app no longer has: a
   process of its own for each further panel and for the pictures, and restarts of FFmpeg (the
   *Faults* tile counts the errors on the panel's link and the panel's restarts).

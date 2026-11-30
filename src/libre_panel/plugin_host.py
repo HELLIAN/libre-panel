@@ -98,11 +98,13 @@ class Host:
                     "specs": self.specs,
                     "draw.open": self.draw_open, "draw.widget": self.draw_widget,
                     "draw.screen": self.draw_screen, "draw.close": self.draw_close,
+                    "draw.prepared": self.draw_prepared,
                     "transition.open": self.transition_open,
                     "transition.frame": self.transition_frame,
                     "transition.switch": self.transition_switch,
                     "transition.close": self.transition_close,
                     "toast.open": self.toast_open, "toast.draw": self.toast_draw,
+                    "toast.layer": self.toast_layer,
                     "toast.lifetime": self.toast_lifetime, "toast.hold": self.toast_hold,
                     "toast.rebind": self.toast_rebind, "toast.close": self.toast_close,
                     "pages.list": self.pages_list, "page.handle": self.page_handle,
@@ -112,6 +114,7 @@ class Host:
                     "display.close": self.display_close}  # fmt: skip
         self.pages: dict[str, Any] = {}
         self.styles: dict[int, Any] = {}
+        self.laid: dict[int, Any] = {}  # (the picture each style's layer gave last)
         self.transitions: dict[int, list[Any]] = {}
         self.drawings: dict[int, _Drawing] = {}
         self._drawing_ids = iter(range(1, 1 << 62))
@@ -422,7 +425,10 @@ class Host:
     def draw_open(self, message: dict[str, Any], blob: bytes) -> dict[str, Any]:
         """A drawing for a theme of the Rust app's (its size, palette, font, model, folder and
         screen as the app has it, dressed): the plugins' widget types and the screen are drawn
-        with it (plugins/drawing.py)."""
+        with it (plugins/drawing.py). ``suppresses``: the toast kinds the screen shows itself,
+        which the app then leaves out (an instance's own counts, as in the Python app).
+        ``preparing``: the screen's ``prepare()`` runs, on a thread of its own (not in a
+        preview)."""
         from libre_panel.fonts import DEFAULT_FONT
         from libre_panel.plugins.drawing import PluginTheme
 
@@ -435,9 +441,19 @@ class Host:
         renderer = _host_renderer(self)(theme, animate=bool(message.get("animate")),
                                        preview=bool(message.get("preview")))  # fmt: skip
         ident = next(self._drawing_ids)
-        self.drawings[ident] = _Drawing(renderer)
+        drawing = self.drawings[ident] = _Drawing(renderer)
+        drawing.prepare()
+        suppresses = getattr(renderer.screen, "suppresses", ()) or ()
         return {"drawing": ident, "screen": renderer.screen is not None,
+                "suppresses": sorted(str(kind) for kind in suppresses),
+                "preparing": drawing.prepared is not None,
                 "warnings": _warnings(renderer)}  # fmt: skip
+
+    def draw_prepared(self, message: dict[str, Any], blob: bytes) -> dict[str, Any]:
+        """Whether the drawing's screen is prepared (its ``prepare()`` done, or none to do):
+        the app switches to its theme then."""
+        prepared = self.drawings[message["drawing"]].prepared
+        return {"prepared": prepared is None or prepared.is_set()}
 
     def draw_widget(self, message: dict[str, Any], blob: bytes) -> tuple[dict, bytes]:
         """A plugin widget type's piece of ``widget`` as it drew it (the app gives it the
@@ -456,9 +472,11 @@ class Host:
         return _piece(piece, told)
 
     def draw_screen(self, message: dict[str, Any], blob: bytes) -> tuple[dict, bytes]:
-        """The screen's picture of this frame, RGB or RGBA."""
+        """The screen's picture of this frame, RGB or RGBA. The first waits for its
+        ``prepare()`` at most PREPARE_S, then draws without it."""
         drawing = self.drawings[message["drawing"]]
         renderer, snapshot, now = drawing.begin(message, blob)
+        drawing.ready()
         image = renderer.screen_image(snapshot, now) if renderer.screen is not None else None
         told: dict[str, Any] = {"moving": renderer.moving, "warnings": _warnings(renderer)}
         if image is None:
@@ -517,7 +535,8 @@ class Host:
 
     def toast_open(self, message: dict[str, Any], blob: bytes) -> dict[str, Any]:
         """A plugin's toast style ``name`` with the theme's ``options`` (ToastLayer's), its
-        context the drawing's renderer; how long a toast takes to leave."""
+        context the drawing's renderer; how long a toast takes to leave, and whether it lays its
+        toast as one picture (``layer``: the app then asks for that instead of ``draw``)."""
         from libre_panel.plugins.render import RenderContext
 
         renderer = self.drawings[message["drawing"]].renderer
@@ -528,7 +547,8 @@ class Host:
         style.anchor = message.get("anchor") or "top-right"
         ident = next(self._drawing_ids)
         self.styles[ident] = style
-        return {"style": ident, "seconds": float(getattr(style, "leave_s", 0.25))}
+        return {"style": ident, "seconds": float(getattr(style, "leave_s", 0.25)),
+                "layer": callable(getattr(style, "layer", None))}  # fmt: skip
 
     def toast_draw(self, message: dict[str, Any], blob: bytes) -> tuple[dict, bytes]:
         """draw(frame, toast, age, previous): the frame (RGB, ``size``) with the toast on it."""
@@ -545,6 +565,27 @@ class Host:
         if out.mode != "RGB":
             out = out.convert("RGB")
         return {"size": list(out.size)}, out.tobytes()
+
+    def toast_layer(self, message: dict[str, Any], blob: bytes) -> tuple[dict, bytes]:
+        """layer(size, toast, age, previous): the toast's picture (RGBA, with the alpha it is
+        laid through) and where it goes, ``x`` and ``y``; ``picture`` None while nothing shows;
+        ``same`` where it is the picture it gave last and the app still has that one
+        (``kept``): only where it goes is sent then."""
+        ident = message["style"]
+        style = self.styles[ident]
+        toast, previous = _toasts(message)
+        size = tuple(message["size"])
+        laid = style.layer(size, toast, float(message["age"]), previous)
+        if laid is None:
+            self.laid.pop(ident, None)
+            return {"picture": None}, b""
+        picture, x, y = laid
+        told: dict[str, Any] = {"x": int(x), "y": int(y)}
+        if message.get("kept") and self.laid.get(ident) is picture:
+            return {**told, "same": True}, b""
+        self.laid[ident] = picture
+        rgba = picture if picture.mode == "RGBA" else picture.convert("RGBA")
+        return {**told, "picture": {"size": list(rgba.size)}}, rgba.tobytes()
 
     def toast_lifetime(self, message: dict[str, Any], blob: bytes) -> dict[str, Any]:
         toast, previous = _toasts(message)
@@ -567,6 +608,7 @@ class Host:
         return {}
 
     def toast_close(self, message: dict[str, Any], blob: bytes) -> dict[str, Any]:
+        self.laid.pop(message["style"], None)
         style = self.styles.pop(message["style"], None)
         if style is not None:
             style.close()
@@ -620,7 +662,7 @@ class Host:
     def draw_close(self, message: dict[str, Any], blob: bytes) -> dict[str, Any]:
         drawing = self.drawings.pop(message["drawing"], None)
         if drawing is not None:
-            drawing.renderer.close()
+            drawing.close()
         return {}
 
     # -- display drivers -----------------------------------------------------------------
@@ -775,6 +817,61 @@ class _Drawing:
         self.screen: Any = None
         self.pictures: dict[str, tuple[Any, Any]] = {}
         self.snapshot: Any = None
+        # the screen's prepare(): set once it is done (None: none runs), whether the first
+        # frame waited for it, and what it failed of (warned once); whether the drawing was
+        # closed (while it prepared: its screen closes after that)
+        self.prepared: threading.Event | None = None
+        self.waited = False
+        self.failed: str | None = None
+        self.closed = False
+        self._lock = threading.Lock()
+
+    def prepare(self) -> None:
+        """The screen's ``prepare()`` started on a thread of its own, where it has one and this
+        is the panel's drawing (not a preview), as the Python app's warm-up ran it: the
+        requests go on meanwhile."""
+        from libre_panel.plugins.render import Screen
+
+        screen = self.renderer.screen
+        if self.renderer.preview or screen is None or type(screen).prepare is Screen.prepare:
+            return
+        done = self.prepared = threading.Event()
+        name = self.renderer.theme.screen["name"]
+
+        def work() -> None:
+            try:
+                screen.prepare()
+            except Exception as exc:  # a broken plugin must not keep the theme away
+                self.failed = f"screen {name!r} failed to prepare: {exc}"
+            finally:
+                with self._lock:
+                    done.set()
+                    closing = self.closed
+                if closing:
+                    self.renderer.close()
+
+        threading.Thread(target=work, name="plugin-prepare", daemon=True).start()
+
+    def close(self) -> None:
+        """The drawing's screen and widget types let go: now, or where its screen still
+        prepares, once that is done (a screen is closed after its prepare(), not during it,
+        and the requests do not wait for it)."""
+        with self._lock:
+            self.closed = True
+            if self.prepared is not None and not self.prepared.is_set():
+                return
+        self.renderer.close()
+
+    def ready(self) -> None:
+        """Before a frame of the screen: the first waits for its ``prepare()`` at most
+        PREPARE_S (the theme comes with what it prepared, or without it after that); what it
+        failed of is warned, once."""
+        if self.prepared is not None and not self.waited:
+            self.waited = True
+            self.prepared.wait(PREPARE_S)
+        if self.failed is not None:
+            self.renderer._warn(self.failed)
+            self.failed = None
 
     def begin(self, message: dict[str, Any], blob: bytes) -> tuple[Any, Any, float]:
         """The renderer as the frame has it (its rate, video mode, readings' timing), and the
@@ -1001,6 +1098,7 @@ def _piece(piece: tuple[Any, int, int], told: dict[str, Any]) -> tuple[dict[str,
 
 
 ANSWER_S = 30  # (as long as the app waits for an answer)
+PREPARE_S = 2.0  # (as long as a screen's first frame waits for its prepare(): app.py's LIMIT_S)
 
 _WANTS = type("_RustApp", (), {})()  # (who reads what the themes on show read, for want())
 

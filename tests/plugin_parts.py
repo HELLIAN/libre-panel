@@ -188,6 +188,45 @@ class Broken(ToastStyle):
 TOAST_PARTS = {"libre_panel.toasts": {"demo.band": "Band", "demo.broken": "Broken"}}
 
 
+LAID_STYLE = """
+import json
+from pathlib import Path
+
+from PIL import Image, ImageDraw
+
+from libre_panel.plugins import ToastStyle
+
+NOTES = Path(__file__).parent / "laid.jsonl"
+
+
+def note(what):
+    with NOTES.open("a", encoding="utf-8") as kept:
+        kept.write(json.dumps(what) + "\\n")
+
+
+class Laid(ToastStyle):
+    # draws a green band, lays a blue one: which of the two shows says which was asked
+    name = "demo.laid"
+    api = 1
+    leave_s = 0.1
+
+    def draw(self, frame, toast, age, previous=None):
+        note("draw")
+        out = frame.copy()
+        ImageDraw.Draw(out).rectangle([0, 0, out.width - 1, 29], fill=(0, 220, 0))
+        return out
+
+    def layer(self, size, toast, age, previous=None):
+        note("layer")
+        if getattr(self, "_band", None) is None or self._band.width != size[0]:
+            self._band = Image.new("RGBA", (size[0], 30), (30, 30, 220, 255))
+        return self._band, 0, 0
+"""
+
+
+LAID_PARTS = {"libre_panel.toasts": {"demo.laid": "Laid"}}
+
+
 PAGE = """
 from libre_panel.plugins import EditorPage
 

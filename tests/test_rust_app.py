@@ -1223,6 +1223,56 @@ def test_frames_go_to_the_engine_as_their_layers_and_it_composes_them_as_the_app
     assert "scene check" not in done.stderr and "layers went" not in done.stderr
 
 
+def _layered_as_composed(said: str) -> int:
+    """How many frames went as their layers (LP_SCENE_CHECK's sum), each the frame composed
+    here of the same pieces: to the pixel, or within two levels in a few pixels where the
+    engine lights a ring itself."""
+    summed = re.search(r"scene check: (\d+) of (\d+) frames the same as composed", said)
+    assert summed is not None, said
+    close = 0
+    for line in said.splitlines():
+        if "scene check:" not in line or "frames the same as composed here" in line:
+            continue
+        apart = re.search(r"differs in (\d+) pixels by up to (\d+),", line)
+        assert apart is not None and int(apart[1]) <= 16 and int(apart[2]) <= 2, line
+        close += 1
+    assert int(summed[1]) + close == int(summed[2]), said
+    return int(summed[2])
+
+
+@draws
+def test_a_message_in_the_card_goes_to_the_engine_as_one_more_piece(rig: Rig) -> None:
+    """A message in the built-in card goes to the engine as one more piece over the frame's,
+    its picture laid through its alpha as the app lays it (render/overlays.py's _over): the
+    frames it shows over go as their layers too, each the frame composed here of the same
+    pieces (LP_SCENE_CHECK), and the last frame left on the panel has the card on it."""
+    script = rig.home / "script.json"
+    script.write_text(json.dumps([[0.2, "notify", "Hello panel", "", 0, 60]]), encoding="utf-8")
+    rig.config(VIDEO)
+    done = rig.run("run", "--demo", "--frames", "150", LP_SCENE_CHECK="1",
+                   LP_HOST_SCRIPT=str(script))  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    assert rig.sock.errors == []
+    # (all of them, the message on show in all but the first few)
+    assert _layered_as_composed(done.stderr) >= 140, done.stderr
+    # on a theme of one colour alone, the card is what differs from it
+    folder = rig.home / "themes" / "red"
+    folder.mkdir(parents=True)
+    theme = {"format": "libre-panel-theme/1", "name": "Red",
+             "display": {"model": "turing-9.2-usb", "width": 1920, "height": 480},
+             "background": {"color": "#DC1E1E", "image": None}, "widgets": []}  # fmt: skip
+    (folder / "theme.json").write_text(json.dumps(theme), encoding="utf-8")
+    rig.config(VIDEO.replace('theme = "lumen"', 'theme = "red"'))
+    rig.fake.frames.clear()
+    done = rig.run("run", "--demo", "--frames", "40", LP_SCENE_CHECK="1",
+                   LP_HOST_SCRIPT=str(script))  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    assert _layered_as_composed(done.stderr) >= 30, done.stderr
+    data, ground = rig.fake.frames[-1].convert("RGB").tobytes(), bytes((220, 30, 30))
+    other = sum(1 for at in range(0, len(data), 3) if data[at : at + 3] != ground)
+    assert 2000 < other < 1920 * 480 // 4, other
+
+
 @draws
 @pytest.mark.parametrize(("theme", "turned"), [
     ("terra", False), ("arena", False), ("encore", False), ("lumen-v2", False),

@@ -86,6 +86,27 @@ pub trait Plugins {
     fn seen(&self) -> Option<Rc<dyn std::any::Any>> {
         None
     }
+
+    /// The toast kinds the theme's screen shows itself (Screen.suppresses): the toasts leave
+    /// them out, as the kinds the theme's widgets show.
+    fn suppresses(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// Whether something of a plugin draws into each of the theme's frames (its screen, a
+    /// plugin's widget type), which then needs its pixels here (context.shown). Where plugins
+    /// bring only a transition or a toast style, nothing does: those draw while one plays or
+    /// a toast shows, and such a frame needs its pixels for that already.
+    fn draws(&self) -> bool {
+        true
+    }
+
+    /// Whether the theme's screen is prepared: its `prepare()`, which the plugin host runs on a
+    /// thread of its own as the drawing opens, is done (or there is none). A switch to the
+    /// theme waits for it a while, the theme before going on meanwhile.
+    fn prepared(&self) -> bool {
+        true
+    }
 }
 
 /// What a plugin's transition says of itself (Transition's duration, switch, toasts and
@@ -142,4 +163,23 @@ pub trait PluginToastStyle {
     /// The style goes on with a new theme (the same style and options at the same size): its
     /// context becomes that theme's, from what draws its plugins.
     fn rebind(&self, plugins: &dyn Plugins, anchor: &str);
+
+    /// Whether it lays its toast as one picture through its alpha (it has `layer`): then
+    /// `layer` is asked instead of `draw`, and the picture is laid as the built-in card's.
+    fn lays(&self) -> bool {
+        false
+    }
+
+    /// layer(size, toast, age, previous): the toast's picture (RGBA, with the alpha it is laid
+    /// through) and where it goes on a frame of `size`; None while nothing shows. The same Rc
+    /// while it gives the same picture.
+    fn layer(
+        &self,
+        _size: (i64, i64),
+        _toast: &crate::overlays::Toast,
+        _age: f64,
+        _previous: Option<(&crate::overlays::Toast, f64)>,
+    ) -> Result<Option<(Rc<Image>, i64, i64)>, String> {
+        Ok(None)
+    }
 }
