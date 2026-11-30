@@ -2802,7 +2802,7 @@ fn run(case: &Value) -> Result<Value, String> {
         "render_frame" => {
             // render/renderer.py's Renderer(theme, preview=True, dither=...).render(snapshot) of
             // each theme's folder: its frame's SHA-256 (and bytes where asked) and its boxes;
-            // or what the Rust renderer does not draw yet, or why the theme was not read; in the
+            // or why no frame is made (under "unported"), or why the theme was not read; in the
             // language asked (English by default)
             let env = lp_theme::Env {
                 fonts_dir: case["fonts_dir"].as_str().unwrap_or("").into(),

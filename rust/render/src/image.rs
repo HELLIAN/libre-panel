@@ -131,7 +131,7 @@ impl Renderer {
 
 // -- the theme's own pictures -------------------------------------------------------------------
 
-/// moving.VIDEO_SUFFIXES: what is a video (not drawn here yet).
+/// moving.VIDEO_SUFFIXES: what is a video.
 const VIDEO_SUFFIXES: [&str; 5] = [".mp4", ".webm", ".mov", ".m4v", ".mkv"];
 /// What _slides takes of a folder: pictures and videos.
 const SLIDE_SUFFIXES: [&str; 10] = [
@@ -657,7 +657,7 @@ impl Renderer {
     /// _slide of a slideshow with a picture that moves (a video, an animated picture): each
     /// that moves plays whole rounds, as many as take `seconds` at least, and begins at its
     /// first frame; a still one shows `seconds`; each in turn, by the frame's time (render's
-    /// `now`). A video's: Rust does not draw videos.
+    /// `now`).
     fn slide_moving(
         &mut self,
         w: &Dict,
@@ -810,9 +810,9 @@ impl Renderer {
     }
 
     /// _draw_image: the picture on show (the widget's, or its slideshow's turn): a live one, a
-    /// video (Rust says it does not draw it yet), an animated picture's frame of the moment
-    /// (from when it first showed, at its speed), else the theme's picture fitted, blurred and
-    /// rounded (a clear piece of the widget's size where there is none).
+    /// video's or an animated picture's frame of the moment (from when it first showed, at its
+    /// speed), else the theme's picture fitted, blurred and rounded (a clear piece of the
+    /// widget's size where there is none).
     pub(crate) fn image_widget(&mut self, w: &Dict) -> Drawn {
         let pictures = match self.slides(w) {
             Ok(pictures) => pictures,
@@ -1063,9 +1063,9 @@ impl Renderer {
     }
 
     /// _draw_image's still picture: the theme's picture fitted (_asset_image), blurred and
-    /// rounded; none: a clear piece of the widget's size (a pixel at least). The picture is
-    /// read (kept) before its piece is asked for: one Rust does not read leaves the frame to
-    /// Python.
+    /// rounded; none (also one that cannot be read, which is warned of): a clear piece of the
+    /// widget's size (a pixel at least). The picture is read (kept) before its piece is asked
+    /// for.
     fn still_image(&mut self, w: &Dict, rel: &str, x: i64, y: i64) -> Found<Rc<Piece>> {
         let (iw, ih) = (widget::int(w, "w", 0), widget::int(w, "h", 0));
         let (fit, align) = (

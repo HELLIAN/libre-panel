@@ -374,9 +374,10 @@ Each stage ends with its pieces checked against the Python app as above, pushed 
       frames of random themes of clocks the same to the bit, in English and German; a clock
       whose digits roll or fade laid out letter by letter in a still frame too, as Python lays
       it out (another place's time: with the earth widget, below; digits that roll or fade as
-      they move: with motion, below). Not here yet, and Rust says so: the years before 1000
-      (Python's own answer for them differs between its releases), %s (the seconds since 1970
-      in the computer's zone) and, on Windows, %#z and %#Z
+      they move: with motion, below). Not written: the years before 1000 (Python's own answer
+      for them differs between its releases), %s (the seconds since 1970 in the computer's
+      zone) and, on Windows, %#z and %#Z; a widget that asks for one is left out of the
+      frame, with a warning that says so
 - [x] bars (bar widgets) in a still frame: where the reading stands between min and max on
       a linear, square-root or logarithmic scale, in steps of the supersampled grid; drawn
       three times larger and reduced: the track, the filled part in one colour, a gradient
