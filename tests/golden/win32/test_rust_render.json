@@ -1,4 +1,9 @@
 {
+"test_a_bar_whose_end_dot_cannot_be_made_is_drawn_without_its_mark_and_dot": [
+[
+"0ea64b022a10"
+]
+],
 "test_a_calendar_s_dot_as_python_rounds_its_side": [
 [
 "2504f788b87e"
@@ -133,6 +138,11 @@
 "fe9a61748260"
 ]
 ],
+"test_a_picture_of_a_kind_not_read_is_left_out_and_said_in_plain_words": [
+[
+"8be5648fe3da"
+]
+],
 "test_a_rolling_clock_in_the_first_second_of_the_years_as_python_shows_it": [
 [
 "7024c817ac2e"
@@ -195,7 +205,7 @@
 ],
 "test_animated_pictures_frame_after_frame_as_python_shows_them": [
 [
-"607d00445e15"
+"1370263c2f99"
 ]
 ],
 "test_card_slots_at_the_edges_of_their_changes_as_python_draws_them": [
@@ -1408,7 +1418,7 @@
 ],
 "test_frames_of_pictures_pillow_fails_at_as_python_draws_them": [
 [
-"471cbd597743"
+"eb45af1ad7ea"
 ]
 ],
 "test_frames_of_readings_shown_as_texts_as_python_draws_them": [
@@ -1438,7 +1448,7 @@
 ],
 "test_frames_of_the_theme_s_pictures_as_python_draws_them": [
 [
-"1e5fad1b0bb8"
+"d918d66971d4"
 ]
 ],
 "test_frames_of_the_weather_and_countdowns_as_python_draws_them": [
@@ -3226,7 +3236,7 @@
 ],
 "test_pictures_that_move_frame_after_frame_as_python_shows_them[True]": [
 [
-"8ae45e1a0586"
+"2481ca0f402b"
 ]
 ],
 "test_points_and_boxes_turned_as_python_turns_them": [
@@ -3269,7 +3279,7 @@
 ],
 "test_slideshows_of_still_pictures_as_python_shows_them": [
 [
-"83ad25af50cf"
+"eaf9eca37ab0"
 ]
 ],
 "test_slideshows_whose_rounds_count_near_a_whole_as_python_counts_them": [
@@ -4034,7 +4044,7 @@
 ],
 "test_turned_widgets_as_python_draws_them[theme pictures]": [
 [
-"ffd919b39b6e"
+"2e40cf5be504"
 ]
 ],
 "test_turned_widgets_as_python_draws_them[weather]": [
@@ -4059,7 +4069,7 @@
 ],
 "test_what_a_picture_widget_cannot_show_is_left_out_warned_and_the_rest_drawn": [
 [
-"c577bf6b4ab7"
+"6eb49cd6f751"
 ]
 ],
 "test_widgets_left_out_where_their_reading_is_missing_as_python_leaves_them_out": [
