@@ -85,7 +85,7 @@ download's folder checks it. Installed with pip or pipx: the update card shows t
 | **Pause panel** | stops sending frames and releases the USB device, e.g. for the vendor app |
 | **Restart panels** | for a panel that hangs: lets every panel go and opens them anew, as at Libre Panel's start, without quitting it (also on *Start*, in the panel's menu in the header and in the command palette) |
 | **Design** | the window on *Design* |
-| **Settings** | the window on *Settings*: every setting of `config.toml` ([Configuration](CONFIGURATION.md#every-setting-is-in-the-app)) |
+| **Settings** | the window on *Settings*: the settings of `config.toml` ([Configuration](CONFIGURATION.md#every-setting-is-in-the-app)) |
 | **Upside down** | for a panel mounted the other way round |
 | **Start with system** | the same as `libre-panel autostart enable/disable` |
 | **Open settings folder** / **Open log** | `config.toml`, user themes, `logs/libre-panel.log` (in the file manager) |
@@ -383,7 +383,7 @@ rights. So what the settings name is used with those rights only from a folder t
 administrators may change (*Program Files*, *Windows*, or the folder of the download itself):
 ffmpeg (`video.ffmpeg`), PresentMon (`[sensors.presentmon] path`) and the plugins in
 `plugins\`; one named elsewhere is passed
-over (*Settings → System* says which), and the programs the download carries itself (ffmpeg and
+over (*Settings → Overview* says which), and the programs the download carries itself (ffmpeg and
 PresentMon in its `tools` folder) are used. The panel's picture file (`device.output`, written
 while no panel is there) is written only into such a folder: in your settings folder a link
 could lead it over a file of Windows. Take care with a folder made directly under `C:\`, as `C:\LibrePanelData`

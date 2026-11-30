@@ -152,7 +152,7 @@ show and *Design* edits, and screens 2 and 3 follow screen 1's brightness. They 
 with the CPU, and CPU and GPU together are there too. Behind the click: `device.model =
 "jonsbo-zc360-screen"` with `device.port` "1", "2" or "3", the screen by the place it hangs
 on in the ZC-360's own USB hub (*Which is which?* shows the numbers). The three still take
-their pictures one after the other, also from the panels' own processes; the four panels
+their pictures one after the other, also from the panels' own threads; the four panels
 Libre Panel runs at most leave room for one more beside them. This way is **supported**: an
 owner ran the doctor on each of the three screens (#13, Windows), all checks passed, at 22 to
 24 full frames a second each, with 2 pixels hidden at the left and at the right of each screen.
@@ -442,7 +442,7 @@ light ring below; its owner saw it keep the time on an 8.8" (issue #65). The 9.2
 HydroShift screens are not told the time: nothing is known of their clock.
 
 **The light ring around the Universal Screen** (its 60 ARGB LEDs, a USB device of its own,
-`0416:8050`) is a service: *Settings → Services → Light ring*. It lights the ring in one
+`0416:8050`) is a service: *Settings → Game mode and more → Light ring*. It lights the ring in one
 colour, breathing, as a rainbow, as a spinning light, or by a reading (green to red between
 two values, the CPU's temperature for one), at the brightness and speed you choose; at 30
 frames a second while it moves, and only every few seconds while it stands still (its options

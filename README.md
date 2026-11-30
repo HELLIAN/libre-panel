@@ -483,7 +483,8 @@ Linux.
    for a trojan ([a false alarm, and how to be sure](#faq)). On Linux, *Start* offers to give your
    user access to the panel ([what it does](docs/CONFIGURATION.md#linux-sensors-and-panel-access)).
 3. **Pick a look.** *Start* asks "How should it look?" with the themes made for the panel it
-   found: Lumen on the 8.8" and 9.2" bars, Libre Default on the others.
+   found: Lumen on the bars (such as the 8.8" and 9.2") and the round 480×480 panels, Libre
+   Default on the others.
 4. **Turn on what you want.** In *Settings*: the weather and your place, video mode, the
    services (all off until you switch them on). The tray icon has the theme, brightness, pause
    and *Start with system*.

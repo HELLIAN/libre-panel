@@ -18,18 +18,21 @@ The portable zip keeps everything in the folder `data` beside `libre-panel.exe` 
 long as the file `portable.txt` lies there too: the whole folder can move to a USB stick or
 another PC. Its first start takes over the settings of a Libre Panel installed for you, once;
 delete `portable.txt` to use your own folder as the setup does. Set `LIBRE_PANEL_HOME` to use
-any other folder. Changes to
-`config.toml` and to the active theme are picked up while running. Choose a folder that
-only you can change, such as one in your profile: a Libre Panel that starts with the
-highest rights runs the programs and plugins this folder names with those rights
+any other folder. Changes to `config.toml` and to the active theme are picked up while
+running. Choose a folder that only you can change, such as one in your profile: a Libre Panel
+that starts with the highest rights uses the programs this folder's settings name, and the
+plugins in it, only from a folder that only administrators may change
 ([Running in the background](BACKGROUND.md#windows-starting-with-the-highest-rights)).
 
 ## Every setting is in the app
 
-Nothing in this file needs a text editor: *Settings* in the app (the button at the top
-right, or the tray's *Settings*) changes each of its settings and writes it with the
-rest of the file, comments included, left as it is. A setting that would make the file
-invalid is refused with the reason, and nothing is written.
+Most of this file needs no text editor: *Settings* in the app (the button at the top
+right, or the tray's *Settings*) changes its settings and writes each with the rest of the
+file, comments included, left as it is. Still set in `config.toml` are the sources that
+*Settings → Sensors* marks *Set up in config.toml* (calendars, Home Assistant, MQTT, the UPS)
+and the finer options of `[sensors.linux]`, `[sensors.psutil]` and
+`[sensors.librehardwaremonitor]`. A setting that would make the file invalid is refused with
+the reason, and nothing is written.
 
 | Section | What it changes in `config.toml` |
 |---|---|
@@ -222,7 +225,7 @@ clip_asked = false             # true once the app has asked for local_clip (on 
 
 ## Backup
 
-*Settings → System → Backup* saves config.toml and your own themes in one file
+*Settings → Start and system → Backup* saves config.toml and your own themes in one file
 (`libre-panel-backup-<date>.zip`), for another computer or to keep, and puts such a file back:
 its config.toml takes the place of the one there (which is kept beside it as
 `config.toml.before-restore`), and its themes are added, written over those of the same name.
@@ -325,9 +328,10 @@ other (`toast.off`).
 
 ## The theme on the panel
 
-Without a `theme` in `config.toml` each panel shows its own default: **Lumen** on the
-1920×480 bars (the 8.8" and 9.2"), **Libre Default** on every other panel. A bar is a panel
-whose frame is at least 3.5 times as long as it is high; the 12.3" (1920×720) is not one.
+Without a `theme` in `config.toml` each panel shows its own default: **Lumen** on the bars
+(such as the 8.8" and 9.2", 1920×480) and on the round panels it has a version for (480×480),
+**Libre Default** on every other panel. A bar is a panel whose frame is at least 3.5 times as
+long as it is high; the 12.3" (1920×720) is not one.
 `libre-panel config init` and the app's first write leave the line out, and a comment in
 the file says so.
 
@@ -382,7 +386,8 @@ on that panel.
 **A companion beside the first panel.** Lumen, Arena, Encore and Almanac each have a companion
 for a second panel (Lumen Companion, Arena Companion, Encore Companion, Almanac Companion), for
 the 9.2" either way up and the 12.3". While a companion shows on a panel beside it, the first
-panel shows its theme's pair version (in every size, on end too), which leaves out what the
+panel shows its theme's pair version where it has one (Lumen's and Arena's on the bar, on end
+too, on the 12.3" and the 5.2"; Encore's on the bar and the 12.3"), which leaves out what the
 companion shows: Lumen without its fans (the companion has them with every core, the other
 temperatures, the drives and the processes), Arena with the game and the two chips large (the
 companion has the temperatures, fans, cores, the ping and the processes), Encore without the
@@ -402,11 +407,12 @@ what it shows; a pair version put on the first panel from Design is that theme's
 again without a companion beside it. A companion that is away a moment (a reconnect) keeps the
 pair for ten seconds.
 
-**Each panel at its own pace.** The app runs each panel beside the first in a process of its
-own, on the first panel's readings: two panels in the smooth mode do not wait for each other,
-and each draws about as fast as it does alone. What such a panel says goes to the app's log
-(`panel 2: …`); one whose process cannot start runs inside the app as before. `libre-panel run`
-keeps all panels in one process.
+**Each panel at its own pace.** The app runs each panel beside the first in a thread of its
+own, within the one Libre Panel program (one entry in the Task Manager), on the first panel's
+readings: two panels in the smooth mode do not wait for each other, and each draws about as
+fast as it does alone. What such a panel says goes to the app's log (`panel 2: …`); one that
+cannot start (its settings or its theme) says why there and is tried again after 30 seconds,
+while the others go on.
 
 ```toml
 [[panels]]
@@ -858,15 +864,14 @@ sources you want in front of psutil in any other list.
 | `librehardwaremonitor` | temperatures, power, clocks and fans of CPU, GPU and mainboard | Windows (in its default list); the Windows downloads carry what it needs, see [below](#windows-sensors-gpu-power-fans) |
 | `audio` | `audio.volume` (0 while muted) and `audio.muted` (1 or 0) of the default output | Windows, Linux (`wpctl` or `pactl`); in the default list of both |
 
-**Fast load** (`load`): `cpu.load`, each core's load and, on Windows,
-`gpu.load` are measured in a background thread ten times a second and read on
-every frame, so bars and graphs follow the load as it happens (a core's over
-the last 0.3 s: a tenth of a second alone flickers). The other sources give it only once per
-reading (`refresh_ms`) or once a second. It needs no other program and no
-administrator rights.
+**Fast load** (`load`): `cpu.load`, each core's load and `gpu.load` are measured in a
+background thread ten times a second and read on every frame, so bars and graphs follow the
+load as it happens (a core's over the last 0.3 s: a tenth of a second alone flickers). The
+other sources give it only once per reading (`refresh_ms`) or once a second. It needs no other
+program and no administrator rights.
 
-- The processor load comes from `GetSystemTimes` on Windows and from psutil
-  elsewhere.
+- The processor load comes from `GetSystemTimes` on Windows and from the kernel's times
+  of the processor (`/proc/stat`) on Linux.
 - The GPU load is what Task Manager shows on Windows, read from the performance
   counters, for any vendor: the busiest 3D engine of the graphics card that
   has the most memory in use of its own (chosen again every minute). Where
@@ -995,8 +1000,8 @@ frames of the game you play. It listens to what Windows reports about the
 frames it shows: nothing is put into the game, nothing hooks it, there is no
 overlay. The Windows downloads carry its console version (MIT license) in their
 `tools` folder ([below](#programs-that-come-with-the-downloads)), and Libre Panel uses
-that one before any other. On Windows the source is on by default (it starts PresentMon
-only while a theme shows `game.*`); a list of your own names it:
+that one unless `[sensors.presentmon] path` names another. On Windows the source is on by
+default (it starts PresentMon only while a theme shows `game.*`); a list of your own names it:
 
 ```toml
 [sensors]
@@ -1013,10 +1018,12 @@ Windows:
 Add-LocalGroupMember -SID S-1-5-32-559 -Member "$env:USERDOMAIN\$env:USERNAME"
 ```
 
-Uninstalling Libre Panel leaves your account in the group. A pip install carries PresentMon too,
-in its `tools`. For another one, download its console version (`PresentMon-…-x64.exe`, MIT
-license) from the [releases page](https://github.com/GameTechDev/PresentMon/releases) and name
-it, or put it on the `PATH`:
+Uninstalling Libre Panel takes your account out of the group again, from the next sign-in,
+where the setup or the app put it there; an account you added yourself, as above, stays. A pip
+install carries PresentMon too, in its `tools`. For another one, download its console version
+(`PresentMon-…-x64.exe`, MIT license) from the
+[releases page](https://github.com/GameTechDev/PresentMon/releases) and name it (one on the
+`PATH` is used only where the `tools` folder holds none):
 
 ```toml
 [sensors.presentmon]
@@ -1232,7 +1239,7 @@ gpu_name = ""                  # empty: the one found
 ```
 
 A name is one line of at most 100 characters. It wins over every other source
-(but for the `demo` source, whose made-up names stay when it is in your list).
+(but with `--demo`, whose made-up names stay).
 A changed `config.toml` is picked up while Libre Panel runs. The editor reads
 and writes the names through `GET /api/hardware`, which answers
 `{"cpu": {"detected": "Ryzen 5 7600", "custom": ""}, "gpu": {...},
@@ -1484,7 +1491,7 @@ or delete there.
 ### Light ring
 
 Lights the ring of 60 LEDs around Lian Li's Universal Screen 8.8" (docs/HARDWARE.md); the
-same as *Settings → Services → Light ring*.
+same as *Settings → Game mode and more → Light ring*.
 
 ```toml
 [services.lightring]
@@ -1520,8 +1527,8 @@ shows what it adds before it writes it:
   `%USERPROFILE%\.claude\settings.json`) for when a session starts and ends, a prompt, a
   tool, a permission, a notice, compacting and the end of a turn; and if you like, and it has
   none of its own, its status line, which brings the plan's usage while a session runs.
-- **Codex**: the same hooks in `~/.codex/hooks.json` (or in `CODEX_HOME`). Codex asks you
-  once to trust them.
+- **Codex**: the same hooks but for the notice and the session's end, in
+  `~/.codex/hooks.json` (or in `CODEX_HOME`). Codex asks you once to trust them.
 
 Each hook is a `curl` (`curl.exe` on Windows) that hands the event to Libre Panel on
 `127.0.0.1`, with a key of its own kept in `ai.json` beside config.toml. It runs beside the
@@ -1640,8 +1647,9 @@ fps = 30               # frames per second while the mode is on (a video panel: 
 theme = "slate"        # optional: another theme
 ```
 
-A video panel runs at 24 frames a second in game mode unless `fps` says otherwise (its own
-rate, `[device.video] fps`, outside it): a fifth less of the processor while the game wants it.
+A video panel runs at 24 frames a second at most in game mode unless `fps` says otherwise (its
+own rate, `[video] fps`, outside it): hardly fewer frames than the default 25, half as many as
+50, while the game wants the processor.
 
 - **What is a game.** A program in `programs` (its file name, case does not
   matter; `name = A Better Name` sets the name to show), and with `steam` any
@@ -1960,8 +1968,8 @@ fps_levels = [60, 90, 120, 144, 165]   # the frame-rate ranges of the report's c
   theme for `report_seconds`, ahead of an autopilot's choice and of the music
   and idle pages; a new game ends it at once, and a round that ends because Libre
   Panel quits has none. `round-report` is Libre Panel's report for 8.8" and 9.2" bars
-  (with versions for the 12.3", the 5.2" and a bar on end), in four cards: the round with
-  what all its frames came to (the 1 % and 0.1 % lows, the mean and the longest frame
+  (with versions for the 12.3", the 5.2", 480×480 and a bar on end), in four cards: the round
+  with what all its frames came to (the 1 % and 0.1 % lows, the mean and the longest frame
   time), the share of each frame rate and who held it down, the CPU's and the GPU's
   temperature over the round, and the highest values with the PC's power where the
   [power service](#power-use) runs; the game's logo (the one the [`game` service](#game-mode)
@@ -2092,19 +2100,19 @@ every TURZX USB panel; `"off"` keeps single frames, PNG or JPEG as `[device] sti
 (JPEG by itself on the 5.2", see [the protocol notes](protocol/turzx-usb.md#jpeg-stills-101)).
 In the app, *Settings →
 Panel* shows the same as *Smooth motion* (on with its frame rate, or what is still missing),
-sets the mode and the frame rate (25, 30 or 50), and while the clip's name is missing asks
-for it: the field is empty until you type a name, and *Use this name* takes the vendor app's.
-Once it is set, the name is under *Advanced*.
+sets the mode and the frame rate (20, 25, 30, 50 or 60), and while the clip's name is missing
+asks for it: the field is empty until you type a name, and *Use this name* takes the vendor
+app's. Once it is set, the name is under *Advanced*.
 
 Where the clip's name is all that the video mode lacks (a panel it is proven on,
 `mode = "auto"`), *Start* asks for it once, in a card (on a first start too), and
 the tray menu has a line, *Smooth motion: confirm the clip name…*, that opens it. The
-field in the card holds the name the vendor app uses, `usr/data/standby.h264`; nothing is
-written until you press *Use it* (which writes `local_clip`; a panel that Libre Panel is
-running switches to video mode by itself, without a restart) or *Not now* (which writes no
-name). Either answer sets `clip_asked = true`, so it is not asked again; put
-`clip_asked = false` back to be asked once more. A name typed in *Settings → Panel* is an
-answer too.
+card offers the name the vendor app uses, `usr/data/standby.h264`, and *The clip has another
+name…* opens a field for another one; nothing is written until you press *Turn on* (which
+writes `local_clip`; a panel that Libre Panel is running switches to video mode by itself,
+without a restart) or *Not now* (which writes no name). Either answer sets
+`clip_asked = true`, so it is not asked again; put `clip_asked = false` back to be asked once
+more. A name typed in *Settings → Panel* is an answer too.
 
 - **Libre Panel's engine** encodes the video mode; it needs no ffmpeg. **ffmpeg** plays
   what is a video already: videos in themes, the Player, the screen on the panel, the standby
@@ -2138,7 +2146,7 @@ answer too.
 | `crf` | 20 | quality, 0–51; lower is sharper and needs more bits (20 was measured on the 12.3" and the 9.2" at about 3–4 Mbit/s at 50 fps on a screen that moves; 25 was the first measurement's). Libre Panel's engine gives x264 a constant quantizer two below it (18 at 20: on Lumen as many bits as x264's CRF 20 took, with a cleaner picture) and keeps `maxrate` itself, as a bucket of a second's bits |
 | `preset` | `"superfast"` | x264 speed preset |
 | `keyframe_s` | 10 | seconds between keyframes; below 3 flat backgrounds visibly pulse |
-| `maxrate` | `"auto"` | highest bit rate: `"auto"` starts at 2 Mbit/s for the 9.2" (1920×480 at 50 fps) and proportionally more for a panel with more pixels or frames (the 12.3": 3 Mbit/s), then follows the panel up the steps 3 · 4 · 6 · 8 · 12 · 16 · 24 · 32 Mbit/s: a step down while the panel takes less than it is sent, never below the start (a panel that cannot keep up there cannot keep up with the pictures: fewer `fps` help), a step up after a calm minute; the *Data rate* tile under Live says the cap in force. Or a fixed rate such as `"1500k"` or `"4M"` |
+| `maxrate` | `"auto"` | highest bit rate: `"auto"` starts at 2 Mbit/s for the 9.2" (1920×480 at 50 fps) and proportionally more for a panel with more pixels or frames (the 12.3" at 50 fps: 3 Mbit/s; at the default 25 fps both start at 2), then follows the panel up the steps 3 · 4 · 6 · 8 · 12 · 16 · 24 · 32 Mbit/s: a step down while the panel takes less than it is sent, never below the start (a panel that cannot keep up there cannot keep up with the pictures: fewer `fps` help), a step up after a calm minute; the *Data rate* tile under *Status* says the cap in force. Or a fixed rate such as `"1500k"` or `"4M"` |
 | `profile` | `"auto"` | (these and the rows below are also on the card *Video experiment* under Settings → Panel → *Fine-tuning for experiments*, with how the panel is doing underneath; *Run every step by itself* there tries them all in turn and judges each from the panels' numbers) the H.264 profile: `"auto"` is `"high"` on the 9.2" and the 12.3" (measured to show there; it compresses far better) and `"baseline"` elsewhere; `"main"` and `"high"` ask more of a panel's decoder (if the panel shows nothing, go back to `"baseline"`) |
 | `encoder` | `"auto"` | no longer used since 0.9.0: Libre Panel's engine encodes the video of every TURZX USB panel (its encoder is `engine_encoder`, below); a config.toml that has the key loads as before |
 | `pixels` | `"auto"` | no longer used since 0.9.0: Libre Panel's engine turns the frames' colours into the panel's YUV itself, on the processor, where a frame changed (see the colours below) |
@@ -2186,6 +2194,7 @@ setup installed to, the unpacked zip, the AppImage), so that nothing else has to
 
 | File | For | Licence |
 |---|---|---|
+| `libre-panel-engine`, `libre-panel-engine.exe` | Libre Panel's own engine: it encodes the video mode and sends the pictures of the TURZX USB panels ([Video](#video)) | GPL-3.0-or-later (with libx264 in it) |
 | `ffmpeg`, `ffmpeg.exe` | videos in themes, the Player, the screen on the panel, the standby clip ([Video](#video)) | GPL-3.0-or-later (a GPL build with libx264) |
 | `PresentMon.exe` (Windows) | the [game frame rate](#more-sensor-sources) | MIT |
 | `PawnIO_setup.exe` (Windows) | the installer of the PawnIO driver, through which LibreHardwareMonitor reads the CPU's temperature and power ([Windows sensors](#windows-sensors-gpu-power-fans)) | the driver: GPL-2.0-or-later with an exception |
@@ -2194,8 +2203,8 @@ setup installed to, the unpacked zip, the AppImage), so that nothing else has to
 their licence texts are in `tools\licenses`, and [NOTICE.md](../NOTICE.md) says the same.
 They are the files their projects publish, unchanged, fetched when a download is built.
 Uninstalling Libre Panel removes these files. What PawnIO's installer put on the PC, the
-driver, stays, as other programs may use it, and so does your membership in the group
-"Performance Log Users" ([above](#more-sensor-sources)).
+driver, stays, as other programs may use it; the membership in the group "Performance Log
+Users" that the setup or the app gave goes ([above](#more-sensor-sources)).
 
 A setting always wins: `video.ffmpeg` and `[sensors.presentmon] path` name another program.
 A `video.ffmpeg` that is not there is passed over for the one in this folder or on the `PATH`,
@@ -2259,8 +2268,8 @@ Not set up yet (or removed), Libre Panel asks the web server of a LibreHardwareM
 you run yourself ([below](#through-the-web-server-of-librehardwaremonitor)); without one the
 readings it would give show "--", never 0, and everything else works as it does.
 `libre-panel sensors` and `libre-panel doctor` say what is missing, and the tray (a line
-under its status line, and its tooltip) and the Control page say it too, in a sentence in
-your language, for as long as it is the case.
+under its status line, and its tooltip), *Start* and *Settings → Overview* say it too, in a
+sentence in your language, for as long as it is the case.
 
 The processor's temperature, power and clock, the memory's temperature and the mainboard's
 fans need the **PawnIO** driver, the small signed driver through which LibreHardwareMonitor
@@ -2331,7 +2340,7 @@ per sample; the keys of temperatures and fans are those psutil gave in 0.4.
 | `cpu.power` | the energy counters of RAPL (Intel and AMD), else `zenpower`, `fam15h_power` or `amd_energy` | opening the counters, see [below](#one-click-for-what-needs-an-administrator) |
 | `fan.lpc.fan_1` ..., `temp.<chip>.<label>` | the chip on the mainboard (Super I/O: `nct6775`, `it87`, ...) named as Windows names its fans, so Lumen and the SPUR II screens show them | the chip's driver, loaded by the setup |
 | `fan.<chip>.<label>` | other fans: the board's controller (`asus_ec_sensors`), coolers and pumps on USB | their drivers, which the kernel loads itself |
-| `gpu.temp`, `gpu.hotspot`, `gpu.mem.temp`, `gpu.fan`, `gpu.fan.percent`, `gpu.power`, `gpu.freq`, `gpu.mem.freq`, `gpu.mem.used`, `gpu.mem.total`, `gpu.mem.load`, `gpu.load` | **AMD** (amdgpu): edge, junction and memory temperature, the fan in RPM and per cent, power, both clocks, the video memory and the load. **Intel** (i915, xe): temperature and power where the driver tells them, the clock. **NVIDIA**: the driver's own library (`libnvidia-ml.so.1`, NVML), loaded with ctypes: temperature, fan (per cent, and RPM from newer drivers), power, load, video memory, both clocks | nothing; NVIDIA needs the proprietary driver |
+| `gpu.temp`, `gpu.hotspot`, `gpu.mem.temp`, `gpu.fan`, `gpu.fan.percent`, `gpu.power`, `gpu.freq`, `gpu.mem.freq`, `gpu.mem.used`, `gpu.mem.total`, `gpu.mem.load`, `gpu.load` | **AMD** (amdgpu): edge, junction and memory temperature, the fan in RPM and per cent, power, both clocks, the video memory and the load. **Intel** (i915, xe): temperature and power where the driver tells them, the clock. **NVIDIA**: the driver's own library (`libnvidia-ml.so.1`, NVML), loaded at run time: temperature, fan (per cent, and RPM from newer drivers), power, load, video memory, both clocks | nothing; NVIDIA needs the proprietary driver |
 | `temp.nvme.*` | every NVMe drive, named by its model | nothing |
 | `temp.drivetemp.*` | SATA drives, only while a theme shows them (a drive in standby can wake when it is read) | the `drivetemp` driver, loaded by the setup |
 | `mem.temp` | the hottest memory module's own sensor: `spd5118` (DDR5, Linux 6.8 and later) or `jc42` (DDR4) | the driver: DDR5's loads itself, DDR4's by `sudo modprobe jc42` |

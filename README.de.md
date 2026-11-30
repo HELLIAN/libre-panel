@@ -498,7 +498,8 @@ Windows oder Linux.
    sichergehst](#faq)). Unter Linux bietet *Start* an, deinem Benutzer Zugriff auf das Panel
    zu geben ([was dabei geschieht](docs/CONFIGURATION.md#linux-sensors-and-panel-access)).
 3. **Einen Look wählen.** *Start* fragt „Wie soll es aussehen?“ mit den Themes für das
-   gefundene Panel: Lumen auf den 8,8"- und 9,2"-Leisten, Libre Default auf den anderen.
+   gefundene Panel: Lumen auf den Leisten (etwa den 8,8"- und 9,2"-Leisten) und den runden
+   480×480-Panels, Libre Default auf den anderen.
 4. **Einschalten, was du willst.** In den *Einstellungen*: Wetter und Ort, Videomodus, die
    Dienste (alle aus, bis du sie einschaltest). Das Tray-Symbol hat Theme, Helligkeit, Pause
    und *Mit dem System starten*.

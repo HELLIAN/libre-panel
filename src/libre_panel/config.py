@@ -60,9 +60,10 @@ _DEFAULT_CONFIG_TEMPLATE = """\
 # Docs: https://github.com/syntensa/libre-panel/blob/main/docs/CONFIGURATION.md
 
 # The theme on the panel: a built-in theme or a folder in the user themes directory.
-# Without a theme line each panel shows its own default: Lumen on the 1920x480 bars (the
-# 8.8" and 9.2"), Libre Default on every other panel. To pick another, take out the # and
-# put its name there (or choose one in the app, on Start).
+# Without a theme line each panel shows its own default: Lumen on the bars (such as the
+# 8.8" and 9.2", 1920x480) and on the round 480x480 panels, Libre Default on every other
+# panel. To pick another, take out the # and put its name there (or choose one in the app,
+# on Start).
 # theme = "slate"
 
 # Screens in turn: themes one after another, each for its seconds, minutes or hours, and
@@ -132,9 +133,9 @@ orientation = ""
 # or "calm" for every panel.
 motion = "auto"
 # Smooth motion (video mode): the range of the video's values as the panel shows them, "auto"
-# (as the model is known to: full on the 12.3", limited elsewhere), "limited" or "full". If
-# black looks grey in video mode and right as stills, the panel wants "full" (Settings →
-# Panel → Check the colours compares them on the panel).
+# (as the model is known to: full on the 9.2" and the 12.3", limited elsewhere), "limited" or
+# "full". If black looks grey in video mode and right as stills, the panel wants "full"
+# (Settings → Panel → Check the colours compares them on the panel).
 # video_range = "auto"
 # true: the panel goes dark when Libre Panel quits (Windows shutting down too), and lights up
 # again when it starts; false: it keeps the last picture.
@@ -172,10 +173,10 @@ port = ""
 # volume and mute of the default output: Windows, Linux with wpctl or pactl),
 # psutil, librehardwaremonitor (Windows: GPU, temperatures, power, fans), linux
 # (Linux: temperatures, fans, power and the graphics card, read from the kernel
-# and NVIDIA's driver), calendar, homeassistant, mqtt, presentmon, demo, plus any
-# installed sensor plugin (see the configuration guide for their settings). load
-# and audio work only while a theme or a service shows their readings. The sun,
-# the moon and what is playing come by themselves.
+# and NVIDIA's driver), calendar, homeassistant, mqtt, json, nut, presentmon, rtss,
+# hwinfo, dell, mangohud, demo, plus any installed sensor plugin (see the
+# configuration guide for their settings). load and audio work only while a theme or a
+# service shows their readings. The sun, the moon and what is playing come by themselves.
 providers = @PROVIDERS@
 
 [sensors.librehardwaremonitor]
