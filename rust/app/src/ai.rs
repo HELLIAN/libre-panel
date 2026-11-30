@@ -61,7 +61,8 @@ pub fn event(body: &[u8]) -> Result<Value, Refused> {
 
 fn paths() -> [(&'static str, PathBuf); 2] {
     let home = crate::autostart::user_home();
-    let codex = std::env::var_os("CODEX_HOME").filter(|base| !base.is_empty());
+    // (Codex's own variable, but a folder written to: believed as the tests' are, lp_rights)
+    let codex = lp_devices::rights::believed_var_os("CODEX_HOME");
     [
         ("claude", setup::claude_settings_path(&home)),
         ("codex", setup::codex_hooks_path(&home, codex.as_deref())),

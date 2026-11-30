@@ -9,7 +9,7 @@ On Linux the programs (libre-panel, its window and tray, the engine in ``tools``
 licences) go where an install keeps its commands (the wheel's ``.data/scripts``, folders
 kept), and the libraries of C that draw as Pillow draws (FreeType, HarfBuzz, libjpeg, libwebp)
 into ``lib/libre-panel`` of the install, where the app looks for them beside its ``bin``
-(rust/app's name_own_libraries); the Rust program is the command ``libre-panel`` (pipx links
+(rust/rights' library.rs); the Rust program is the command ``libre-panel`` (pipx links
 it, and the app finds its files from where the link leads).
 
 On Windows the programs with their DLLs, the engine in ``tools`` and the sensor service in

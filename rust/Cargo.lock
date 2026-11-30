@@ -1464,6 +1464,7 @@ dependencies = [
  "flate2",
  "libloading 0.8.9",
  "lp-pixels",
+ "lp-rights",
  "zlib-rs",
 ]
 
@@ -1480,6 +1481,7 @@ dependencies = [
  "lp-i18n",
  "lp-pixels",
  "lp-py",
+ "lp-rights",
  "nusb",
  "windows-sys 0.61.2",
 ]
@@ -1540,6 +1542,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "lp-rights"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "libloading 0.8.9",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "lp-sensors"
 version = "0.1.0"
 dependencies = [
@@ -1588,6 +1599,7 @@ dependencies = [
  "libloading 0.8.9",
  "lp-pixels",
  "lp-py",
+ "lp-rights",
  "unicode-general-category",
  "unicode-normalization",
 ]

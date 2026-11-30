@@ -256,11 +256,23 @@ pub fn same_program(one: &str, other: &str) -> bool {
     !lp_py::strip(one).is_empty() && norm(one) == norm(other)
 }
 
+/// Where the elevated start's task is written for schtasks to read (Windows): with the highest
+/// rights in the program's own folder (`program`), not the user's TEMP, where a program
+/// without those rights could put its own task in its place between the writing and the
+/// reading. Installed for all, that folder is Program Files', which only administrators may
+/// change; elsewhere (a download in the profile) whoever may change it may replace the program
+/// the task starts anyway. None where the program's folder is not known.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn task_folder(elevated: bool, program: Option<PathBuf>, temp: PathBuf) -> Option<PathBuf> {
+    match elevated {
+        true => program,
+        false => Some(temp),
+    }
+}
+
 /// LP_TEST_AUTOSTART's folder, where the tests give one (see the module's description).
 fn stand_in() -> Option<PathBuf> {
-    std::env::var_os("LP_TEST_AUTOSTART")
-        .filter(|folder| !folder.is_empty())
-        .map(PathBuf::from)
+    lp_devices::rights::believed_var_os("LP_TEST_AUTOSTART").map(PathBuf::from)
 }
 
 /// Whether this process runs with administrator rights (Windows).
@@ -750,17 +762,33 @@ impl Autostart {
         }
         #[cfg(windows)]
         {
+            use std::io::Write;
             // (UTF-16 with its mark, as the XML declares)
             let mut bytes = vec![0xFF, 0xFE];
             bytes.extend(xml.encode_utf16().flat_map(u16::to_le_bytes));
-            let folder =
-                std::env::temp_dir().join(format!("libre-panel-task-{}", std::process::id()));
-            let file = folder.join("task.xml");
-            let made = std::fs::create_dir_all(&folder).and_then(|()| std::fs::write(&file, bytes));
-            made.map_err(|why| AutostartError(why.to_string()))?;
+            let folder = task_folder(
+                lp_devices::rights::elevated(),
+                lp_devices::rights::program_folder(),
+                std::env::temp_dir(),
+            )
+            .ok_or_else(|| AutostartError("the program's folder is not known".into()))?;
+            let mut tail = [0u8; 8];
+            let _ = getrandom::getrandom(&mut tail);
+            let tail: String = tail.iter().map(|b| format!("{b:02x}")).collect();
+            let file = folder.join(format!("libre-panel-task-{tail}.xml"));
+            // (made new: never a file or a link that was there before)
+            let made = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&file)
+                .and_then(|mut opened| opened.write_all(&bytes));
+            if let Err(why) = made {
+                let _ = std::fs::remove_file(&file);
+                return Err(AutostartError(why.to_string()));
+            }
             let place = file.display().to_string();
             let output = schtasks(&["/Create", "/TN", WINDOWS_TASK, "/XML", &place, "/F"]);
-            let _ = std::fs::remove_dir_all(&folder);
+            let _ = std::fs::remove_file(&file);
             let output = output.map_err(|why| AutostartError(why.to_string()))?;
             match output.status.success() {
                 true => Ok(()),
@@ -835,6 +863,15 @@ impl Autostart {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn with_the_highest_rights_the_tasks_file_is_written_into_the_programs_folder() {
+        let (program, temp) = (PathBuf::from("/program"), PathBuf::from("/temp"));
+        let folder = task_folder(true, Some(program.clone()), temp.clone());
+        assert_eq!(folder, Some(program));
+        assert_eq!(task_folder(true, None, temp.clone()), None);
+        assert_eq!(task_folder(false, None, temp.clone()), Some(temp));
+    }
 
     #[test]
     fn command_lines_and_tasks_read_as_pythons() {

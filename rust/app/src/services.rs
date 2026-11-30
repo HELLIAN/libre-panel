@@ -31,7 +31,7 @@ pub fn parts() -> IndexMap<&'static str, Part> {
     parts.insert("power", lp_services::power::part());
     parts.insert("timer", lp_services::timer::part());
     parts.insert("waveshare", lp_services::waveshare::part());
-    if std::env::var_os(SCRIPT_ENV).is_some() {
+    if lp_devices::rights::believed_var_os(SCRIPT_ENV).is_some() {
         parts.insert(
             "script",
             Part {
@@ -122,7 +122,7 @@ fn follow(host: &ServiceHost, step: &[Value]) -> Result<(), String> {
 
 impl Service for Script {
     fn start(&mut self) -> Result<(), String> {
-        let path = std::env::var_os(SCRIPT_ENV).ok_or("no script")?;
+        let path = lp_devices::rights::believed_var_os(SCRIPT_ENV).ok_or("no script")?;
         let text = std::fs::read_to_string(path).map_err(|why| why.to_string())?;
         let steps = match lp_py::json::loads(&text).map_err(|why| why.to_string())? {
             Value::List(steps) => steps,

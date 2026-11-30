@@ -12,6 +12,8 @@ lp-py = { path = "../py" }
 lp-pixels = { path = "../pixels" }
 lp-decode = { path = "../decode" }
 lp-i18n = { path = "../i18n" }
+# (rights.rs: lp_devices::rights is this crate)
+lp-rights = { path = "../rights" }
 # (the TURZX command packets Lian Li's screens take: DES-CBC, as the engine builds them)
 des = { version = "0.8", default-features = false }
 cbc = { version = "0.1", default-features = false }

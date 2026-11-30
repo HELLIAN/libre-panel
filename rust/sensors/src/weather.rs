@@ -389,7 +389,8 @@ pub fn geocode(
     agent: &str,
 ) -> Result<Vec<Place>, String> {
     // (the tests' own: a search of their own)
-    let base = std::env::var("LP_GEOCODING_URL").unwrap_or_else(|_| GEOCODING_URL.to_string());
+    let base = lp_devices::rights::believed_var("LP_GEOCODING_URL");
+    let base = base.unwrap_or_else(|| GEOCODING_URL.to_string());
     let url = format!(
         "{base}?name={}&count={count}&language={}&format=json",
         quote_plus(name),

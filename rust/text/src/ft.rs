@@ -355,34 +355,18 @@ unsafe impl Sync for Ft {}
 
 static FT: OnceLock<Result<Ft, String>> = OnceLock::new();
 
-fn open(name: &str) -> Result<libloading::Library, String> {
-    // SAFETY: FreeType's initialisers run no code beyond its own
-    unsafe { libloading::Library::new(name) }.map_err(|e| e.to_string())
-}
+/// FreeType: LP_LIBFREETYPE's, the download's own, else the system's (lp_rights::library).
+const NAMES: lp_rights::library::Names = lp_rights::library::Names {
+    variable: "LP_LIBFREETYPE",
+    own: Some("libfreetype"),
+    windows: &["freetype.dll", "libfreetype-6.dll"],
+    mac: &["libfreetype.6.dylib"],
+    others: &["libfreetype.so.6"],
+};
 
 fn load() -> Result<Ft, String> {
-    let lib = match std::env::var("LP_LIBFREETYPE") {
-        Ok(path) => open(&path)?,
-        Err(_) => {
-            let mut last = String::from("no name");
-            let mut found = None;
-            for name in [
-                "libfreetype.so.6",
-                "freetype.dll",
-                "libfreetype-6.dll",
-                "libfreetype.6.dylib",
-            ] {
-                match open(name) {
-                    Ok(lib) => {
-                        found = Some(lib);
-                        break;
-                    }
-                    Err(e) => last = e,
-                }
-            }
-            found.ok_or(last)?
-        }
-    };
+    // SAFETY: FreeType's initialisers run no code beyond its own
+    let lib = unsafe { lp_rights::library::load(&NAMES) }?;
     macro_rules! get {
         ($name:literal) => {
             // SAFETY: the symbol is FreeType's function of that name and type

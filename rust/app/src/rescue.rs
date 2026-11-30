@@ -315,7 +315,8 @@ impl Found {
 
 impl Bus {
     fn new(which: Which) -> Bus {
-        let env = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
+        // (the tests' simulated panel: believed as display.rs believes it)
+        let env = |name: &str| lp_devices::rights::believed_var(name);
         match env("LP_ENGINE_LINK") {
             Some(link) => Bus::Test {
                 which,

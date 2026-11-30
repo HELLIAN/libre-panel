@@ -204,7 +204,7 @@ def discover(folder: Path | None = None) -> Registry:
             dist = entry.dist
             source = f"package {dist.name} {dist.version}" if dist else "package"
             registry.add(Found(kind, entry.name, entry.value, source))
-    root = folder or plugins_dir()
+    root = rights.judged(folder or plugins_dir())
     if root.is_dir():
         plugins = sorted(p for p in root.iterdir() if (p / PLUGIN_FILENAME).is_file())
         if plugins and not rights.safe_place(root):

@@ -3,6 +3,7 @@ change (rights.py): which places are safe, which programs are found there, and w
 rights."""
 
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -119,3 +120,113 @@ def test_the_tests_rights_only_ever_hold_back_more(monkeypatch):
     monkeypatch.setattr(rights, "is_admin", lambda: True)
     monkeypatch.setenv("LP_TEST_RIGHTS", "user")
     assert real_elevated() is True
+
+
+# -- the path judged is the path used -------------------------------------------------------------
+
+
+def test_with_the_highest_rights_plugin_folders_are_read_where_the_folder_judged_lies(
+    tmp_path, monkeypatch
+):
+    """The plugins folder is resolved before it is judged, and what is read and put on sys.path
+    is that folder: a link switched after the check leads nowhere new. Without the rights the
+    folder is read as it is written."""
+    from libre_panel.plugins import loader
+
+    real = tmp_path / "safe" / "plugins"
+    plugin = real / "mine"
+    plugin.mkdir(parents=True)
+    (plugin / loader.PLUGIN_FILENAME).write_text(
+        f'api = {loader.API_VERSION}\n[entry-points."libre_panel.sensors"]\nmine = "mine:Mine"\n',
+        encoding="utf-8",
+    )
+    link = tmp_path / "plugins"
+    try:
+        link.symlink_to(real, target_is_directory=True)
+    except OSError:
+        pytest.skip("no symbolic links here")
+
+    def folders(registry):
+        return [found.folder for kind in registry.parts.values() for found in kind.values()
+                if found.folder is not None]  # fmt: skip
+
+    monkeypatch.setattr(rights, "safe_place", lambda path: "safe" in Path(path).resolve().parts)
+    monkeypatch.setattr(rights, "elevated", lambda: True)
+    assert folders(loader.discover(link)) == [plugin.resolve()]
+    monkeypatch.setattr(rights, "elevated", lambda: False)
+    assert folders(loader.discover(link)) == [link / "mine"]
+
+
+# -- what only the tests and developers set -------------------------------------------------------
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# The variables that name a program or its arguments, a library, a file or folder read as if it
+# were the real thing or written to, or a place something is fetched from: read only through
+# lp_rights' believed_var (rust/rights), which gives nothing where a program without the rights
+# may have set them. ($S/work/sec2/variables.tsv sorts every variable the app reads.)
+GATED = frozenset("""
+    LIBRE_PANEL_PLUGIN_HOST LIBRE_PANEL_PLUGIN_HOST_ARGS CODEX_HOME LP_TEST_RIGHTS
+    LP_LIBFREETYPE LP_LIBHARFBUZZ LP_LIBFRIBIDI LP_LIBWEBP LP_LIBWEBPDEMUX LP_LIBWEBPMUX LP_LIBJPEG
+    LP_RELEASES_FILE LP_RELEASE_FILES_DIR LP_RUNNING_VERSION LP_INSTALL_KIND LP_INSTALL_SPAWN
+    LP_TEST_AUTOSTART LP_TEST_BUS LP_ENGINE_LINK LP_ENGINE_PRESENT LP_ENGINE_OTHERS LP_ENGINE_ARGS
+    LP_ENGINE_STAY_MS LP_ENGINE_MODEL LP_HOST_SCRIPT LP_DEMO_READINGS LP_HARDWARE LP_LINUX_ROOT
+    LP_SETUP_ROOT LP_WEATHER_URL LP_OPENWEATHERMAP_URL LP_GEOCODING_URL LP_COMMUNITY_INDEX
+""".split())  # fmt: skip
+
+
+def _arguments(text: str, start: int) -> str:
+    """The arguments of a call whose parenthesis opens before ``start``."""
+    depth = 1
+    for at in range(start, len(text)):
+        depth += {"(": 1, ")": -1}.get(text[at], 0)
+        if depth == 0:
+            return text[start:at]
+    return text[start:]
+
+
+def read_directly(files: dict[str, str]) -> dict[str, set[str]]:
+    """The variables each Rust file reads from the environment itself (std::env::var or
+    var_os): named in the call, by a constant, or given to a closure or a function of the file
+    that reads the one it is given."""
+    constants = {name: value for text in files.values()
+                 for name, value in re.findall(r'const (\w+): &str = "(\w+)";', text)}  # fmt: skip
+    read: dict[str, set[str]] = {}
+    for file, text in files.items():
+        for call in re.finditer(r"env::var(?:_os)?\(\s*([\w:]+|\"\w+\")\s*\)", text):
+            given = call.group(1)
+            names: set[str] = set()
+            if given.startswith('"'):
+                names.add(given.strip('"'))
+            elif given.split("::")[-1].isupper():
+                names.add(constants.get(given.split("::")[-1], given))
+            else:
+                before = text[: call.start()]
+                binding = rf"(?:let|fn) (\w+)\s*=?\s*[|(][^|)]*\b{given}\b"
+                reader = list(re.finditer(binding, before))
+                bound = list(re.finditer(rf"let {given} = ([^;]*);", before))
+                if reader:
+                    for use in re.finditer(rf"\b{reader[-1].group(1)}\(", text):
+                        given_to = _arguments(text, use.end())
+                        names |= set(re.findall(r'"([A-Z][A-Z0-9_]+)"', given_to))
+                elif bound:
+                    names |= set(re.findall(r'"(\w+)"', bound[-1].group(1)))
+            read.setdefault(file, set()).update(names)
+    return read
+
+
+def test_what_only_the_tests_and_developers_set_is_read_through_the_gate():
+    rust = [path for folder in ("rust", "engine") for path in (ROOT / folder).rglob("*.rs")
+            if "target" not in path.parts and path.name not in ("build.rs", "winres.rs")
+            and not path.is_relative_to(ROOT / "rust" / "rights")]  # fmt: skip
+    files = {str(path.relative_to(ROOT)): path.read_text(encoding="utf-8") for path in rust}
+    read = read_directly(files)
+    # (the reading finds what is read past the gate: the user's own settings, and data)
+    everything = set().union(*read.values())
+    assert {"LIBRE_PANEL_HOME", "LIBRE_PANEL_ENGINE", "LP_TZDATA", "USERPROFILE"} <= everything
+    past = {file: sorted(names & GATED) for file, names in read.items() if names & GATED}
+    assert past == {}
+    python = (ROOT / "src" / "libre_panel").rglob("*.py")
+    asked = r"os\.environ(?:\.get)?[(\[]\s*\"(\w+)\""
+    said = {name for path in python for name in re.findall(asked, path.read_text())}
+    assert "LIBRE_PANEL_HOME" in said and not (said - {"LP_TEST_RIGHTS"}) & GATED

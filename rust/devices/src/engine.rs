@@ -96,17 +96,17 @@ pub(crate) fn head(kind: u8, a: u32, b: u32) -> Vec<u8> {
 /// find_engine: the engine's program: the one LIBRE_PANEL_ENGINE names, the one beside this
 /// program (in its `tools` folder or next to it), the one on the PATH, or the one built in
 /// the source tree this program was built in. With the highest rights only one from a safe
-/// place (rights.rs): one elsewhere is passed over for the others.
+/// place (rights.rs), as it was judged: one elsewhere is passed over for the others.
 pub fn find_engine() -> Option<PathBuf> {
     let name = if cfg!(windows) {
         format!("{ENGINE}.exe")
     } else {
         ENGINE.to_string()
     };
-    if let Some(named) = std::env::var_os("LIBRE_PANEL_ENGINE").map(PathBuf::from) {
-        if named.is_file() && crate::rights::safe_place(&named) {
-            return Some(named);
-        }
+    let named = std::env::var_os("LIBRE_PANEL_ENGINE").map(PathBuf::from);
+    let named = named.filter(|named| named.is_file());
+    if let Some(judged) = named.and_then(|named| crate::rights::checked(&named)) {
+        return Some(judged);
     }
     let beside = crate::rights::program_folder()?;
     let beside = beside.as_path();
@@ -126,7 +126,8 @@ pub fn find_engine() -> Option<PathBuf> {
                 .join("release")
                 .join(&name)
         })
-        .find(|file| file.is_file() && crate::rights::safe_place(file))
+        .filter(|file| file.is_file())
+        .find_map(|file| crate::rights::checked(&file))
 }
 
 /// _can: what `engine` says it can, after its x264 build (its `version`: "panel", "scenes",

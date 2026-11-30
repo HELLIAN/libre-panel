@@ -944,7 +944,7 @@ pub const NAMED_READINGS_ENV: &str = "LP_DEMO_READINGS";
 fn named_readings() -> &'static [(String, Reading)] {
     static NAMED: std::sync::OnceLock<Vec<(String, Reading)>> = std::sync::OnceLock::new();
     NAMED.get_or_init(|| {
-        let Some(path) = std::env::var_os(NAMED_READINGS_ENV) else {
+        let Some(path) = lp_devices::rights::believed_var_os(NAMED_READINGS_ENV) else {
             return Vec::new();
         };
         let text = std::fs::read_to_string(path).unwrap_or_default();

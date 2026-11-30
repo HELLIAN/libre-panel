@@ -88,10 +88,12 @@ pub fn folders(settings: &Path) -> Vec<PathBuf> {
 /// LIBRE_PANEL_PLUGIN_HOST_ARGS, split at blanks: `-m libre_panel.plugin_host` for a Python),
 /// else the downloads' libre-panel-plugins in "plugin-host" beside this program, else an
 /// install's (pip, pipx: the plugin host's command of the Python environment the app is in,
-/// see [`install_commands`]).
+/// see [`install_commands`]). The two variables are the tests' and a developer's: believed
+/// only where no program without this program's rights can have set them (lp_rights).
 pub fn program() -> Option<(PathBuf, Vec<String>)> {
-    if let Some(named) = std::env::var_os("LIBRE_PANEL_PLUGIN_HOST").filter(|v| !v.is_empty()) {
-        let args = std::env::var("LIBRE_PANEL_PLUGIN_HOST_ARGS").unwrap_or_default();
+    if let Some(named) = lp_devices::rights::believed_var_os("LIBRE_PANEL_PLUGIN_HOST") {
+        let args = lp_devices::rights::believed_var("LIBRE_PANEL_PLUGIN_HOST_ARGS");
+        let args = args.unwrap_or_default();
         let args = args.split_whitespace().map(str::to_string).collect();
         return Some((PathBuf::from(named), args));
     }

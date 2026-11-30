@@ -1,13 +1,19 @@
 """Running with administrator rights (Windows) or as root: what Libre Panel then holds back.
 
 Started with the highest rights (the elevated start of rust/app/src/autostart.rs, or "Run as
-administrator"), Libre Panel would hand them to whatever it loads or starts from a place that
-programs without those rights can change. On Windows every program the same user runs may
-write to the user's profile, where config.toml and the plugin folders lie; one of them could
-name its own program as ``video.ffmpeg`` or put a plugin there, and get the rights at the
-next start. So, while it has them, Libre Panel loads no plugin folders from such a place,
-starts a program (ffmpeg, PresentMon, an AI agent's command line) only from a folder that only
-administrators may change, and writes the panel's picture file (``device.output``) only into one:
+administrator"), Libre Panel would hand them to whatever it loads, starts or writes in a place
+that programs without those rights can change. On Windows every program the same user runs may
+write to the user's profile, where config.toml and the plugin folders lie, and to the user's
+environment, which an elevated start takes; one of them could name its own program as
+``video.ffmpeg`` or put a plugin there, and get the rights at the next start. So, while it has
+them, Libre Panel loads no plugin folders from such a place, starts a program (ffmpeg,
+PresentMon, an AI agent's command line) and loads a library only from a folder that only
+administrators may change, and writes the panel's picture file (``device.output``) only into
+one. The plugins folder it reads and imports from (and each program the Rust app starts) is
+the path that was judged, its links followed (:func:`judged`). The variables of the tests and
+of developers that name a program, a library or a file are the Rust app's (rust/rights): it
+believes them only where no program without the rights can have set them. Here nothing in the
+environment lowers the rights (:func:`elevated`).
 
 - Windows: Program Files and Windows (as the registry of the machine names them), and the
   folder of the download itself: whoever may write there may replace Libre Panel anyway
@@ -120,6 +126,18 @@ def safe_place(path: str | Path) -> bool:
     if not elevated():
         return True
     return _safe(path, sys.platform == "win32")
+
+
+def judged(path: Path) -> Path:
+    """The path that is judged and then used: with the highest rights ``path`` resolved, so that
+    what is checked is what is read and imported, and a link switched after the check leads
+    nowhere new; without them as it is written (people see it so in the log and in Settings)."""
+    if not elevated():
+        return path
+    try:
+        return path.resolve()
+    except (OSError, RuntimeError):
+        return path
 
 
 def _safe(path: str | Path, windows: bool, folders: list[Path] | None = None,

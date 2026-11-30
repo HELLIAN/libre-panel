@@ -365,11 +365,19 @@ pub fn install_script(
         .replace("{SAID}", &p(said))
 }
 
+/// Windows' system folder as the system names it, not SystemRoot: the environment is the
+/// user's, who may change it, and the programs started from it run as the administrator.
+fn system_folder() -> String {
+    lp_devices::rights::system_folder().map_or_else(
+        || r"C:\Windows\System32".to_string(),
+        |f| f.display().to_string(),
+    )
+}
+
 /// powershell: Windows' own PowerShell and its parameters to run `script`: given encoded,
 /// and without a window.
 pub fn powershell(script: &str) -> (String, String) {
-    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-    let program = format!(r"{root}\System32\WindowsPowerShell\v1.0\powershell.exe");
+    let program = format!(r"{}\WindowsPowerShell\v1.0\powershell.exe", system_folder());
     let wide: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
     let encoded = crate::drawings::base64(&wide);
     (
@@ -550,8 +558,7 @@ fn vdd_write_resolution(size: (i64, i64)) -> Result<(), ExtendError> {
 
 /// _elevated_copy: `source` over `target` as the administrator (Windows asks).
 fn elevated_copy(source: &Path, target: &Path) -> Result<(), ExtendError> {
-    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-    let command = format!(r"{root}\System32\cmd.exe");
+    let command = format!(r"{}\cmd.exe", system_folder());
     let folder = target.parent().unwrap_or(target);
     let (folder, source, target) = (
         folder.display().to_string(),

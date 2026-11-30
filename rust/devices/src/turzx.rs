@@ -1518,7 +1518,8 @@ impl Turzx {
     pub fn open(setup: Setup) -> Result<Turzx> {
         // (the bus is looked on for the model where none is named; with the tests' simulated
         // panel only where the tests make up the bus, LP_TEST_BUS, as the panel stands there)
-        let looks = setup.test_link.is_none() || std::env::var_os("LP_TEST_BUS").is_some();
+        let bus = crate::rights::believed_var_os("LP_TEST_BUS");
+        let looks = setup.test_link.is_none() || bus.is_some();
         let model = setup.model.or_else(|| {
             (looks && setup.video.mode == "auto")
                 .then(|| usb::present_model(&setup.beside, 0))

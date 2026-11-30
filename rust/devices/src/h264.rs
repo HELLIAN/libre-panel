@@ -120,12 +120,13 @@ fn named(configured: &str) -> Option<Named> {
         });
     }
     let path = expand_user(configured);
-    Some(if !path.is_file() {
-        Named::Missing(path)
-    } else if crate::rights::safe_place(&path) {
-        Named::There(path)
-    } else {
-        Named::HeldBack
+    if !path.is_file() {
+        return Some(Named::Missing(path));
+    }
+    // (with the highest rights the path judged, its links followed, is the one started)
+    Some(match crate::rights::checked(&path) {
+        Some(judged) => Named::There(judged),
+        None => Named::HeldBack,
     })
 }
 
@@ -157,10 +158,9 @@ fn find_ffmpeg_beside(configured: &str, beside: Option<PathBuf>) -> Result<PathB
     if let Some(found) = crate::rights::which("ffmpeg", &mut Vec::new()) {
         return Ok(found);
     }
-    if let Some(next) = beside.map(|folder| folder.join(&exe)) {
-        if next.is_file() && crate::rights::safe_place(&next) {
-            return Ok(next);
-        }
+    let next = beside.map(|folder| folder.join(&exe)).filter(|next| next.is_file());
+    if let Some(judged) = next.and_then(|next| crate::rights::checked(&next)) {
+        return Ok(judged);
     }
     Err(if let Some(path) = missing {
         not_found_at(&path)
@@ -225,11 +225,8 @@ mod tests {
         let named_text = named.to_str().unwrap();
         // (with the highest rights, as on a Windows runner, one from a folder others may change
         // is held back for the next)
-        let first = if crate::rights::safe_place(&named) {
-            named.clone()
-        } else {
-            carried.clone()
-        };
+        // (and the one started is the path judged: rights::checked)
+        let first = crate::rights::checked(&named).unwrap_or_else(|| carried.clone());
         assert_eq!(
             find_ffmpeg_beside(named_text, Some(folder.clone())),
             Ok(first)

@@ -33,10 +33,7 @@ pub const RUNNING_ENV: &str = "LP_RUNNING_VERSION";
 /// The version that runs, which a newer one is looked for from.
 pub fn running() -> &'static str {
     static NAMED: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-    let named = NAMED.get_or_init(|| {
-        let named = std::env::var(RUNNING_ENV).ok()?;
-        Some(named).filter(|version| !version.is_empty())
-    });
+    let named = NAMED.get_or_init(|| lp_devices::rights::believed_var(RUNNING_ENV));
     named.as_deref().unwrap_or(lp_py::VERSION)
 }
 /// the end of the name of this platform's wheel on a release (packaging/platform_wheel.py),
@@ -162,7 +159,7 @@ fn pick<'a>(data: &'a Value, current: &str) -> Option<&'a Dict> {
 /// replaces it (none for "python": its command is shown).
 pub fn install_kind() -> &'static str {
     // (the tests' own: how Libre Panel came, instead of what it finds)
-    if let Ok(kind) = std::env::var(crate::install::KIND_ENV) {
+    if let Some(kind) = lp_devices::rights::believed_var(crate::install::KIND_ENV) {
         if let Some(known) = ["setup", "portable", "appimage", "linux", "python"]
             .into_iter()
             .find(|known| *known == kind)
@@ -326,7 +323,7 @@ fn release(data: &Value, kind: &str, current: &str) -> Option<Value> {
 /// fetch_latest: GitHub's answer on the latest release; where a pre-release runs, the list
 /// of the latest releases, of which pick() takes one.
 fn fetch_latest() -> Result<Value, String> {
-    let text = match std::env::var_os(RELEASES_ENV) {
+    let text = match lp_devices::rights::believed_var_os(RELEASES_ENV) {
         Some(file) => std::fs::read(file).map_err(|why| why.to_string())?,
         None => {
             let url = match prerelease(running()) {

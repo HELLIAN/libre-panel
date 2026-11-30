@@ -125,6 +125,21 @@
   a program of yours without the rights could have set it for your next elevated start. A
   Libre Panel installed for all users (in Program Files) no longer listens to it, and the
   plugin host never does. Without administrator rights nothing changes.
+- **With administrator rights, nothing that other programs may change is run, loaded or
+  written.** Started with administrator rights (or as root), Libre Panel still believed the
+  variables meant for its tests and its developers, which name a plugin host, a library, a
+  release to install or a file to write: a program of yours without those rights could have
+  set them for your next elevated start and got its own code run with the rights. It loaded
+  the libraries it draws with by their names, so a file of that name on your PATH would do,
+  wrote the panel's picture file wherever `config.toml` named it, and let the task file of
+  the elevated start and a downloaded update wait in your temporary folder, where they could
+  have been swapped before use. Now a Libre Panel installed for all users believes none of
+  those variables, nor does one started as root through `sudo`; it loads its libraries only
+  from its own folder, Windows' and folders only administrators may change, starts the
+  program it checked and not one a link was switched to afterwards, writes the picture file
+  only into a folder only administrators may change (*Settings → Overview* says when it does
+  not), and keeps the task file and the update in its own folder. Without administrator
+  rights nothing changes.
 - **A plugin's graph scrolls between readings.** `context.progress(now)` told a plugin's
   widget or screen 1 at every frame, because the app did not tell the plugin host when the
   last reading came. It now gives what the app's own graphs move by, from 0 to 1 between two

@@ -467,9 +467,9 @@ export function healthOf(facts) {
       action: advanced,
     });
   }
-  // -- administrator rights: the plugin folders and programs this run does not use (rights.py)
+  // -- administrator rights: the plugin folders, programs and files this run does not use (rights.py)
   const held = facts.system?.held_back;
-  const heldBack = [...(held?.plugins || []).map((name) => t("the plugin {name}", { name })), ...(held?.programs || [])];
+  const heldBack = [...(held?.plugins || []).map((name) => t("the plugin {name}", { name })), ...(held?.programs || []), ...(held?.files || [])];
   if (heldBack.length) {
     add({
       id: "rights",

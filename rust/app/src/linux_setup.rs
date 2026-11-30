@@ -869,8 +869,9 @@ fn may_use(path: &Path) -> bool {
         use std::os::unix::ffi::OsStrExt;
         use std::os::unix::fs::PermissionsExt;
         // LP_TEST_RIGHTS=user is the tests' own (as lp_devices::rights has it): a user who
-        // neither owns the node nor is in its group, whoever runs them (a container is root)
-        if std::env::var("LP_TEST_RIGHTS").as_deref() == Ok("user") {
+        // neither owns the node nor is in its group, whoever runs them (a container is root),
+        // where the environment is believed
+        if lp_devices::rights::believed_var("LP_TEST_RIGHTS").as_deref() == Some("user") {
             return std::fs::metadata(path).is_ok_and(|m| m.permissions().mode() & 0o006 == 0o006);
         }
         let Ok(name) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
@@ -1664,7 +1665,9 @@ pub fn supported() -> bool {
 /// Where the computer's files are: `/`, or the folder the tests make one in (LP_SETUP_ROOT,
 /// as linux_setup.gather's `root`).
 pub fn root() -> PathBuf {
-    std::env::var_os("LP_SETUP_ROOT").map_or_else(|| PathBuf::from("/"), PathBuf::from)
+    // (a folder the root setup writes into: believed as the tests' are, lp_rights)
+    lp_devices::rights::believed_var_os("LP_SETUP_ROOT")
+        .map_or_else(|| PathBuf::from("/"), PathBuf::from)
 }
 
 /// The options of `system-setup --linux`, as given.

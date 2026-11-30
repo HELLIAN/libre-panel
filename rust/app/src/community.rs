@@ -62,10 +62,7 @@ fn pattern(text: &str) -> Regex {
 
 /// The list's address: the project's (LP_COMMUNITY_INDEX: the tests' own server).
 fn index_url() -> String {
-    std::env::var("LP_COMMUNITY_INDEX")
-        .ok()
-        .filter(|url| !url.is_empty())
-        .unwrap_or_else(|| INDEX_URL.to_string())
+    lp_devices::rights::believed_var("LP_COMMUNITY_INDEX").unwrap_or_else(|| INDEX_URL.to_string())
 }
 
 /// fetch: the bytes at `url`, at most `limit` of them (more is an error), a redirect followed

@@ -692,7 +692,7 @@ def test_the_wheels_pip_and_pipx_install_carry_the_rust_app(tmp_path):
 def test_pip_installs_the_linux_wheel_as_the_app_looks_for_its_files(tmp_path):
     """pip puts the programs in the environment's bin (folders kept: the engine in bin/tools),
     the libraries in lib/libre-panel beside it and Libre Panel's files in share/libre-panel,
-    where rust/app looks for each: home.rs, name_own_libraries, the engine's tools. (Into a
+    where rust/app looks for each: home.rs, rust/rights' library.rs, the engine's tools. (Into a
     folder of its own, and --ignore-installed: an install into a prefix would otherwise
     take a Libre Panel installed where the tests run out of it.)"""
     import subprocess

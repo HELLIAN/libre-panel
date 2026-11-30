@@ -2135,6 +2135,33 @@ def test_the_ffmpeg_named_in_the_settings_is_the_one_looked_for(tmp_path: Path) 
     assert [told[2][field] for field in fields] == [True, str(instead), "", stale]
 
 
+@pytest.mark.skipif(os.name != "posix", reason="a link to a program of root's")
+def test_with_the_highest_rights_the_program_started_is_the_path_judged(tmp_path: Path) -> None:
+    """video.ffmpeg as a link in a folder of the user's to a program of root's: with the highest
+    rights (LP_TEST_RIGHTS=admin) the program judged, the link followed, is the one started, so
+    that a link switched after the check leads nowhere new; without them the path as it is
+    written (lp_rights' checked)."""
+    target = Path(os.path.realpath(shutil.which("true") or "/bin/true"))
+    link = tmp_path / "ffmpeg"
+    link.symlink_to(target)
+    (tmp_path / "config.toml").write_text(
+        'theme = "slate"\n[device]\ndriver = "virtual"\n'
+        f"[video]\nffmpeg = {json.dumps(str(link))}\n[sensors]\nproviders = []\n",
+        encoding="utf-8",
+    )
+    env = {**os.environ, "LIBRE_PANEL_HOME": str(tmp_path), "LIBRE_PANEL_DATA": str(DATA),
+           **_libraries()}  # fmt: skip
+
+    def tools(rights: str) -> Any:
+        done = subprocess.run([str(_program()), "tools"], env={**env, "LP_TEST_RIGHTS": rights},
+                              capture_output=True, encoding="utf-8", timeout=60)  # fmt: skip
+        assert done.returncode == 0, done.stderr
+        return json.loads(done.stdout)["ffmpeg"]
+
+    assert tools("user") == str(link)
+    assert tools("admin") == str(target)
+
+
 def test_a_plugin_held_back_from_the_highest_rights_is_named_in_the_system(
     plugin_folder: Any, isolated_home: Path
 ) -> None:

@@ -24,7 +24,7 @@ Windows, and the plugin host, in which Python plugins run.
 | `rust/pixels`, `rust/decode`, `rust/text` | Pillow's operations, picture files and letters as Pillow has them, to the bit: the themes look as they did. |
 | `rust/sensors` | The sensor sources, merged by priority, with history for graphs: on Linux the kernel's files without root (hwmon, the graphics cards, NVML, RAPL), on Windows LibreHardwareMonitor through the sensor service, and the others (load, audio, what is playing, PresentMon, MangoHud, the sky, the weather from Open-Meteo or OpenWeatherMap, off by default, …). |
 | `rust/services` | Libre Panel's own services, off until `config.toml` lists them (`rust/app`'s `services` names them): notices, game mode, autopilot, devices, memory (a SQLite file on this PC), cooling (FanControl's curves, read only), downloads, timer, power, AI activity (`agents`), the light ring of Lian Li's 8.8" (`lightring`), Waveshare's USB monitors (`waveshare`). |
-| `rust/devices` | The panel catalog (`table.rs`), the drivers (TURZX through the engine, the Hongtai family and the MAJESTY, the serial panels, Lian Li, Thermalright, Thermaltake, NZXT, JONSBO, AIGO, Valkyrie, BeadaPanel, MS9132, Waveshare, udisp, virtual: a PNG file), the parts of a frame that changed (`changes`), USB and serial discovery, and `rights`: what a run with the highest rights holds back. |
+| `rust/devices` | The panel catalog (`table.rs`), the drivers (TURZX through the engine, the Hongtai family and the MAJESTY, the serial panels, Lian Li, Thermalright, Thermaltake, NZXT, JONSBO, AIGO, Valkyrie, BeadaPanel, MS9132, Waveshare, udisp, virtual: a PNG file), the parts of a frame that changed (`changes`), USB and serial discovery, and `rights` (the crate `rust/rights`, which `rust/text` and `rust/decode` ask too): what a run with the highest rights holds back, what the environment may say then, and where the libraries are loaded from. |
 | `rust/app` | The program `libre-panel`: the command line; the main loop (`mainloop`: sample → render → diff → send, a panel's own default theme, its state); the app's server (127.0.0.1 only, and only for requests with the run's secret token: `access`) and its API; the background app, the tray, autostart, one instance at a time; the *Player* and the *Screen* (`mirror`, `capture`, `extend`, `wayland`); `meter` (how the loop is doing); the Linux setup (`linux_setup`); the plugin host's client (`plugins`). |
 | `rust/desktop` | The app's window and the tray icon, programs of their own: `libre-panel-window` (WebView2, WebKitGTK) and `libre-panel-tray`. |
 | `rust/i18n`, `rust/py`, `rust/net`, `rust/check` | The app's languages; Python's rules that the files and messages depend on (values, repr, JSON, TOML, zones); a file from the web; `lp-check`, the comparison program of the tests: it runs the crates' operations one JSON line at a time (`tests/rust_check.py`, `tools/lp_check.py`). |
@@ -120,7 +120,9 @@ website's build: [RELEASING.md](RELEASING.md), [WEBSITE.md](WEBSITE.md).
   AI agents' programs only from folders that only administrators may change: Program Files,
   Windows and its own folder (as root: folders that belong to root all the way up). A
   `video.ffmpeg` elsewhere is passed over for one that is safe, and Settings → Overview says
-  what was held back.
+  what was held back. It starts the path it checked, loads its libraries and writes the
+  panel's picture file only there too, and believes the tests' and developers' variables only
+  where no program without the rights can have set them (`rust/rights`).
 - **A broken part never blanks the panel.** A failing sensor or widget is
   logged and skipped.
 - **Optional features are plugins.** Anything that serves one setup (special

@@ -447,11 +447,32 @@ fn small_pages() {
 #[cfg(not(target_os = "linux"))]
 fn small_pages() {}
 
+/// With the highest rights on Windows (the app's, which started it), a library asked for by
+/// its bare name is looked for only in the engine's folder and Windows' system folder, never
+/// on PATH or in the current folder, which programs without those rights may change (as the
+/// app's lp_rights::library::search_safely). Without them as the system does.
+#[cfg(windows)]
+fn search_safely() {
+    use windows::Win32::System::LibraryLoader::{
+        SetDefaultDllDirectories, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS,
+    };
+    // SAFETY: calls without arguments, and with flags only.
+    unsafe {
+        if windows_sys::Win32::UI::Shell::IsUserAnAdmin() != 0 {
+            let _ = SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn search_safely() {}
+
 /// Large blocks kept for the next frame (heap.rs), on Windows.
 #[global_allocator]
 static HEAP: heap::Global = heap::Global::new(std::alloc::System);
 
 fn main() -> ExitCode {
+    search_safely();
     heap::install(&HEAP);
     small_pages();
     let args: Vec<String> = std::env::args().skip(1).collect();

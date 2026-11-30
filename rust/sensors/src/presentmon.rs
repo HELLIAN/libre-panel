@@ -89,9 +89,12 @@ fn find_presentmon_beside(
             rights::which(path, &mut passed)
         };
         match named {
-            Some(named) if rights::safe_place(&named) => return Some(named),
+            // (with the highest rights the path judged, its links followed, is the one started)
+            Some(named) => match rights::checked(&named) {
+                Some(judged) => return Some(judged),
+                None => passed.push(named),
+            },
             None if passed.is_empty() => return None,
-            Some(named) => passed.push(named),
             None => {}
         }
         for program in passed.drain(..) {
@@ -732,7 +735,9 @@ mod tests {
         let safe = lp_devices::rights::safe_place(&named);
         let found =
             find_presentmon_beside(named.to_str().unwrap(), &mut notes, Some(folder.clone()));
-        assert_eq!(found, Some(if safe { named } else { carried.clone() }));
+        // (and the one started is the path judged: rights::checked)
+        let judged = lp_devices::rights::checked(&named);
+        assert_eq!(found, Some(judged.unwrap_or_else(|| carried.clone())));
         assert_eq!(notes.len(), usize::from(!safe), "{notes:?}");
         notes.clear();
         let gone = folder.join("missing");

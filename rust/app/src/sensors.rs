@@ -1085,7 +1085,7 @@ impl Hub {
                             nvidia => nvidia,
                         };
                         // (the tests' own: a machine laid out in a folder)
-                        let source = match std::env::var_os("LP_LINUX_ROOT") {
+                        let source = match lp_devices::rights::believed_var_os("LP_LINUX_ROOT") {
                             None => {
                                 lp_sensors::linux::LinuxSource::new(&card, nvidia, wanted.clone())
                             }
@@ -1223,8 +1223,8 @@ impl Hub {
                     ),
                     "openweathermap" => {
                         // (the tests' own: answers served by the test)
-                        let base = std::env::var("LP_OPENWEATHERMAP_URL")
-                            .unwrap_or_else(|_| lp_sensors::openweathermap::BASE_URL.to_string());
+                        let base = lp_devices::rights::believed_var("LP_OPENWEATHERMAP_URL")
+                            .unwrap_or_else(|| lp_sensors::openweathermap::BASE_URL.to_string());
                         sources.push(Box::new(Weather(
                             "openweathermap",
                             lp_sensors::weather::WeatherSource::openweathermap(
@@ -1241,8 +1241,8 @@ impl Hub {
                             ));
                         }
                         // (the tests' own: a forecast served by the test)
-                        let base = std::env::var("LP_WEATHER_URL")
-                            .unwrap_or_else(|_| lp_sensors::weather::FORECAST_URL.to_string());
+                        let base = lp_devices::rights::believed_var("LP_WEATHER_URL")
+                            .unwrap_or_else(|| lp_sensors::weather::FORECAST_URL.to_string());
                         sources.push(Box::new(Weather(
                             "open-meteo",
                             lp_sensors::weather::WeatherSource::new(

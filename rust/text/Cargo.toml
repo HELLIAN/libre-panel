@@ -10,6 +10,8 @@ publish.workspace = true
 [dependencies]
 lp-py = { path = "../py" }
 lp-pixels = { path = "../pixels" }
+# (which libraries are loaded, and from where, with the highest rights: library.rs)
+lp-rights = { path = "../rights" }
 # (FreeType, loaded where the app runs: ft.rs)
 libloading = "0.8"
 # (Unicode 15.0, as Python 3.12's unicodedata has it, the release's: fallback.rs)

@@ -10,6 +10,8 @@
 use std::ffi::{c_int, c_void};
 use std::sync::OnceLock;
 
+use lp_rights::library::Names;
+
 use crate::{
     bomb_check, opened_check, opening, raise, Error, Exif, Frame, Kind, Picture, Raised, Result,
 };
@@ -68,35 +70,38 @@ struct Lib {
 
 static LIB: OnceLock<std::result::Result<Lib, String>> = OnceLock::new();
 
-fn open(name: &str) -> std::result::Result<libloading::Library, String> {
-    // SAFETY: libwebp's initialisers run no code beyond its own
-    unsafe { libloading::Library::new(name) }.map_err(|e| e.to_string())
-}
+/// libwebp and its demuxer and muxer: the files LP_LIBWEBP, LP_LIBWEBPDEMUX and LP_LIBWEBPMUX
+/// name, the download's own, else the system's (lp_rights::library).
+const WEBP: Names = Names {
+    variable: "LP_LIBWEBP",
+    own: Some("libwebp-"),
+    windows: &["libwebp.dll"],
+    mac: &["libwebp.7.dylib"],
+    others: &["libwebp.so.7"],
+};
+const DEMUX: Names = Names {
+    variable: "LP_LIBWEBPDEMUX",
+    own: Some("libwebpdemux"),
+    windows: &["libwebpdemux.dll"],
+    mac: &["libwebpdemux.2.dylib"],
+    others: &["libwebpdemux.so.2"],
+};
+const MUX: Names = Names {
+    variable: "LP_LIBWEBPMUX",
+    own: Some("libwebpmux"),
+    windows: &["libwebpmux.dll"],
+    mac: &["libwebpmux.3.dylib"],
+    others: &["libwebpmux.so.3"],
+};
 
-fn first(names: &[&str]) -> std::result::Result<libloading::Library, String> {
-    let mut last = String::from("no name");
-    for name in names {
-        match open(name) {
-            Ok(lib) => return Ok(lib),
-            Err(e) => last = e,
-        }
-    }
-    Err(last)
+fn open(names: &Names) -> std::result::Result<libloading::Library, String> {
+    // SAFETY: libwebp's initialisers run no code beyond its own
+    unsafe { lp_rights::library::load(names) }
 }
 
 fn load() -> std::result::Result<Lib, String> {
-    let webp = match std::env::var("LP_LIBWEBP") {
-        Ok(path) => open(&path)?,
-        Err(_) => first(&["libwebp.so.7", "libwebp.dll", "libwebp.7.dylib"])?,
-    };
-    let demux = match std::env::var("LP_LIBWEBPDEMUX") {
-        Ok(path) => open(&path)?,
-        Err(_) => first(&[
-            "libwebpdemux.so.2",
-            "libwebpdemux.dll",
-            "libwebpdemux.2.dylib",
-        ])?,
-    };
+    let webp = open(&WEBP)?;
+    let demux = open(&DEMUX)?;
     macro_rules! get {
         ($lib:expr, $name:literal) => {
             // SAFETY: the symbol is libwebp's function of that name and type
@@ -402,14 +407,8 @@ struct EncLib {
 static ENC: OnceLock<std::result::Result<EncLib, String>> = OnceLock::new();
 
 fn load_encoder() -> std::result::Result<EncLib, String> {
-    let webp = match std::env::var("LP_LIBWEBP") {
-        Ok(path) => open(&path)?,
-        Err(_) => first(&["libwebp.so.7", "libwebp.dll", "libwebp.7.dylib"])?,
-    };
-    let mux = match std::env::var("LP_LIBWEBPMUX") {
-        Ok(path) => open(&path)?,
-        Err(_) => first(&["libwebpmux.so.3", "libwebpmux.dll", "libwebpmux.3.dylib"])?,
-    };
+    let webp = open(&WEBP)?;
+    let mux = open(&MUX)?;
     macro_rules! get {
         ($lib:expr, $name:literal) => {
             // SAFETY: the symbol is libwebp's function of that name and type

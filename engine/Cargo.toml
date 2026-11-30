@@ -26,6 +26,8 @@ windows-sys = { version = "0.61", features = [
     "Win32_Media",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
+    # (IsUserAnAdmin: with the highest rights no library from PATH, main.rs)
+    "Win32_UI_Shell",
 ] }
 # the graphics card's H.264 encoder through Media Foundation (mf.rs): its COM interfaces
 windows = { version = "0.61", features = [

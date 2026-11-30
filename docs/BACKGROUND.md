@@ -383,9 +383,21 @@ administrators may change (*Program Files*, *Windows*, or the folder of the down
 ffmpeg (`video.ffmpeg`), PresentMon (`[sensors.presentmon] path`) and the plugins in
 `plugins\`; one named elsewhere is passed
 over (*Settings → Overview* says which), and the programs the download carries itself (ffmpeg and
-PresentMon in its `tools` folder) are used. The panel's picture file (`device.output`, written
-while no panel is there) is written only into such a folder: in your settings folder a link
-could lead it over a file of Windows. Take care with a folder made directly under `C:\`, as `C:\LibrePanelData`
+PresentMon in its `tools` folder) are used. What is started is the place that was checked, its
+links followed, so a link changed after the check leads nowhere new. The panel's picture file
+(`device.output`, written while no panel is there) is written only into such a folder: in your
+settings folder a link could lead it over a file of Windows; one named elsewhere is not written
+(the log and *Settings → Overview* say so). The libraries Libre Panel draws with (FreeType,
+HarfBuzz, FriBiDi, libjpeg, libwebp) are then loaded only from its own folder, Windows' system
+folder or a folder on the PATH that only administrators may change, and no library is looked
+for by its name on the PATH or in the current folder. The variables meant for the app's tests
+and for its developers (they name a plugin host, a library, a release to install, a file to
+read or write, a server to ask) count with those rights only where no program without them
+could have set them: not for a Libre Panel installed in *Program Files*, whose elevated start
+takes your environment, nor, as root on Linux, for one started through `sudo`, `doas` or
+`pkexec`. The task's file that the elevated start is set up with, and an update's setup from
+its download to its start, lie in the program's own folder, not in your `%TEMP%`.
+Take care with a folder made directly under `C:\`, as `C:\LibrePanelData`
 or `C:\Tools` would be: every user of the PC can change what is in it unless you take their
 rights away, and that would let another user run a program with administrator rights, whether it
 holds the settings, a program or a library. While Libre Panel runs with the highest rights the

@@ -205,6 +205,54 @@ fn output_path(output: &str, settings: &Path) -> Option<PathBuf> {
     })
 }
 
+/// Where the frames of `[device] output` (`path`) are written with the rights Libre Panel has
+/// (rights.py): without the highest rights where it says; with them only into a folder that
+/// nobody without them may change (the nearest one that is there, as `checked` judges it:
+/// lp_devices::rights::checked), and into that folder as it was judged, its links followed;
+/// none elsewhere. config.toml, which names it, and a Windows user's settings folder are the
+/// user's own, which every program the user runs may change (a link in the folder too): the
+/// frame would be written with the rights over whatever file they lead to.
+fn writable(path: &Path, checked: impl Fn(&Path) -> Option<PathBuf>) -> Option<PathBuf> {
+    let name = path.file_name()?;
+    let mut folder = path.parent()?;
+    let mut below = Vec::new();
+    while !folder.exists() {
+        below.push(folder.file_name()?);
+        folder = folder.parent()?;
+    }
+    let mut place = checked(folder)?;
+    place.extend(below.into_iter().rev());
+    Some(place.join(name))
+}
+
+/// The file the frames go to (`output_path`, `writable`), and the one named but held back
+/// from the highest rights.
+pub(crate) fn output_place(output: &str, settings: &Path) -> (Option<PathBuf>, Option<PathBuf>) {
+    match output_path(output, settings) {
+        Some(path) => match writable(&path, lp_devices::rights::checked) {
+            Some(place) => (Some(place), None),
+            None => (None, Some(path)),
+        },
+        None => (None, None),
+    }
+}
+
+/// What the log says, once a run, of a picture file held back from the highest rights.
+fn held_back_note(path: &Path) -> Option<String> {
+    static SAID: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+    let mut said = SAID.lock().unwrap_or_else(|e| e.into_inner());
+    if said.iter().any(|known| known == path) {
+        return None;
+    }
+    said.push(path.to_path_buf());
+    Some(format!(
+        "{} is not written: Libre Panel runs with the highest rights, and programs without them \
+         may change that folder; name a file in a folder that only administrators may change \
+         (device.output in config.toml), or none",
+        path.display()
+    ))
+}
+
 /// A panel of the Hongtai family on a port: the port config.toml names, else the first whose
 /// USB ids are the family's.
 fn hongtai_port(device: &DeviceConfig) -> Option<(String, Kind, Option<&'static PanelModel>)> {
@@ -256,8 +304,9 @@ fn turzx(device: &DeviceConfig, settings: &Path, brightness: i64) -> Result<Pane
     }
     let video = &device.video;
     // (the tests' simulated panel instead of USB, whether it is on the bus, and more
-    // arguments for the engine)
-    let env = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
+    // arguments for the engine: believed only where no program without this program's
+    // rights can have set them, lp_rights)
+    let env = |name: &str| lp_devices::rights::believed_var(name);
     let setup = Setup {
         engine,
         model: find_model(&device.model),
@@ -302,7 +351,7 @@ pub fn files_setup(
             "Libre Panel's engine (libre-panel-engine) is not here: it has the TURZX panels".into(),
         );
     };
-    let env = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
+    let env = |name: &str| lp_devices::rights::believed_var(name);
     let text = |t: &str| t.to_string();
     Ok(Setup {
         engine,
@@ -420,8 +469,9 @@ impl Display {
         had_panel: bool,
         now: f64,
     ) -> Result<Display, String> {
+        let (output, held_back) = output_place(&device.output, settings);
         let file = || Panel::File {
-            path: output_path(&device.output, settings),
+            path: output.clone(),
         };
         let mut notes = Vec::new();
         let panel = match device.driver.as_str() {
@@ -458,6 +508,9 @@ impl Display {
                 }
             },
         };
+        if let (Panel::File { .. }, Some(held_back)) = (&panel, held_back) {
+            notes.extend(held_back_note(&held_back));
+        }
         Ok(Display {
             device: device.clone(),
             settings: settings.to_path_buf(),
@@ -952,5 +1005,46 @@ impl Display {
             Panel::Turzx(panel) => panel.close(),
             Panel::Other { driver, .. } => driver.close(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn with_the_highest_rights_the_picture_file_goes_only_into_a_folder_judged_safe() {
+        let own = std::env::temp_dir().join(format!("lp-output-{}", std::process::id()));
+        for folder in ["safe", "user"] {
+            std::fs::create_dir_all(own.join(folder)).unwrap();
+        }
+        // (a folder is safe here where it is called so, and judged as /judged)
+        let judge = |folder: &Path| folder.ends_with("safe").then(|| PathBuf::from("/judged"));
+        let place = |path: &str| writable(&own.join(path), judge);
+        assert_eq!(
+            place("safe/frame.png"),
+            Some(PathBuf::from("/judged/frame.png"))
+        );
+        // (a folder not made yet is judged by the nearest one that is there)
+        let deeper = PathBuf::from("/judged/a/b/frame.png");
+        assert_eq!(place("safe/a/b/frame.png"), Some(deeper));
+        assert_eq!(place("user/frame.png"), None);
+        assert_eq!(place("user/safe/frame.png"), None);
+        // (without the rights `checked` gives every path back as it is written)
+        let written = own.join("user/x/frame.png");
+        let as_written = writable(&written, |folder: &Path| Some(folder.to_path_buf()));
+        assert_eq!(as_written, Some(written));
+        std::fs::remove_dir_all(&own).unwrap();
+    }
+
+    #[test]
+    fn a_picture_file_held_back_is_said_once() {
+        let path = Path::new("/nowhere/lp-held-back.png");
+        let said = held_back_note(path).expect("said the first time");
+        assert!(
+            said.starts_with("/nowhere/lp-held-back.png is not written"),
+            "{said}"
+        );
+        assert_eq!(held_back_note(path), None);
     }
 }

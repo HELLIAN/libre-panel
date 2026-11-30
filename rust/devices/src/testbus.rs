@@ -10,7 +10,8 @@ use crate::usb::Found;
 
 /// What is plugged in, where the tests make up the bus: (port, model) for each line.
 fn plugged() -> Option<Vec<(Option<String>, &'static PanelModel)>> {
-    let file = std::env::var_os("LP_TEST_BUS")?;
+    // (believed only where no program without this program's rights can have set it: rights)
+    let file = crate::rights::believed_var_os("LP_TEST_BUS")?;
     let text = std::fs::read_to_string(file).unwrap_or_default();
     let mut found = Vec::new();
     for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {

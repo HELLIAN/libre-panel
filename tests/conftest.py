@@ -97,10 +97,15 @@ def not_elevated(monkeypatch):
     """The tests run with the rights of an ordinary user, whoever runs them (a CI runner on
     Windows is an administrator, a container is root): the settings that name a program change
     unless a test says Libre Panel runs with the highest rights, and plugin folders and programs
-    are used wherever they lie (rights.py)."""
+    are used wherever they lie (rights.py). The Rust app is told so too (LP_TEST_RIGHTS=user,
+    which it believes where the tests run it, from a build's folder), unless a test says
+    otherwise: with the highest rights it writes the panel's picture file only into a folder
+    that only administrators may change, which no test's temporary folder is."""
     from libre_panel import rights
 
     monkeypatch.setattr(rights, "elevated", lambda: False)
+    if "LP_TEST_RIGHTS" not in os.environ:
+        monkeypatch.setenv("LP_TEST_RIGHTS", "user")
 
 
 @pytest.fixture(autouse=True)

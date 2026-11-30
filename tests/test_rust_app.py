@@ -295,6 +295,31 @@ def test_it_follows_config_toml(tmp_path: Path) -> None:
         assert frame.mode == "RGB" and frame.width > frame.height
 
 
+def test_with_the_highest_rights_the_picture_file_goes_only_where_others_may_not_write(
+    tmp_path: Path,
+) -> None:
+    """device.output with the highest rights (LP_TEST_RIGHTS=admin): into a folder that
+    programs without them may change no file is written, and the log says why and what to do;
+    without them it is written there (lp_rights, display.rs)."""
+    anyone = tmp_path / "anyone"
+    anyone.mkdir()
+    anyone.chmod(0o777)  # (anyone may change it: on Windows a temporary folder is so anyway)
+    frame = anyone / "panel.png"
+    (tmp_path / "config.toml").write_text(
+        f'theme = "lumen"\n[device]\ndriver = "virtual"\noutput = {json.dumps(str(frame))}\n'
+        "[sensors]\nproviders = []\n",
+        encoding="utf-8",
+    )
+    done = _run(tmp_path, "run", "--demo", "--frames", "2", LP_TEST_RIGHTS="admin")
+    assert done.returncode == 0, done.stderr
+    assert not frame.exists() and not frame.with_name("panel.png.tmp").exists()
+    said = f"{frame} is not written: Libre Panel runs with the highest rights"
+    assert done.stderr.count(said) == 1, done.stderr
+    done = _run(tmp_path, "run", "--demo", "--frames", "2", LP_TEST_RIGHTS="user")
+    assert done.returncode == 0, done.stderr
+    assert frame.is_file() and said not in done.stderr
+
+
 def _engine() -> str:
     """Libre Panel's engine with its panel mode (its `version` says "panel" after its x264
     build): the one LIBRE_PANEL_ENGINE names, the one on PATH, or the one built in this

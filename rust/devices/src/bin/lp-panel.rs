@@ -16,6 +16,8 @@ const USAGE: &str = "usage: lp-panel list
        lp-panel test [--port PORT] [--kind majesty|hongtai] [--seconds N]";
 
 fn main() -> ExitCode {
+    // (with the highest rights on Windows no library is looked for on PATH: lp_rights::library)
+    lp_devices::rights::library::search_safely();
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("list") => {

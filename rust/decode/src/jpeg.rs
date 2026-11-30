@@ -262,9 +262,20 @@ struct Lib {
 
 static LIB: OnceLock<std::result::Result<Lib, String>> = OnceLock::new();
 
-fn load(path: &str) -> std::result::Result<Lib, String> {
+/// libjpeg of the 6.2 interface: the file LP_LIBJPEG names, the download's own, else the
+/// system's (lp_rights::library).
+const NAMES: lp_rights::library::Names = lp_rights::library::Names {
+    variable: "LP_LIBJPEG",
+    own: Some("libjpeg"),
+    windows: &["jpeg62.dll"],
+    mac: &["libjpeg.62.dylib"],
+    others: &["libjpeg.so.62"],
+};
+
+fn load() -> std::result::Result<Lib, String> {
     // SAFETY: libjpeg's initialisers run no code beyond its own
-    let lib = unsafe { libloading::Library::new(path) }.map_err(|e| e.to_string())?;
+    let lib = unsafe { lp_rights::library::load(&NAMES) }
+        .map_err(|why| format!("no libjpeg of the 6.2 interface ({why})"))?;
     macro_rules! get {
         ($name:literal) => {
             // SAFETY: the symbol is the 6.2 interface's function of that name and type
@@ -291,16 +302,9 @@ fn load(path: &str) -> std::result::Result<Lib, String> {
     })
 }
 
-/// libjpeg: the file LP_LIBJPEG names, else the system's of the 6.2 interface.
+/// libjpeg, loaded once.
 fn lib() -> Result<&'static Lib> {
-    let found = LIB.get_or_init(|| match std::env::var("LP_LIBJPEG") {
-        Ok(path) => load(&path),
-        Err(_) => ["libjpeg.so.62", "jpeg62.dll", "libjpeg.62.dylib"]
-            .iter()
-            .map(|name| load(name))
-            .find(|lib| lib.is_ok())
-            .unwrap_or_else(|| Err("no libjpeg of the 6.2 interface".into())),
-    });
+    let found = LIB.get_or_init(load);
     found.as_ref().map_err(|e| {
         Error::new(
             Raised::Unported,

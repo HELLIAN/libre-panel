@@ -9,6 +9,8 @@ publish.workspace = true
 
 [dependencies]
 lp-pixels = { path = "../pixels" }
+# (which libraries are loaded, and from where, with the highest rights: library.rs)
+lp-rights = { path = "../rights" }
 # (zlib-rs: zlib ported, so that inflating stops where Pillow's zlib stops)
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 # (zlib-rs with its "std": it looks for the processor's AVX2 and SSE when it runs, for its

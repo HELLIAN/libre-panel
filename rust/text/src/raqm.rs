@@ -101,47 +101,31 @@ unsafe impl Sync for Libs {}
 
 static LIBS: OnceLock<std::result::Result<Libs, String>> = OnceLock::new();
 
-fn open(names: &[&str], key: &str) -> std::result::Result<libloading::Library, String> {
-    let path = std::env::var(key).ok();
-    let names: Vec<&str> = match &path {
-        Some(path) => vec![path.as_str()],
-        None => names.to_vec(),
-    };
-    let mut last = String::from("no name");
-    for name in names {
-        // SAFETY: HarfBuzz's and FriBiDi's initialisers run no code beyond their own
-        match unsafe { libloading::Library::new(name) } {
-            Ok(lib) => return Ok(lib),
-            Err(e) => last = e.to_string(),
-        }
-    }
-    Err(last)
-}
+/// HarfBuzz (LP_LIBHARFBUZZ's, the download's own, else the system's: lp_rights::library).
+const HARFBUZZ: lp_rights::library::Names = lp_rights::library::Names {
+    variable: "LP_LIBHARFBUZZ",
+    own: Some("libharfbuzz"),
+    windows: &["libharfbuzz-0.dll", "harfbuzz.dll"],
+    mac: &["libharfbuzz.0.dylib"],
+    others: &["libharfbuzz.so.0"],
+};
+
+/// FriBiDi (LP_LIBFRIBIDI's, else the system's: no download carries it).
+const FRIBIDI: lp_rights::library::Names = lp_rights::library::Names {
+    variable: "LP_LIBFRIBIDI",
+    own: None,
+    windows: &["fribidi.dll", "fribidi-0.dll", "libfribidi-0.dll"],
+    mac: &["libfribidi.dylib", "/usr/local/lib/libfribidi.dylib"],
+    others: &["libfribidi.so", "libfribidi.so.0"],
+};
 
 fn load() -> std::result::Result<Libs, String> {
     // (FreeType first: HarfBuzz's faces are FreeType's, the same library as the app's)
     ft::ft()?;
-    let harfbuzz = open(
-        &[
-            "libharfbuzz.so.0",
-            "libharfbuzz-0.dll",
-            "harfbuzz.dll",
-            "libharfbuzz.0.dylib",
-        ],
-        "LP_LIBHARFBUZZ",
-    )?;
-    let fribidi = open(
-        &[
-            "libfribidi.so",
-            "libfribidi.so.0",
-            "fribidi.dll",
-            "fribidi-0.dll",
-            "libfribidi-0.dll",
-            "libfribidi.dylib",
-            "/usr/local/lib/libfribidi.dylib",
-        ],
-        "LP_LIBFRIBIDI",
-    )?;
+    // SAFETY: HarfBuzz's and FriBiDi's initialisers run no code beyond their own
+    let harfbuzz = unsafe { lp_rights::library::load(&HARFBUZZ) }?;
+    // SAFETY: as above
+    let fribidi = unsafe { lp_rights::library::load(&FRIBIDI) }?;
     macro_rules! get {
         ($lib:expr, $name:literal) => {
             // SAFETY: the symbol is the library's function of that name and type

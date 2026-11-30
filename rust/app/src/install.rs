@@ -110,7 +110,7 @@ fn file_name(name: &str) -> bool {
 /// open_https: what `url` answers (its length where it says one), or the file of the tests'
 /// folder that stands for it.
 fn open_url(url: &str) -> Result<(Option<u64>, Box<dyn Read + Send>), String> {
-    if let Some(folder) = std::env::var_os(FILES_ENV) {
+    if let Some(folder) = lp_devices::rights::believed_var_os(FILES_ENV) {
         let name = url.rsplit('/').next().unwrap_or_default();
         let file = std::fs::File::open(Path::new(&folder).join(name))
             .map_err(|why| format!("HTTP Error 404: Not Found ({why})"))?;
@@ -119,6 +119,25 @@ fn open_url(url: &str) -> Result<(Option<u64>, Box<dyn Read + Send>), String> {
     }
     let agent = format!("libre-panel/{}", lp_py::VERSION);
     lp_net::open_https(url, &[("User-Agent", &agent)], 30.0).map_err(|why| why.to_string())
+}
+
+/// Where the folder of a download goes that is checked and then started or unpacked to be
+/// started (`how`: "setup", "portable"): with the highest rights (`elevated`) into the
+/// program's own folder (`program`), not the user's TEMP, where a program without those rights
+/// could put its own in its place between the check and the start. Installed for all, that
+/// folder is Program Files', which only administrators may change; elsewhere whoever may
+/// change it may replace the program anyway. Else into `temp`; none where the program's
+/// folder is not known.
+fn download_base(
+    how: &str,
+    elevated: bool,
+    program: Option<PathBuf>,
+    temp: PathBuf,
+) -> Option<PathBuf> {
+    match elevated && matches!(how, "setup" | "portable") {
+        true => program,
+        false => Some(temp),
+    }
 }
 
 /// _words: what went wrong, as the person is told.
@@ -145,12 +164,12 @@ fn quoted(text: &str) -> String {
 /// _powershell: Windows PowerShell running `script`, given encoded: no path is quoted on a
 /// command line.
 fn powershell(script: &str) -> Vec<String> {
-    let root = std::env::var("SystemRoot")
-        .ok()
-        .filter(|root| !root.is_empty())
-        .unwrap_or_else(|| r"C:\Windows".to_string());
-    let root = root.trim_end_matches(['\\', '/']);
-    let program = format!(r"{root}\System32\WindowsPowerShell\v1.0\powershell.exe");
+    // (Windows' own folder as the system names it, not SystemRoot: the user's environment)
+    let system = lp_devices::rights::system_folder().map_or_else(
+        || r"C:\Windows\System32".to_string(),
+        |f| f.display().to_string(),
+    );
+    let program = format!(r"{system}\WindowsPowerShell\v1.0\powershell.exe");
     let utf16: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
     let encoded = crate::drawings::base64(&utf16);
     [
@@ -233,7 +252,7 @@ pub fn restart_command(
 /// _spawn: `command` started on its own in `cwd`, without what this program's bundle put in
 /// the environment (the AppImage's): what it starts is another program.
 fn spawn(command: &[String], cwd: &Path) -> Result<(), String> {
-    if let Some(file) = std::env::var_os(SPAWN_ENV) {
+    if let Some(file) = lp_devices::rights::believed_var_os(SPAWN_ENV) {
         let told = Value::List(vec![
             Value::List(command.iter().cloned().map(Value::Str).collect()),
             Value::Str(cwd.to_string_lossy().into_owned()),
@@ -481,7 +500,13 @@ impl Install {
         if how == "open" && downloads.is_dir() && writable(&downloads) {
             return Ok(downloads);
         }
-        let base = std::env::temp_dir();
+        let base = download_base(
+            how,
+            lp_devices::rights::elevated(),
+            lp_devices::rights::program_folder(),
+            std::env::temp_dir(),
+        )
+        .ok_or_else(|| words("the program's folder is not known"))?;
         for _ in 0..100 {
             let mut bytes = [0u8; 6];
             let _ = getrandom::getrandom(&mut bytes);
@@ -860,7 +885,23 @@ fn sum_of(url: &str, name: &str) -> Result<String, Failed> {
 
 #[cfg(test)]
 mod tests {
-    use super::{outside, quoted, restart_command, windows_parent};
+    use super::{download_base, outside, quoted, restart_command, windows_parent};
+    use std::path::PathBuf;
+
+    #[test]
+    fn with_the_highest_rights_a_setup_is_downloaded_into_the_programs_folder() {
+        let (program, temp) = (PathBuf::from("/program"), PathBuf::from("/temp"));
+        let base = |how: &str, elevated: bool| {
+            download_base(how, elevated, Some(program.clone()), temp.clone())
+        };
+        for how in ["setup", "portable"] {
+            assert_eq!(base(how, true), Some(program.clone()), "{how}");
+            assert_eq!(base(how, false), Some(temp.clone()), "{how}");
+            assert_eq!(download_base(how, true, None, temp.clone()), None);
+        }
+        // (an AppImage goes beside itself, a tarball to be unpacked by hand: started by nobody)
+        assert_eq!(base("open", true), Some(temp.clone()));
+    }
 
     #[test]
     fn powershell_strings_keep_their_quotes() {

@@ -54,6 +54,8 @@ fn speak(home: &home::Home) {
 }
 
 fn main() {
+    // (with the highest rights on Windows no library is looked for on PATH: lp_rights::library)
+    lp_devices::rights::library::search_safely();
     let mut url = None;
     let mut view = None;
     let mut args = std::env::args().skip(1);

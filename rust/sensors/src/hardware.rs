@@ -564,7 +564,7 @@ fn visible_memory() -> u64 {
 pub const NAMED_ENV: &str = "LP_HARDWARE";
 
 fn named_machine() -> Option<Found> {
-    let text = std::fs::read_to_string(std::env::var_os(NAMED_ENV)?).ok()?;
+    let text = std::fs::read_to_string(lp_devices::rights::believed_var_os(NAMED_ENV)?).ok()?;
     let lp_py::Value::Dict(given) = lp_py::json::loads(&text).ok()? else {
         return None;
     };

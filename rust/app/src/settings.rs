@@ -1902,10 +1902,11 @@ fn maybe_panels() -> Vec<Value> {
         .collect()
 }
 
-/// `{plugins, programs}`: the plugin folders not loaded and the settings whose program is
-/// not started because Libre Panel runs with the highest rights; empty without them.
+/// `{plugins, programs, files}`: the plugin folders not loaded, the settings whose program is
+/// not started and those whose file is not written (`files` only where there is one) because
+/// Libre Panel runs with the highest rights; empty without them.
 fn held_back(config: &Config, settings: &Path) -> Value {
-    let (mut plugins, mut programs) = (Vec::new(), Vec::new());
+    let (mut plugins, mut programs, mut files) = (Vec::new(), Vec::new(), Vec::new());
     if lp_devices::rights::elevated() {
         plugins = crate::plugins::held_back(settings);
         let option = |source: &str, key: &str| {
@@ -1926,8 +1927,22 @@ fn held_back(config: &Config, settings: &Path) -> Value {
                 programs.push(setting);
             }
         }
+        // (the panel's picture file, of the first panel or one of `[[panels]]`)
+        let panels = (0..config.panels.len()).filter_map(|n| config.for_panel(n));
+        let mut outputs = std::iter::once(config.device.output.clone())
+            .chain(panels.map(|panel| panel.device.output));
+        if outputs.any(|output| crate::display::output_place(&output, settings).1.is_some()) {
+            files.push("device.output");
+        }
     }
-    dict([("plugins", texts(&plugins)), ("programs", texts(&programs))])
+    let mut told = dict([("plugins", texts(&plugins)), ("programs", texts(&programs))]);
+    // (only where one is held back: the answer stays settings.py's otherwise)
+    if let Value::Dict(told) = &mut told {
+        if !files.is_empty() {
+            told.insert("files".into(), texts(&files));
+        }
+    }
+    told
 }
 
 /// Path.expanduser: `~` at the start as the user's folder.
