@@ -2076,6 +2076,27 @@ def test_a_machine_laid_out_in_a_folder_is_read_as_the_python_source_reads_it(
             "fan.lpc.fan_2", "temp.nvme.composite"} <= keys  # fmt: skip
 
 
+def test_the_card_gpu_name_names_is_the_one_the_gpu_readings_come_from(tmp_path: Path) -> None:
+    """With two cards, `gpu` under `[sensors.linux]` picks the card of the gpu.* readings on
+    Linux, and gpu.name names that card too (as `gpu` under `[sensors.librehardwaremonitor]`
+    does); without either, the card with the most memory of its own."""
+    machine = tmp_path / "machine.json"
+    cards = [
+        ["AMD Radeon RX 7900 XTX", 24 * 2**30, True],
+        ["NVIDIA GeForce RTX 4070", 12 * 2**30, True],
+    ]
+    machine.write_text(json.dumps({"cpu": "8-Core Processor", "adapters": cards}), encoding="utf-8")
+    for table, named in (("", "7900"), ("linux", "4070"), ("librehardwaremonitor", "4070")):
+        chosen = f'[sensors.{table}]\ngpu = "RTX"\n' if table else ""
+        (tmp_path / "config.toml").write_text(
+            '[sensors]\nproviders = ["hardware"]\n' + chosen, encoding="utf-8"
+        )
+        done = _run(tmp_path, "sensors", LP_HARDWARE=str(machine))
+        assert done.returncode == 0, done.stderr
+        [line] = [line for line in _lines(done) if line.startswith("gpu.name")]
+        assert named in line, (table, line)
+
+
 def test_the_sun_and_the_moon_are_always_there(tmp_path: Path) -> None:
     """The sky's source is on without being named: the moon everywhere, the sun for the
     place `[weather]` has; the readings the sky gives at that moment (lp-check's sky, which

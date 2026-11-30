@@ -2609,6 +2609,23 @@ Each stage ends with its pieces checked against the Python app as above, pushed 
       as Python's zipfile reads it (every entry, name, method and damage) and written as it
       writes it, every check of an import in its words, the files a theme names, what is
       scrubbed from it (test_rust_server's export and import beside share.py)
+- [x] the routes the pages read that the items above do not name (rust/app's server):
+      `GET /api/themes`, the installed themes with their names and panels, read from each
+      theme.json without loading the theme; `GET /api/themes/<id>/assets`, the pictures,
+      fonts and videos in a theme's folder, and `POST /api/themes/<id>/assets?name=`, one of
+      them as the body, into the assets folder of a theme of the person's that is saved;
+      `GET /api/readings`, sensor values for the pickers (`?keys=a,b`, all without it) and
+      the recent history of some (`?history=a`), live where there are live ones and else
+      sample values, each marked `sample`; `GET /api/sensors`, every key a theme can show
+      with its unit and label; `GET /api/i18n`, the app's language, config.toml's setting,
+      the languages there are and the tables of the language the pages read;
+      `GET /api/player/picture?name=&w=`, a picture of a file of the Player's library;
+      `GET /api/community/themes/<id>/look?model=`, a community theme downloaded and drawn
+      on that panel with the demo's readings, as a PNG; `GET /api/start-screen/picture`, the
+      boot logo (PNG) or the standby clip (an animated WebP) in a look as the app shows
+      them, and `GET /api/start-screen/file`, the logo's JPEG or the clip (H.264) as the
+      panel takes them, to keep; `GET /api/plugins/pages`, the pages there are (Libre
+      Panel's and the plugins', by id) with their titles and icons in the app's language
 
 ### R10 plugins
 The Python plugins run in the plugin host (src/libre_panel/plugin_host.py): Python with Libre

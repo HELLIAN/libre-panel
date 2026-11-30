@@ -651,14 +651,6 @@ fn control_services(config: Option<&lp_config::Config>, context: &Context) -> Va
     )
 }
 
-fn yes_no(value: Option<bool>) -> String {
-    match value {
-        None => t("unknown"),
-        Some(true) => t("yes"),
-        Some(false) => t("no"),
-    }
-}
-
 /// lhm_rows: how LibreHardwareMonitor is read and what keeps the CPU's sensors out of reach.
 fn lhm_rows(status: &Dict) -> Vec<Value> {
     let get = |key: &str| status.get(key).cloned().unwrap_or(Value::None);
@@ -670,17 +662,14 @@ fn lhm_rows(status: &Dict) -> Vec<Value> {
         |label: String, value: String| Value::List(vec![Value::Str(label), Value::Str(value)]);
     let mode = get("mode");
     let mode = mode.as_str().unwrap_or("");
-    let names = [
-        ("service", "sensor service"),
-        ("inprocess", "inside Libre Panel"),
-    ];
-    let named = names.iter().find(|(key, _)| *key == mode);
-    let shown = named.map_or_else(|| t("web server"), |(_, name)| t(name));
+    let service = mode == "service";
+    let shown = if service {
+        t("sensor service")
+    } else {
+        t("web server")
+    };
     let mut rows = vec![row(t("Mode"), shown)];
-    if named.is_some() {
-        if mode == "inprocess" {
-            rows.push(row(t("Administrator"), yes_no(flag("elevated"))));
-        }
+    if service {
         let reach = match flag("ring0") {
             None => t("unknown"),
             Some(true) => t("reachable"),

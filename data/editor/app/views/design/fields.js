@@ -16,6 +16,9 @@ import { SensorButton } from "./sensors.js";
 const FORMAT_DOCS = "https://github.com/syntensa/libre-panel/blob/main/docs/THEMES.md#format-strings";
 const STEPS = { opacity: 0.05, glow: 0.05, stroke: 0.1, alpha: 0.05, speed: 0.25 };
 const UNIT_RANGE = new Set(["opacity", "glow", "alpha"]);
+// a number the renderer acts on only between these: digits_seconds moves the digits and the
+// hand above 0 and up to 1 (rust/render/src/renderer.rs's clock, analog.rs), else they jump
+const RANGES = { digits_seconds: [0.01, 1] };
 const PX = new Set(["x", "y", "w", "h", "size", "font_size", "radius", "thickness", "line_width", "glow_radius", "shadow_offset", "shadow_blur", "outline_width", "letter_spacing", "max_width", "segment_gap", "backdrop_blur"]);
 
 /** The format field's help: Python's format syntax, what its parts say, and the whole list
@@ -48,7 +51,6 @@ export function hintFor(widget, key, kind) {
   if (key === "speed" && widget?.type === "image") return t("of its videos and animated pictures: 0.5 is half as fast, 2 twice");
   if (key === "seconds" && widget?.type === "graph") return t("video mode: the seconds the curve spans, at any frame rate; 0 = a pixel per point, 25 a second, as SPUR II's graphs (the most fluid)");
   if (key === "sensor" && widget?.type === "module" && widget.source === "fan") return t("which fan; empty: the graphics card's (gpu.fan)");
-  if (key === "per_frame") return t("older themes: a point a pixel apart, as every graph whose seconds are 0 now");
   if (key === "digits") return t("what changes on the second: it jumps, rolls (the old digit up and out, the new one in from below) or fades, as SPUR II's clocks do");
   if (key === "digits_seconds") return t("how long a change takes after the second, at most 1 (SPUR II's: 0.42)");
   if (key === "end_dot" && widget?.type === "bar") return t("a dot of this radius at the bar's end, its head; 0 = none (time.second runs through the minute)");
@@ -178,6 +180,16 @@ export function finishesFor(widget) {
   return FINISH_ORDER.filter((name) => name === "flat" || name === widget?.finish || !shows || shows[name]?.includes(widget?.type));
 }
 
+/** Where a finish of the tiles shows less than the tile suggests, for widgets of `types`
+ * (rust/render/src/finish.rs, `of`): light on the weather's icons alone, acrylic on a module's
+ * lettering alone; empty where each shows whole. */
+export function finishReach(types, offered) {
+  const said = [];
+  if (offered.includes("lit") && types.includes("icon")) said.push(t("Light shows on the weather's icons; other icons stay flat."));
+  if (offered.includes("acrylic") && types.includes("module")) said.push(t("Acrylic reaches a module's lettering; its rings, bars and graphs stay flat."));
+  return said.join(" ");
+}
+
 /** The look of a finish, drawn small: a ring, a bar or lettering. */
 export function FinishPicture({ finish, shape = "ring", size = 46 }) {
   if (shape === "text") {
@@ -222,6 +234,7 @@ export const finishShape = (widget) =>
 export function FinishTiles({ widget, value, options, onChange }) {
   const names = FINISH_NAMES();
   const order = finishesFor(widget).filter((name) => options.includes(name));
+  const reach = finishReach([widget?.type], order);
   return html`<div class=${`finish-tiles${order.length > 3 ? " four" : ""}`} role="radiogroup" aria-label=${t("Style")}>
     ${order.map(
       (finish) => html`<button type="button" role="radio" key=${finish} aria-checked=${String(value === finish)}
@@ -230,7 +243,8 @@ export function FinishTiles({ widget, value, options, onChange }) {
         <span>${names[finish]}</span>
       </button>`,
     )}
-  </div>`;
+  </div>
+  ${reach ? html`<small class="field-hint finish-reach">${reach}</small>` : null}`;
 }
 
 // -- an area on the panel ---------------------------------------------------------------------
@@ -280,10 +294,10 @@ export function FieldControl({ widget, name, kind, value, onChange }) {
   const label = fieldLabel(name);
   if (name === "rotate") return html`<${TurnControl} label=${label} value=${value} onChange=${onChange} />`;
   if (base === "int" || base === "number") {
-    const unit = UNIT_RANGE.has(name);
+    const [min, max] = UNIT_RANGE.has(name) ? [0, 1] : RANGES[name] || [];
     return html`<${NumberField} label=${label} value=${value} allowEmpty=${optional} placeholder=${optional ? t("auto") : undefined}
       step=${base === "int" ? 1 : STEPS[name] || 0.1} digits=${base === "int" ? 0 : 2}
-      min=${unit ? 0 : undefined} max=${unit ? 1 : undefined} unit=${PX.has(name) ? "px" : undefined} onChange=${onChange} />`;
+      min=${min} max=${max} unit=${PX.has(name) ? "px" : undefined} onChange=${onChange} />`;
   }
   if (base === "bool") return html`<${Toggle} label=${label} checked=${Boolean(value)} onChange=${onChange} />`;
   if (base === "color") return html`<${ColorSwatches} label=${label} value=${value} optional=${optional} onChange=${onChange} />`;

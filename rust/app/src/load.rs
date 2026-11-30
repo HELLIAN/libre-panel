@@ -1360,7 +1360,6 @@ fn sensors_text(sensors: &Value) -> Vec<String> {
     }
     let mut place = match mode.as_str() {
         "service" => "the sensor service".to_string(),
-        "inprocess" => "inside Libre Panel".to_string(),
         other => other.to_string(),
     };
     if mode == "service" && !text("version").is_empty() {

@@ -446,7 +446,8 @@ HydroShift screens are not told the time: nothing is known of their clock.
 `0416:8050`) is a service: *Settings → Services → Light ring*. It lights the ring in one
 colour, breathing, as a rainbow, as a spinning light, or by a reading (green to red between
 two values, the CPU's temperature for one), at the brightness and speed you choose; at 30
-frames a second while it moves, and only every few seconds while it stands still. Libre Panel
+frames a second while it moves, and only every few seconds while it stands still (its options
+in config.toml: [Configuration](CONFIGURATION.md#light-ring)). Libre Panel
 sends the ring nothing but its colours (and asks its firmware's version once): never a
 firmware command. Close L-Connect (and OpenRGB, if it drives the ring) while the service runs:
 one program at a time can hold the ring. On Linux the setup's udev rule (*Settings → Sensors →

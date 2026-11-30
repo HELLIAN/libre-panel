@@ -181,7 +181,8 @@ pub fn sensors_check(
     } else {
         "the address in [sensors.librehardwaremonitor]".to_string()
     };
-    let mode = text("mode").unwrap_or_else(|| "auto".into());
+    // (as the provider reads it: the old "inprocess" is "auto")
+    let mode = lp_sensors::provider::mode_of(&text("mode").unwrap_or_else(|| "auto".into()));
     let providers = &config.sensors.providers;
     if fetch.is_none() && mode != "webserver" {
         if let Some(found) = service_check(&url, gpu.clone(), &mode, providers, &shown) {
@@ -199,8 +200,7 @@ pub fn sensors_check(
         ),
         Err(_) => (Default::default(), false), // not running, or not what it should be
     };
-    let Some(hint) =
-        lp_sensors::hints::hardware_hint(&readings, providers, &shown, true, None, false)
+    let Some(hint) = lp_sensors::hints::hardware_hint(&readings, providers, &shown, true, None)
     else {
         return Some((
             "info",
@@ -226,7 +226,7 @@ pub fn linux_check(facts: &crate::linux_setup::Facts) -> Option<(&'static str, S
 }
 
 /// The same question where the sensor service reads LibreHardwareMonitor; None where it does
-/// not (then the web server is asked). LibreHardwareMonitor never runs inside this program.
+/// not (then the web server is asked).
 fn service_check(
     url: &str,
     gpu: Option<String>,
@@ -237,14 +237,6 @@ fn service_check(
     use lp_sensors::provider::{LhmOptions, Provider, System};
     let system = System::own();
     if !(mode == "service" || (mode == "auto" && (system.installed)())) {
-        if mode == "inprocess" {
-            return Some((
-                "info",
-                "LibreHardwareMonitor cannot run inside Libre Panel: the sensor service reads \
-                 it (or its own web server)"
-                    .to_string(),
-            ));
-        }
         return None;
     }
     let options = LhmOptions {
@@ -260,16 +252,16 @@ fn service_check(
     let (readings, status) = (source.read(), source.status());
     source.close();
     if let Some(hint) =
-        lp_sensors::hints::hardware_hint(&readings, providers, shown, true, Some(&status), false)
+        lp_sensors::hints::hardware_hint(&readings, providers, shown, true, Some(&status))
     {
         return Some(("info", hint));
     }
     let place = if status.mode == "service" {
-        "in the sensor service"
+        "runs in the sensor service"
     } else {
-        "inside Libre Panel"
+        "answers at its web server" // (auto, while the service is silent)
     };
-    let mut text = format!("LibreHardwareMonitor runs {place}: temperature and power arrive");
+    let mut text = format!("LibreHardwareMonitor {place}: temperature and power arrive");
     if status.ring0 == Some(false) {
         // the graphics card's do, the processor's do not
         let steps = lp_sensors::hints::ring0_steps(&status, false);
@@ -278,7 +270,7 @@ fn service_check(
     Some(("info", text))
 }
 
-/// how long the doctor waits for LibreHardwareMonitor's first readings (lhm_inprocess's)
+/// how long the doctor waits for LibreHardwareMonitor's first readings (the sensor service's)
 const LHM_READY_SECONDS: f64 = 20.0;
 
 /// How a test is set up: config.toml's `[device]` and where its settings are.

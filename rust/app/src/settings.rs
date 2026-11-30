@@ -40,12 +40,8 @@ const IMPLICIT_SOURCES: [&str; 4] = ["media", "sky", "hardware", "mangohud"];
 const RESTART_PREFIXES: [&str; 2] = ["sensors.", "weather."];
 /// What a setting names that Libre Panel starts, loads or writes: with administrator rights
 /// these are not changed through the server.
-const LOCKED_WHILE_ELEVATED: [&str; 4] = [
-    "video.ffmpeg",
-    "device.output",
-    "sensors.presentmon.path",
-    "sensors.librehardwaremonitor.dll_dir",
-];
+const LOCKED_WHILE_ELEVATED: [&str; 3] =
+    ["video.ffmpeg", "device.output", "sensors.presentmon.path"];
 /// An option of a service or a source is a file or a folder when its name says so.
 const PATH_WORDS: [&str; 13] = [
     "path",
@@ -85,6 +81,7 @@ pub(crate) const PROVIDERS: [&str; 19] = [
     "dell",
 ];
 const DRIVERS: [&str; 3] = ["auto", "turzx", "virtual"]; // (sorted)
+/// (what a file may say: "inprocess", of the versions up to 0.9.4, is read as "auto")
 const LHM_MODES: [&str; 4] = ["auto", "service", "inprocess", "webserver"];
 const LHM_URL: &str = "http://127.0.0.1:8085/data.json";
 const BUILT_IN: &str = "built in";
@@ -621,10 +618,7 @@ impl Settings<'_> {
             Some(mode) => lp_py::format::str_of(&value_of(mode)).to_lowercase(),
             None => "auto".to_string(),
         };
-        let mode = match LHM_MODES.contains(&mode.as_str()) {
-            true => mode,
-            false => "auto".to_string(),
-        };
+        let mode = lp_sensors::provider::mode_of(&mode); // (as the sensors are read)
         let url = match lhm.and_then(|lhm| lhm.get("url")) {
             Some(Toml::Str(url)) if !url.is_empty() => url.clone(),
             _ => LHM_URL.to_string(),
@@ -1929,12 +1923,6 @@ fn held_back(config: &Config) -> Value {
             let file = expanduser(&path);
             if !path.is_empty() && file.is_file() && !lp_devices::rights::safe_place(&file) {
                 programs.push(setting);
-            }
-        }
-        let libraries = config.sensors.options.get("librehardwaremonitor");
-        if let Some(Toml::Str(folder)) = libraries.and_then(|table| table.get("dll_dir")) {
-            if !folder.is_empty() && !lp_devices::rights::safe_place(Path::new(folder)) {
-                programs.push("[sensors.librehardwaremonitor] dll_dir"); // (its libraries)
             }
         }
     }

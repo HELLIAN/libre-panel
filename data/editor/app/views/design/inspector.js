@@ -164,6 +164,15 @@ const SECTION_TITLES = () => ({
 });
 const SECTION_ORDER = ["shows", "style", "colour", "size", "behaviour"];
 
+// Fields a theme may still hold that nothing draws any more: known to the model, so such a
+// theme loads as before, and offered nowhere (graph.per_frame: seconds = 0 does what it did).
+const INERT = ["per_frame"];
+// The kinds of module that draw no title of their own and those that take no colour of their
+// own: their Title and Colour are not offered (rust/theme/src/modules: these kinds' builders
+// never read "title", or "color" and their tint; /api/specs does not tell it).
+const NO_TITLE = ["text", "clock", "date", "moon", "outlook", "bars", "network", "weather", "system", "sun", "earth", "battery", "ai", "music", "playback", "download", "cards", "netcard"];
+const NO_COLOUR = ["bars", "clock", "system", "moon", "huge", "image"];
+
 // The details page, in groups.
 const GROUPS = () => [
   { id: "position", title: t("Position and size"), short: t("Position"), keys: ["x", "y", "w", "h", "size", "rotate"] },
@@ -172,7 +181,7 @@ const GROUPS = () => [
     id: "scale",
     title: t("Scale and shape"),
     short: t("Scale"),
-    keys: ["min", "max", "scale", "start_angle", "end_angle", "thickness", "cap", "ticks", "tick_color", "direction", "segments", "segment_gap", "line_width", "history", "seconds", "per_frame", "inset", "grid", "grid_color", "fill_fade", "fill_alpha", "columns", "max_items", "levels"],
+    keys: ["min", "max", "scale", "start_angle", "end_angle", "thickness", "cap", "ticks", "tick_color", "direction", "segments", "segment_gap", "line_width", "history", "seconds", "inset", "grid", "grid_color", "fill_fade", "fill_alpha", "columns", "max_items", "levels"],
   },
   { id: "effects", title: t("Glow and shadow"), short: t("Glow"), keys: [...(store.get().specs?.effect_fields || []), "glow_area"] },
   { id: "advanced", title: t("Advanced"), short: t("Advanced"), keys: ["id", "visible", "locked", "hide_if_missing", "needs"] },
@@ -324,7 +333,7 @@ function PrimarySections({ widget, keys, spec }) {
 
 function DetailFields({ widget, spec, skip }) {
   const groups = GROUPS();
-  const used = new Set(skip);
+  const used = new Set([...skip, ...INERT]);
   const sections = [];
   for (const group of groups) {
     const keys = group.keys.filter((key) => key in spec && !used.has(key));
@@ -525,7 +534,7 @@ function ModuleInspector({ widget }) {
       <${DetailsHead} title=${kindName(widget.module)} onBack=${() => setPage("main")} />
       <div class="inspector-body">
         <${Section} title=${t("Shows")}>
-          ${!["text", "clock", "date", "moon", "outlook"].includes(widget.module)
+          ${!NO_TITLE.includes(widget.module)
             ? html`<${Field} label=${t("Title")}><${TextField} label=${t("Title")} value=${widget.title} placeholder=${t("automatic")} onChange=${change("title")} /><//>`
             : null}
           ${info.sources.length
@@ -719,10 +728,12 @@ function ModuleInspector({ widget }) {
             options=${["auto", "on", "off"].map((value) => ({ value, label: enumLabel(value) }))} />
         <//>
       <//>
-      <${Section} title=${t("Colour")}>
-        <${ColorSwatches} label=${t("Colour")} value=${widget.color} optional onChange=${change("color")} />
-        <small class="field-hint">${t("empty: the look's colour")}</small>
-      <//>
+      ${NO_COLOUR.includes(widget.module)
+        ? null
+        : html`<${Section} title=${t("Colour")}>
+            <${ColorSwatches} label=${t("Colour")} value=${widget.color} optional onChange=${change("color")} />
+            <small class="field-hint">${t("empty: the look's colour")}</small>
+          <//>`}
       <${Section} title=${t("Size")}>
         <div class="size-steps">
           <span class="muted">${t("Wide")}</span>

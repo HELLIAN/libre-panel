@@ -16,7 +16,7 @@ import { navigate } from "../../shell/views.js";
 import { Field, NumberField, Section, Segmented, Slider, Toggle } from "../../ui/controls.js";
 import { Icon } from "../../ui/icons.js";
 import { ColorSwatches } from "../design/color.js";
-import { FINISH_NAMES, FinishPicture, finishesFor } from "../design/fields.js";
+import { FINISH_NAMES, FinishPicture, finishReach, finishesFor } from "../design/fields.js";
 import { Background, PaletteEditor } from "../design/inspector.js";
 import { inspectorState } from "../design/inspector-state.js";
 import { activeLook, applyLook, lookName, looks, specOf, wearLook } from "../design/ops.js";
@@ -107,6 +107,7 @@ function Finish() {
   const names = { auto: t("Automatic"), ...FINISH_NAMES() };
   const offered = Object.keys(names).filter((finish) => members.some((widget) => supports(widget, finish)));
   const shape = group ? group.shape : "ring";
+  const reach = finishReach(members.map((widget) => widget.type), offered);
   // a finish is the theme's when every element that can show it has it
   const current = (finish) => {
     const those = members.filter((widget) => supports(widget, finish));
@@ -148,6 +149,7 @@ function Finish() {
         </button>`,
       )}
     </div>
+    ${reach ? html`<small class="field-hint finish-reach">${reach}</small>` : null}
     ${new Set(members.map(finishOf)).size > 1 && !offered.some(current)
       ? html`<small class="field-hint">${t("Different on different elements: pick one to make them alike.")}</small>`
       : null}

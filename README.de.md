@@ -662,21 +662,23 @@ das gefundene Panel; unter *Anderes Panel* wählst du selbst. Im Zweifel fragt u
 <summary><b>Warum zeigen CPU-Temperatur und -Leistung unter Windows „--“?</b></summary>
 <br>
 
-Die Windows-Downloads bringen die Bibliothek von LibreHardwareMonitor mit und lesen die
-Grafikkarte und ihre Lüfter ohne weiteres Programm. Temperatur, Leistung und Takt des
-Prozessors, die Temperaturen von RAM und Laufwerken und die Mainboard-Lüfter brauchen
-**Administratorrechte** und den Treiber **PawnIO**; dessen Installer steckt im Download. Der
-**Sensordienst** von Libre Panel hat beides, und das Setup richtet die beiden ein (die
-angehakten Kästchen *Sensordienst* und *PawnIO-Treiber*): Nach dem Setup ist nichts mehr zu
-tun. „--“ siehst du nur, wo dieser Teil nicht eingerichtet wurde, also nach *Nur für mich
-installieren* oder beim portablen Zip. Dann richtet *Alle Sensoren freischalten* auf Start oder
+Die Windows-Downloads bringen die Bibliothek von LibreHardwareMonitor mit, und der
+**Sensordienst** von Libre Panel liest damit die Hardware, ohne weiteres Programm: die
+Grafikkarte und ihre Lüfter, dazu das, was **Administratorrechte** und den Treiber **PawnIO**
+braucht, nämlich Temperatur, Leistung und Takt des Prozessors, die Temperaturen von RAM und
+Laufwerken und die Mainboard-Lüfter. Der Dienst hat die Rechte, der Installer des Treibers
+steckt im Download, und das Setup richtet die beiden ein (die angehakten Kästchen
+*Sensordienst* und *PawnIO-Treiber*): Nach dem Setup ist nichts mehr zu tun. „--“ siehst du
+dort nur, wo dieser Teil nicht eingerichtet wurde, also nach *Nur für mich installieren* oder
+beim portablen Zip. Dann richtet *Alle Sensoren freischalten* auf Start oder
 unter *Einstellungen → Sensoren* ihn mit einer Frage von Windows ein, und Libre Panel selbst
 läuft weiter ohne Administratorrechte
 ([wie das sicher bleibt](docs/BACKGROUND.md#the-sensor-service)). *Einstellungen → Sensoren*
-sagt, ob der Dienst läuft. Bei einer Python-Installation gibt es keinen Dienst: Installiere
-PawnIO von [pawnio.eu](https://pawnio.eu) und nimm `libre-panel autostart enable --elevated`
-(als Administrator) oder ein LibreHardwareMonitor, den du selbst mit Webserver laufen lässt
-([Einzelheiten](docs/CONFIGURATION.md#windows-sensors-gpu-power-fans)).
+sagt, ob der Dienst läuft. Eine pip-Installation bringt den Dienst auch mit, aber nicht den
+Installer von PawnIO: Installiere PawnIO von [pawnio.eu](https://pawnio.eu) und richte den
+Dienst einmal mit `libre-panel system-setup --service --pawnio` in einem als Administrator
+geöffneten Terminal ein, oder nimm ein LibreHardwareMonitor, den du selbst mit Webserver
+laufen lässt ([Einzelheiten](docs/CONFIGURATION.md#windows-sensors-gpu-power-fans)).
 </details>
 
 <details>

@@ -763,21 +763,26 @@ struct Hardware(lp_sensors::hardware::HardwareSource);
 
 impl Hardware {
     fn of(config: &lp_config::Config) -> Hardware {
-        let card = match config.sensors.options.get("librehardwaremonitor") {
-            Some(table) => match table.get("gpu") {
-                Some(Toml::Str(card)) => card.as_str(),
-                _ => "",
-            },
-            None => "",
-        };
+        // (the card the gpu.* readings come from: gpu.name names that one)
+        let card = chosen_card(&config.sensors.options);
         let hardware = &config.hardware;
         let custom = [
             hardware.cpu_name.as_str(),
             hardware.gpu_name.as_str(),
             hardware.memory_name.as_str(),
         ];
-        Hardware(lp_sensors::hardware::HardwareSource::new(custom, card))
+        Hardware(lp_sensors::hardware::HardwareSource::new(custom, &card))
     }
+}
+
+/// The card the readings come from, by a part of its name: `gpu` under `[sensors.linux]`, or,
+/// as everywhere else, under `[sensors.librehardwaremonitor]`; "" for the one found best.
+fn chosen_card(options: &IndexMap<String, Table>) -> String {
+    match text(options.get("linux"), "gpu") {
+        "" => text(options.get("librehardwaremonitor"), "gpu"),
+        card => card,
+    }
+    .to_string()
 }
 
 impl Source for Hardware {
@@ -1056,13 +1061,7 @@ impl Hub {
         let mut missing = Vec::new();
         let mut notes = Vec::new();
         let wanted = Wanted::default();
-        // `gpu` under `[sensors.linux]` (or, as everywhere else, under
-        // `[sensors.librehardwaremonitor]`) picks the card by a part of its name
-        let card = match text(sensors.options.get("linux"), "gpu") {
-            "" => text(sensors.options.get("librehardwaremonitor"), "gpu"),
-            card => card,
-        }
-        .to_string();
+        let card = chosen_card(&sensors.options);
         if demo {
             sources.push(Box::new(Demo::new()));
         } else {

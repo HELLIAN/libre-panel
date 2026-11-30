@@ -729,16 +729,20 @@ def test_a_turzx_usb_panel_takes_its_stills_as_chosen_under_advanced(
 def test_the_sensors_lead_with_what_is_in_use_and_fold_the_rest(app_url, isolated_home):  # noqa: F811
     """The sources in use are listed; the others wait under More sources, and how often they
     are read and how LibreHardwareMonitor is reached are under Advanced. What a source says when
-    readings are missing shows on its row."""
+    readings are missing shows on its row. A file that still asks for LibreHardwareMonitor
+    inside Libre Panel (up to 0.9.4) is read as Automatic, and shows so: that is no choice."""
+    from test_app_browser import radio
+
     from libre_panel.config import set_config_value
 
     set_config_value("sensors.providers", ["load", "librehardwaremonitor", "psutil"])
+    set_config_value("sensors.librehardwaremonitor.mode", "inprocess")
     hint = "CPU temperature, power and fans need the sensor service."
     sources = {
         "background": True,
         "sources": [
             {"name": "librehardwaremonitor", "readings": 3, "problem": True, "hint": hint,
-             "status": {}, "details": [["Mode", "inside Libre Panel"]]},
+             "status": {}, "details": [["Mode", "sensor service"]]},
         ],
     }  # fmt: skip
     routes = {"**/api/plugins/control/sources": answer(sources)}
@@ -754,8 +758,12 @@ def test_the_sensors_lead_with_what_is_in_use_and_fold_the_rest(app_url, isolate
         page.locator("#sensor-advanced .settings-disclosure").click()
         expect(page.get_by_label("Reading interval")).to_be_visible()
         lhm = page.locator("#sensor-lhm")
-        expect(lhm).to_contain_text("inside Libre Panel")
-        expect(lhm.get_by_role("radiogroup", name="How it is read")).to_be_visible()
+        expect(lhm).to_contain_text("else asks the web server of a LibreHardwareMonitor")
+        expect(lhm).not_to_contain_text("nside Libre Panel")
+        modes = lhm.get_by_role("radiogroup", name="How it is read").get_by_role("radio")
+        expect(modes).to_have_text(["Automatic", "Sensor service", "Web server"])
+        expect(radio(page, "How it is read", "Automatic")).to_have_attribute("aria-checked", "true")
+        expect(lhm.get_by_label("Address of the web server")).to_be_visible()
 
 
 def test_game_mode_and_more_leads_with_game_mode_and_the_place_comes_first(app_url):  # noqa: F811

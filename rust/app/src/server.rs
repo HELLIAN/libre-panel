@@ -274,7 +274,6 @@ const ROUTES: &[Route] = &[
     picture("GET", "/api/themes/{theme}/assets/{rel+}", |s, x, m, _| {
         asset_file(s, x, m[0], m[1])
     }),
-    // (not in this build yet: kept from the route of a theme by its name)
     picture("GET", "/api/themes/{theme}/preview", |s, x, m, u| {
         theme_preview(s, x, m[0], u)
     }),

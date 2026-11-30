@@ -735,3 +735,54 @@ def test_a_version_for_a_panel_size_is_made_from_every_panel_size(app_url, isola
         assert (isolated_home / "themes" / "lumen-960x320" / "theme.json").is_file()
         doc = page.evaluate("window.libre.store.get().doc.theme.display")
         assert (doc["width"], doc["height"]) == (960, 320)
+
+
+def test_design_offers_only_what_the_panel_draws(app_url, isolated_home):  # noqa: F811
+    """A graph's per_frame, which nothing draws any more, is offered nowhere (not under More
+    either); a module's Title and Colour only for the kinds that draw them; a clock's change
+    takes as long as the panel moves the digits; Light on an icon and Acrylic on a module say
+    where they show."""
+    choose_theme(isolated_home, "slate")
+    with browser_page(app_url) as page:
+        inspector = page.locator(".inspector")
+        js(page, "window.libre.doc.setSelection(['cpu-graph'])")
+        inspector.locator(".details-button").click()
+        expect(inspector).to_contain_text("Scale and shape")
+        expect(inspector.get_by_label("line width", exact=True)).to_be_visible()
+        expect(inspector).not_to_contain_text("Per frame")
+        expect(inspector.get_by_label("per frame")).to_have_count(0)
+        # a clock's change after the second: above 0 and at most 1
+        js(page, "window.libre.doc.setSelection(['clock'])")
+        inspector.locator(".details-button").click()
+        field = inspector.get_by_label("digits seconds")
+        for typed, kept in (("5", 1), ("0", 0.01), ("0.3", 0.3)):
+            field.fill(typed)
+            field.press("Enter")
+            waits_for(page, lambda kept=kept: widget(page, "clock").get("digits_seconds") == kept)
+        # an icon: light shows on the weather's icons alone
+        js(page, "window.libre.doc.setSelection(['cpu-icon'])")
+        expect(inspector.locator(".finish-reach")).to_have_text(
+            "Light shows on the weather's icons; other icons stay flat."
+        )
+        js(
+            page,
+            """(async () => {
+              const ops = await import('/app/views/design/ops.js');
+              window.libre.doc.edit('grid', (theme) => {
+                theme.widgets = [];
+                theme.grid = { columns: 2, rows: 2, gap: 10, margin: 20 };
+              });
+              ops.addModule('ring', [0, 0, 1, 1]);
+              ops.addModule('bars', [1, 0, 1, 1]);
+              ops.addModule('huge', [0, 1, 1, 1]);
+            })()""",
+        )
+        page.wait_for_function("window.libre.doc.widgets().length === 3")
+        colour = inspector.locator(".field-hint", has_text="empty: the look's colour")
+        for kind, title, coloured in (("ring", 1, 1), ("bars", 0, 0), ("huge", 1, 0)):
+            found = js(page, f"window.libre.doc.widgets().find((w) => w.module === '{kind}').id")
+            js(page, f"window.libre.doc.setSelection([{found!r}])")
+            expect(colour).to_have_count(coloured)
+            expect(inspector.locator(".finish-reach")).to_contain_text("Acrylic reaches")
+            inspector.locator(".details-button").click()
+            expect(inspector.get_by_label("Title", exact=True)).to_have_count(title)

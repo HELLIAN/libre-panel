@@ -303,7 +303,7 @@ fn lhm_hints(case: &Value) -> Result<Value, String> {
             json!({
                 "steps": status.as_ref().map(|status| ring0_steps(status, unlock)),
                 "hint": hardware_hint(&readings, &strings(&one["providers"]),
-                    one["url"].as_str().unwrap_or(""), windows, status.as_ref(), unlock),
+                    one["url"].as_str().unwrap_or(""), windows, status.as_ref()),
                 "user": user_hint(&readings, windows, status.as_ref(),
                     one["ready"].as_bool() == Some(true), unlock),
             })

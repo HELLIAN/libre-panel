@@ -545,7 +545,6 @@ fn run(command: &str, args: &[String]) -> Result<(), String> {
                     &url,
                     cfg!(windows),
                     hub.lhm_status().as_ref(),
-                    unlock_offered(),
                 )
                 .or_else(|| cfg!(target_os = "linux").then(linux_hint).flatten());
                 if let Some(hint) = hint {

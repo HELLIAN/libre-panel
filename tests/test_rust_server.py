@@ -5055,3 +5055,88 @@ def test_with_the_highest_rights_what_names_a_program_or_a_file_is_not_changed_h
             ours.send_signal(signal.SIGINT)
         said = ours.communicate(timeout=30)[1]
         assert "panicked" not in said, said
+
+
+def test_a_file_that_asks_for_librehardwaremonitor_inside_libre_panel_is_shown_as_automatic(
+    tmp_path: Path,
+) -> None:
+    """``mode = "inprocess"`` of the versions up to 0.9.4: Settings shows Automatic, which is
+    how the sensors are read; the value stays one that /api/settings takes."""
+    home = tmp_path / "home"
+    home.mkdir()
+    config = home / "config.toml"
+    config.write_text('[sensors.librehardwaremonitor]\nmode = "inprocess"\n', encoding="utf-8")
+    env = {**os.environ, "LIBRE_PANEL_HOME": str(home), "LIBRE_PANEL_DATA": str(DATA),
+           "XDG_CONFIG_HOME": str(home / "xdg"), "LP_TEST_RIGHTS": "user", "TZ": "UTC",
+           **_libraries()}  # fmt: skip
+    command = [str(_program()), "editor", "--port", "0"]
+    pipe = subprocess.PIPE
+    ours = subprocess.Popen(command, env=env, stdout=pipe, stderr=pipe, encoding="utf-8")
+    try:
+        assert ours.stdout is not None
+        address = ours.stdout.readline().split(" running at ")[1].split()[0]
+        port, token = int(address.split(":")[2].split("/")[0]), address.split("#token=")[1]
+
+        def asked(text: str | bytes) -> tuple[int, Any]:
+            text = text if isinstance(text, bytes) else text.encode("utf-8")
+            text = text.replace(b"{host}", f"127.0.0.1:{port}".encode())
+            status, _headers, body = _asked(port, text.replace(b"{token}", token.encode()))
+            return int(status.split()[1]), json.loads(body)
+
+        status, read = asked(_get("/api/settings", WITH))
+        assert status == 200 and read["config"]["sensors"]["librehardwaremonitor"]["mode"] == "auto"
+        # (another setting written keeps the file's mode as it was)
+        url = {"sensors.librehardwaremonitor.url": "http://127.0.0.1:9/data.json"}
+        status, _ = asked(_post("/api/settings", {"set": url}))
+        assert status == 200 and 'mode = "inprocess"' in config.read_text(encoding="utf-8")
+        status, _ = asked(_post("/api/settings", {"set": {"sensors.librehardwaremonitor.mode":
+                                                          "inprocess"}}))  # fmt: skip
+        assert status == 200
+    finally:
+        if os.name == "nt":
+            ours.terminate()
+        else:
+            ours.send_signal(signal.SIGINT)
+        said = ours.communicate(timeout=30)[1]
+        assert "panicked" not in said, said
+
+
+def _served_routes() -> list[tuple[str, str]]:
+    """The routes of the server, `ROUTES` in rust/app/src/server.rs read as text: each
+    `(method, path)` as its `public`, `private`, `picture` or `notice` line names it."""
+    root = Path(__file__).resolve().parent.parent
+    text = (root / "rust" / "app" / "src" / "server.rs").read_text(encoding="utf-8")
+    start = text.index("const ROUTES: &[Route] = &[")
+    body = text[start : text.index("\n];", start)]
+    made = r'\b(?:public|private|picture|notice)\(\s*"(GET|POST)",\s*"([^"]+)"'
+    return re.findall(made, body)
+
+
+def _named(path: str) -> re.Pattern[str]:
+    """A route's path as the documents write it: a part in braces as `<id>`, `{theme}`, a name
+    or `…` (one that may be empty, `{rest*}`, also as nothing), and no more of a path after it."""
+    part = r"(?:<[^>\s]+>|\{[^}\s]+\}|[\w.…-]+)"
+    pieces = re.split(r"(\{[^}]+\})", path)
+    pattern = "".join(
+        (part + ("?" if piece.endswith("*}") else ""))
+        if piece.startswith("{")
+        else re.escape(piece)
+        for piece in pieces
+    )
+    return re.compile(pattern + r"(?![\w/<{-])")
+
+
+def test_every_route_the_server_serves_is_named_in_the_documents() -> None:
+    """docs/ARCHITECTURE.md tells of the routes someone new meets first, docs/RUST.md of the
+    others: each route of the server's API is named in one of them, so a new one cannot be
+    left out."""
+    routes = _served_routes()
+    assert len(routes) > 90 and ("GET", "/api/settings") in routes  # (the table was read)
+    docs = Path(__file__).resolve().parent.parent / "docs"
+    text = "\n".join((docs / name).read_text(encoding="utf-8")
+                     for name in ("ARCHITECTURE.md", "RUST.md"))  # fmt: skip
+    missing = sorted({f"{method} {path}" for method, path in routes
+                      if path.startswith("/api/") and not _named(path).search(text)})  # fmt: skip
+    assert missing == [], "name these in docs/ARCHITECTURE.md or docs/RUST.md:\n" + "\n".join(
+        missing
+    )

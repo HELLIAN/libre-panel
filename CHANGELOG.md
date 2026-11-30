@@ -69,8 +69,23 @@
   the card), and *Back to the automatic choice* under *Check the colours* (the engine converts
   every picture's colours itself, on the processor; the card now says so, and keeps the
   comparison of limited and full range). A config.toml that has these keys loads as before.
+- **More choices that did nothing are gone or hidden.** *Settings → Sensors → How it is read*
+  no longer offers *Inside Libre Panel* (LibreHardwareMonitor has not run inside Libre Panel
+  since 0.9.5); Design no longer offers a graph's *per frame* (a `seconds` of 0 does what it
+  did), shows a module's *Title* and *Colour* only for the kinds of module that draw them, and
+  keeps a clock's *digits seconds* between 0.01 and 1, where the digits move; *Light* on an
+  icon and *Acrylic* on a module say where they show (the weather's icons, a module's
+  lettering). A theme that has such values looks as before.
 
 **Fixed**
+- **A config.toml that still asks for LibreHardwareMonitor inside Libre Panel has its
+  readings again.** `mode = "inprocess"`, written by 0.9.4 and before, gave no GPU,
+  temperature, power or fan readings at all since 0.9.5. It is now read as *Automatic*: the
+  sensor service where it is set up, else the web server of a LibreHardwareMonitor you run
+  yourself, and the log says so once. *Settings → Sensors* shows *Automatic* for it.
+- **With two graphics cards on Linux, `gpu.name` names the card the readings come from.** The
+  card chosen with `gpu` under `[sensors.linux]` gave the `gpu.*` readings, but the name was
+  that of the card with the most memory.
 - **One part the panel cannot draw no longer leaves the whole panel dark.** A moon larger
   than 4096 px, a clock in a time zone whose file cannot be read, a date before the year 1000,
   colour rules above "NaN", a picture of a kind Libre Panel does not read, a slideshow folder

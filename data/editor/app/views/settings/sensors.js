@@ -383,7 +383,7 @@ function LibreHardwareMonitor({ config }) {
     <div class="settings-subhead">LibreHardwareMonitor</div>
     <${SettingRow}
       title=${t("How it is read")}
-      hint=${t("Automatic reads it through the sensor service where that is set up, else inside Libre Panel, and otherwise asks the web server of a LibreHardwareMonitor that you run yourself.")}
+      hint=${t("Automatic reads it through the sensor service where that is set up, else asks the web server of a LibreHardwareMonitor that you run yourself.")}
     >
       <${Segmented}
         label=${t("How it is read")}
@@ -392,21 +392,18 @@ function LibreHardwareMonitor({ config }) {
         options=${[
           { value: "auto", label: t("Automatic") },
           { value: "service", label: t("Sensor service") },
-          { value: "inprocess", label: t("Inside Libre Panel") },
           { value: "webserver", label: t("Web server") },
         ]}
       />
     <//>
-    ${lhm.mode !== "inprocess"
-      ? html`<${SettingRow} title=${t("Address of the web server")} hint=${t("Where LibreHardwareMonitor answers, when its Remote Web Server runs.")}>
-          <${CommitField}
-            label=${t("Address of the web server")}
-            value=${lhm.url}
-            mono
-            onCommit=${(text) => saveSettings({ "sensors.librehardwaremonitor.url": text })}
-          />
-        <//>`
-      : null}
+    <${SettingRow} title=${t("Address of the web server")} hint=${t("Where LibreHardwareMonitor answers, when its Remote Web Server runs.")}>
+      <${CommitField}
+        label=${t("Address of the web server")}
+        value=${lhm.url}
+        mono
+        onCommit=${(text) => saveSettings({ "sensors.librehardwaremonitor.url": text })}
+      />
+    <//>
     ${report ? html`<div class="settings-row"><span class="settings-row-hint">${report}</span></div>` : null}
     ${state && state.details.length
       ? html`<div class="settings-row stacked">

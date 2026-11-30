@@ -484,7 +484,7 @@ function Rounds({ sensors }) {
   if (!sensors) return null;
   const where = sensors.mode === "service"
     ? t("Through the sensor service {version}", { version: sensors.version || "" }).trim()
-    : sensors.mode === "inprocess" ? t("Inside Libre Panel") : t("From its web server");
+    : t("From its web server");
   let body;
   if (sensors.mode === "webserver") body = html`<p class="muted">${t("LibreHardwareMonitor runs as a program of its own: what it costs is not counted here.")}</p>`;
   else if (sensors.error) body = html`<p class="muted">${t("Not read now: {reason}", { reason: sensors.error })}</p>`;

@@ -5,8 +5,9 @@
 //! `mode`: "service" asks the sensor service only; "webserver" the web server only; "auto"
 //! the service where it is installed, and the web server while the service does not answer
 //! (and it is looked now and then whether the service was installed meanwhile). What the
-//! Python app also has, LibreHardwareMonitor inside its own process ("inprocess"), is not in
-//! this program: that needs .NET in the process, which the sensor service is there to spare.
+//! Python app had up to 0.9.4, LibreHardwareMonitor inside its own process ("inprocess"), is
+//! not in this program: that needs .NET in the process, which the sensor service is there to
+//! spare. A config.toml that still asks for it is read as "auto", and that is said once.
 
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -28,9 +29,24 @@ pub const REQUEST_SECONDS: f64 = 1.0;
 pub const BACKOFF_SECONDS: f64 = 30.0;
 /// auto without the sensor service: how often to look for it
 pub const SERVICE_LOOK_SECONDS: f64 = 10.0;
-pub const MODES: [&str; 4] = ["auto", "service", "inprocess", "webserver"];
-const NOT_INSIDE: &str = "LibreHardwareMonitor does not run inside this program: the sensor \
-                          service reads it (or its own web server)";
+pub const MODES: [&str; 3] = ["auto", "service", "webserver"];
+/// The mode of the Python app up to 0.9.4 (LibreHardwareMonitor inside Libre Panel): still a
+/// valid value in config.toml, read as "auto".
+pub const GONE_MODE: &str = "inprocess";
+const GONE_NOTE: &str = "[sensors.librehardwaremonitor] mode = \"inprocess\" is no longer there \
+                         (LibreHardwareMonitor does not run inside Libre Panel since 0.9.5): \
+                         read as \"auto\", through the sensor service where it is set up, else \
+                         from the web server of a LibreHardwareMonitor that you run yourself";
+
+/// The mode the provider reads with: the old "inprocess" is "auto" (anything else that is no
+/// mode is said by the provider, and also read as "auto").
+pub fn mode_of(mode: &str) -> String {
+    let mode = mode.to_lowercase();
+    match MODES.contains(&mode.as_str()) {
+        true => mode,
+        false => "auto".into(),
+    }
+}
 
 /// `[sensors.librehardwaremonitor]`.
 #[derive(Clone, Debug, PartialEq)]
@@ -536,21 +552,16 @@ impl Provider {
         let mut options = options;
         let mut notes = Vec::new();
         let mode = options.mode.to_lowercase();
-        if MODES.contains(&mode.as_str()) {
-            options.mode = mode;
-        } else {
+        if mode == GONE_MODE {
+            notes.push(GONE_NOTE.into());
+        } else if !MODES.contains(&mode.as_str()) {
             notes.push(format!(
-                "[sensors.librehardwaremonitor] mode must be \"auto\", \"service\", \
-                 \"inprocess\" or \"webserver\", not {:?}: using \"auto\"",
+                "[sensors.librehardwaremonitor] mode must be \"auto\", \"service\" or \
+                 \"webserver\", not {:?}: using \"auto\"",
                 options.mode
             ));
-            options.mode = "auto".into();
         }
-        if options.mode == "inprocess" {
-            notes.push(format!(
-                "LibreHardwareMonitor cannot run inside Libre Panel: {NOT_INSIDE}"
-            ));
-        }
+        options.mode = mode_of(&mode);
         let inner = Arc::new(Inner {
             options,
             wanted,
@@ -571,7 +582,7 @@ impl Provider {
         let mode = inner.options.mode.as_str();
         if mode == "service" || (mode == "auto" && (inner.system.installed)()) {
             start_service(&inner);
-        } else if mode != "inprocess" {
+        } else {
             start_web(&inner);
         }
         Provider { inner }
@@ -640,17 +651,7 @@ impl Provider {
     /// How the readings come, and what keeps the CPU's from coming.
     pub fn status(&self) -> LhmStatus {
         let inner = &self.inner;
-        let other = || {
-            if inner.options.mode == "inprocess" {
-                // (inside only: it is not there, and that is the problem)
-                LhmStatus {
-                    error: NOT_INSIDE.into(),
-                    ..LhmStatus::of("inprocess")
-                }
-            } else {
-                LhmStatus::of("webserver")
-            }
-        };
+        let other = || LhmStatus::of("webserver");
         let Ok(state) = inner.state.lock() else {
             return other();
         };
@@ -878,6 +879,44 @@ mod tests {
         let notes = provider.notes().join("\n");
         assert!(notes.contains("does not answer (the other side closed the pipe)"));
         assert!(notes.contains("answers again: LibreHardwareMonitor is read through it"));
+        provider.close();
+    }
+
+    #[test]
+    fn a_file_that_asks_for_it_inside_libre_panel_is_read_as_auto_and_told_so() {
+        // (the sensor service where it is installed, the web server where it is not)
+        let answers = Arc::new(AtomicBool::new(true));
+        let options = LhmOptions {
+            poll_seconds: 0.2,
+            mode: "InProcess".into(),
+            ..LhmOptions::default()
+        };
+        let provider = Provider::new(options, Wanted::default(), system(true, &answers));
+        assert!(provider.wait_ready(5.0));
+        assert_eq!(value(&provider.read(), "cpu.temp"), Some(61.5));
+        assert_eq!(provider.status().mode, "service");
+        let notes = provider.notes();
+        assert_eq!(
+            notes
+                .iter()
+                .filter(|line| line.contains("no longer"))
+                .count(),
+            1
+        );
+        assert!(notes[0].contains("read as \"auto\""), "{notes:?}");
+        provider.close();
+        let port = web_server();
+        let options = LhmOptions {
+            url: format!("http://127.0.0.1:{port}/data.json"),
+            poll_seconds: 0.2,
+            mode: "inprocess".into(),
+            ..LhmOptions::default()
+        };
+        let provider = Provider::new(options, Wanted::default(), system(false, &answers));
+        assert!(provider.wait_ready(5.0));
+        assert_eq!(value(&provider.read(), "gpu.temp"), Some(54.0));
+        assert_eq!(provider.status(), LhmStatus::of("webserver"));
+        assert_eq!(mode_of("inprocess"), "auto");
         provider.close();
     }
 

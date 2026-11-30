@@ -656,7 +656,7 @@ pub fn scan_again() -> std::sync::Arc<Found> {
     fresh
 }
 
-/// The card to name: the one whose name has `prefer` (the `gpu` option of
+/// The card to name: the one whose name has `prefer` (the `gpu` option of `[sensors.linux]` or
 /// `[sensors.librehardwaremonitor]`, which picks the card the readings come from), else a
 /// discrete one, else the one with the most memory of its own (the first of equals).
 pub fn pick_adapter<'a>(adapters: &'a [Adapter], prefer: &str) -> Option<&'a Adapter> {
@@ -747,8 +747,8 @@ pub struct HardwareSource {
 }
 
 impl HardwareSource {
-    /// `custom`: `[hardware]`'s cpu_name, gpu_name and memory_name; `prefer`: the `gpu` of
-    /// `[sensors.librehardwaremonitor]`.
+    /// `custom`: `[hardware]`'s cpu_name, gpu_name and memory_name; `prefer`: the `gpu` that
+    /// picks the card the readings come from.
     pub fn new(custom: [&str; 3], prefer: &str) -> HardwareSource {
         HardwareSource::of(&scan(), custom, prefer)
     }

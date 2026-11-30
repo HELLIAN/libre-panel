@@ -55,15 +55,13 @@ pub fn ring0_steps(status: &LhmStatus, unlock: bool) -> Vec<String> {
 }
 
 /// hardware_hint: what to do on Windows (`windows`) when no CPU or GPU temperature or power
-/// arrives; none when it does, and elsewhere. `status` says how LibreHardwareMonitor is read;
-/// `unlock`, whether this download can set up the sensor service.
+/// arrives; none when it does, and elsewhere. `status` says how LibreHardwareMonitor is read.
 pub fn hardware_hint(
     readings: &Readings,
     providers: &[String],
     url: &str,
     windows: bool,
     status: Option<&LhmStatus>,
-    unlock: bool,
 ) -> Option<String> {
     if !windows || HARDWARE_KEYS.iter().any(|key| readings.contains_key(*key)) {
         return None;
@@ -94,47 +92,12 @@ pub fn hardware_hint(
             steps.join(" and ")
         ));
     }
-    if let Some(status) = status.filter(|status| status.mode == "inprocess") {
-        if !status.error.is_empty() {
-            let said = format!(
-                "{text}LibreHardwareMonitor could not start inside Libre Panel: {}",
-                status.error
-            );
-            return Some(if unlock {
-                format!("{said}. Instead: {SERVICE_STEP}.")
-            } else {
-                said
-            });
-        }
-        let steps = ring0_steps(status, unlock);
-        if steps.is_empty() {
-            return Some(format!(
-                "{text}LibreHardwareMonitor runs inside Libre Panel, but finds no sensors it \
-                 supports."
-            ));
-        }
-        return Some(format!(
-            "{text}LibreHardwareMonitor runs inside Libre Panel, but the CPU's sensors are out \
-             of reach: {}.",
-            steps.join(" and ")
-        ));
-    }
     text.push_str(&format!(
         "On Windows these come from LibreHardwareMonitor: run it as administrator and turn on \
          Options -> Remote Web Server -> Run (Libre Panel then reads {url})."
     ));
     if !providers.iter().any(|name| name == "librehardwaremonitor") {
         text.push_str(" Add \"librehardwaremonitor\" to providers under [sensors] in config.toml.");
-    }
-    if let Some(status) = status.filter(|status| !status.error.is_empty()) {
-        // (it tried to start inside Libre Panel first)
-        text.push_str(&format!(
-            " (Inside Libre Panel it could not start: {}.)",
-            status.error
-        ));
-        if unlock {
-            text.push_str(&format!(" Or {SERVICE_STEP}."));
-        }
     }
     Some(text)
 }
@@ -171,21 +134,8 @@ pub fn user_hint(
                  Set it up again in Settings → Sensors, or restart Windows.",
             );
         }
-        if !status.error.is_empty() {
-            // (it did not start inside Libre Panel)
-            if !nothing {
-                return String::new(); // the web server has them
-            }
-            if unlock {
-                return unlocks();
-            }
-            return t(
-                "Temperatures and power are missing: their reader did not start. Reinstall \
-                 Libre Panel; the log says why.",
-            );
-        }
     }
-    let Some(status) = status.filter(|s| s.mode == "inprocess" || s.mode == "service") else {
+    let Some(status) = status.filter(|s| s.mode == "service") else {
         if !nothing {
             return String::new();
         }

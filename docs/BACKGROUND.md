@@ -163,7 +163,7 @@ without one: the theme per mode and the log.
 |---|---|
 | **Live picture** | the frame on the panel now, with transitions and messages, about five times a second; it is the theme's way up, not turned for an upside-down panel. Paused, it says so |
 | **How the panel is doing** | the numbers above as tiles, with the panel's state and how long the loop has run |
-| **Sensor sources** | each source in the order it is asked, with the readings it gave last time. LibreHardwareMonitor says how it is read (inside Libre Panel or through its web server), whether Libre Panel has administrator rights, whether the CPU's sensors are within reach and which PawnIO driver is there, and on Windows what to do when the CPU's temperature and power or all of them do not arrive: the same sentence as the tray's hint line |
+| **Sensor sources** | each source in the order it is asked, with the readings it gave last time. LibreHardwareMonitor says how it is read (through the sensor service or from its web server), whether the sensor service has administrator rights (it always does), whether the CPU's sensors are within reach and which PawnIO driver is there, and on Windows what to do when the CPU's temperature and power or all of them do not arrive: the same sentence as the tray's hint line |
 | **Services** | each service Libre Panel knows, with its state (running, failed with the reason, stopped, off, or changing while the app follows a change of `config.toml`) and **Restart**, which stops it and starts it again with its settings. A service that is not in `[services] enabled` is off |
 | **Test messages** | sends a test message of each kind (volume, music, warning, panel, device, game) and says whether it shows, or why not: the theme switches the kind off (`toast.off`), the screen shows it itself, or no panel is connected |
 | **Theme per mode** | the theme of the normal mode and of game mode, written to `config.toml` (`theme`, and `theme` under `[modes.game]`); "same as the normal mode" leaves the game mode without a theme of its own |
@@ -242,7 +242,7 @@ has *Unlock all sensors* on Start and in *Settings → Sensors*, which runs the 
 `libre-panel system-setup`, after Windows asks once for administrator rights. *Settings →
 Sensors* shows it and removes it; the uninstaller removes it too. In the default `mode` of
 `[sensors.librehardwaremonitor]` Libre Panel reads LibreHardwareMonitor through it wherever
-it is installed, and reads it inside Libre Panel meanwhile if it does not answer.
+it is installed, and asks LibreHardwareMonitor's web server meanwhile if it does not answer.
 
 **What runs as SYSTEM.** The service's program and nothing else: a small .NET Framework
 program of Libre Panel's own (`sensorhost/` in the source) and LibreHardwareMonitor's .NET
@@ -351,10 +351,10 @@ is in the app: *Settings → Start and system*.
 
 Some sensors (CPU temperature and power, RAM temperature, mainboard fans)
 can be read only with administrator rights. The [sensor service](#the-sensor-service)
-reads them without giving Libre Panel those rights; where it is not set up, the built-in
-LibreHardwareMonitor source reads them inside Libre Panel, so Libre Panel needs the rights
-(and the PawnIO driver, see [Windows sensors](CONFIGURATION.md#windows-sensors-gpu-power-fans));
-a sensor plugin that reads the hardware itself needs them too. For that, in a
+reads them without giving Libre Panel those rights; where it is not set up, a
+LibreHardwareMonitor that you run yourself needs them for its web server (and the PawnIO
+driver, see [Windows sensors](CONFIGURATION.md#windows-sensors-gpu-power-fans)). A sensor
+plugin that reads the hardware itself needs them in Libre Panel. For that, in a
 terminal opened with *Run as administrator*:
 
 ```

@@ -223,7 +223,7 @@ def test_the_hints_say_what_librehardwaremonitor_py_says() -> None:
 
     statuses: list[dict[str, Any] | None] = [None]
     for mode, elevated, ring0, pawnio, error, service in itertools.product(
-        ("service", "inprocess", "webserver"), (None, True, False), (None, True, False),
+        ("service", "webserver"), (None, True, False), (None, True, False),
         (None, "", "2.0.1", "1.9", "10.2", "x"), ("", "no .NET"), ("", "the pipe is busy"),
     ):  # fmt: skip
         statuses.append({"mode": mode, "elevated": elevated, "ring0": ring0, "pawnio": pawnio,

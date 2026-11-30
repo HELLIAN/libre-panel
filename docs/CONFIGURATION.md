@@ -971,7 +971,9 @@ matches a unit; a pattern can also name a field, as if it were a topic of its ow
 (`macos/+/memory/memory/percent`). The first pattern that matches counts. An empty message
 takes a topic's readings away, as an empty retained message clears the topic on the broker.
 That suits what comes and goes: give each virtual machine a topic of its own (`pve/vm/101`),
-empty it when the machine stops, and the machine leaves a list of them.
+empty it when the machine stops, and the machine leaves a list of them. `tls = true` talks to
+the broker through TLS, checked against the certificates the system trusts (a broker's TLS
+port is usually 8883: set `port` too).
 
 ```toml
 [sensors]
@@ -982,6 +984,7 @@ host = "192.168.1.10"
 port = 1883
 username = ""
 password = ""
+tls = false
 topics = ["home/+/temperature", "zigbee2mqtt/#", "macos/#"]
 units = { "home/+/temperature" = "°C", "macos/+/memory/memory/percent" = "%" }
 ```
@@ -1478,6 +1481,27 @@ set through every switch.
 Nothing is written on the display's card: Libre Panel has none of its commands that write
 or delete there.
 
+### Light ring
+
+Lights the ring of 60 LEDs around Lian Li's Universal Screen 8.8" (docs/HARDWARE.md); the
+same as *Settings → Services → Light ring*.
+
+```toml
+[services.lightring]
+mode = "rainbow"       # "off", "color", "breathing", "rainbow", "spin" or "reading"
+color = "#3C8CFF"      # the colour of "color", "breathing" and "spin"
+brightness = 100       # 0-100 %
+speed = 50             # 0-100 %: how fast "breathing", "rainbow" and "spin" move
+reverse = false        # "rainbow" and "spin" the other way round
+reading = "cpu.temp"   # the reading of "reading": green at low, red at high
+low = 40.0
+high = 85.0
+dark_on_quit = false   # dark when Libre Panel quits; else the ring keeps its last colours
+```
+
+An unknown `mode` is the rainbow and a `color` that is not `#RRGGBB` is the default, each said
+once in the log; `low` and `high` given the wrong way round are taken the right way round.
+
 ### AI activity
 
 What Claude Code and Codex do on this PC: working, waiting for you (a question, a
@@ -1716,6 +1740,7 @@ when = { apps = ["code.exe", "devenv.exe"] }
 name = "Night"
 theme = "pico"
 when = { time = "22:00-06:30" }        # may cross midnight
+enabled = false        # kept, but not checked (a rule's switch on the page)
 ```
 
 - **Conditions** (all of a rule's must hold, a rule needs at least one):
@@ -1733,6 +1758,8 @@ when = { time = "22:00-06:30" }        # may cross midnight
   reported in the log and left out.
 - **A theme that is not installed** makes its rule be skipped, with one line in
   the log; it is used as soon as it is there.
+- **`enabled = false`** keeps a rule in the file and leaves it out of the checks, as its
+  switch on the autopilot's page does; without the key a rule is on.
 - **Game mode.** While a mode such as `game` is on, the autopilot rests: its
   choice stays and shows again right after the game, and a change in the
   meantime must hold afresh. A service that asks for a theme with a higher
@@ -2197,8 +2224,9 @@ one of three ways, chosen by `mode` under `[sensors.librehardwaremonitor]`:
 
 Up to 0.9.4 Libre Panel could also load LibreHardwareMonitor itself (`mode = "inprocess"`,
 with pythonnet and `dll_dir`); it no longer does: the sensor service runs it, with the rights
-its sensors need, and Libre Panel needs none. A file that still says `"inprocess"` gets the
-readings of neither, and the tray and the Control page say so: set `"auto"`.
+its sensors need, and Libre Panel needs none. A file that still says `"inprocess"` is read
+as `"auto"`, and the log says so once when the sensors start; *Settings → Sensors* shows
+*Automatic* for it.
 
 ### Through the sensor service: every sensor, Libre Panel without administrator rights
 
@@ -2264,8 +2292,7 @@ often (every half minute at last) and writes one line to the log.
 If LibreHardwareMonitor stops answering (closed, crashed, blocked), its
 readings stay for `stale_seconds` (5 by default) and then disappear, so the
 panel shows "--" instead of numbers that stand still. A line in the log says
-so, and another when it answers again. The same limit hides the readings
-of the library inside Libre Panel if its thread ever stops.
+so, and another when it answers again.
 
 ### Through HWiNFO
 

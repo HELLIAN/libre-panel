@@ -219,7 +219,7 @@ function Source({ source }) {
   const dot = source.problem ? "warn" : source.readings > 0 ? "ok" : "idle";
   let note = source.readings === 1 ? t("1 reading") : t("{n} readings", { n: source.readings });
   if (source.name === "librehardwaremonitor" && status.mode) {
-    note = [status.mode === "inprocess" ? t("inside Libre Panel") : t("web server"), status.elevated ? t("Administrator") : null].filter(Boolean).join(" · ");
+    note = [status.mode === "service" ? t("sensor service") : t("web server"), status.elevated ? t("Administrator") : null].filter(Boolean).join(" · ");
   }
   const head = html`<span class=${`dot ${dot}`} aria-hidden="true"></span>
     <span class="live-row-name" title=${about}>${name}</span>

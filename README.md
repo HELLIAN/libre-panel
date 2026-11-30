@@ -639,19 +639,21 @@ as a virtual COM port (`COM3`, `/dev/ttyACM0`). *Start* in the app names the pan
 <summary><b>Why do the CPU temperature and power show "--" on Windows?</b></summary>
 <br>
 
-The Windows downloads carry LibreHardwareMonitor's library and read the graphics card and
-its fans with no other program. The processor's temperature, power and clock, the RAM's and
-the drives' temperatures and the mainboard's fans need **administrator rights** and the
-**PawnIO** driver, and the downloads carry its installer. Libre Panel's **sensor service**
-has both, and the setup installs the two (the checked boxes *Sensor service* and *PawnIO
-driver*), so after the setup nothing is left to do. You see "--" only where that part was
-not set up: after *Install for me only*, or with the portable zip. *Unlock all sensors* on
+The Windows downloads carry LibreHardwareMonitor's library, and Libre Panel's **sensor
+service** reads the hardware with it, with no other program: the graphics card and its
+fans, and what needs **administrator rights** and the **PawnIO** driver, the processor's
+temperature, power and clock, the RAM's and the drives' temperatures and the mainboard's
+fans. The service has the rights, the downloads carry the driver's installer, and the setup
+installs the two (the checked boxes *Sensor service* and *PawnIO driver*), so after the
+setup nothing is left to do. You see "--" there only where that part was not set up: after
+*Install for me only*, or with the portable zip. *Unlock all sensors* on
 Start, or in *Settings → Sensors*, sets it up with one question of Windows, and Libre Panel
 itself goes on without administrator rights
 ([how it is kept safe](docs/BACKGROUND.md#the-sensor-service)). *Settings → Sensors* says
-whether the service runs. With a pip install there is no service: install PawnIO from
-[pawnio.eu](https://pawnio.eu) and use `libre-panel autostart enable --elevated` (as
-administrator), or a LibreHardwareMonitor that you run yourself with its web server
+whether the service runs. A pip install carries the service too, without PawnIO's
+installer: install PawnIO from [pawnio.eu](https://pawnio.eu) and set the service up once
+with `libre-panel system-setup --service --pawnio` in a terminal opened as administrator,
+or use a LibreHardwareMonitor that you run yourself with its web server
 ([details](docs/CONFIGURATION.md#windows-sensors-gpu-power-fans)).
 </details>
 
