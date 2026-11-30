@@ -22,8 +22,9 @@ In the Rust app (see [RUST.md](RUST.md)), plugins run in a program of their own,
 plugin host (`plugin-host/libre-panel-plugins` beside the app, Python with Libre Panel's
 package), which the app starts only where plugins are installed: a plugin folder, or a
 package installed with pip beside the host (the app reads the packages' entry points from
-their files; without plugins no Python runs). Every kind of part above works there as in the
-Python app, with the same API; what a plugin draws is drawn in the host and handed to the app
+their files; without plugins no Python runs). Every kind of part above works there with the
+same API, but for what this guide says the app does not ask (a screen's `prepare` and
+`suppresses`, a toast style's `layer`); what a plugin draws is drawn in the host and handed to the app
 as pixels, and the app gives a widget type's picture the widget's opacity, shadow and glow as
 it gives its own widgets theirs. A display driver gets the app's frames there (see *Display
 drivers*).
@@ -50,8 +51,9 @@ code you chose to install.
 
 While Libre Panel runs with administrator rights (Windows) or as root, it loads no
 plugin folders from a place that programs without those rights may change, as the
-settings folder in your profile is: they would get the rights through it. Settings →
-Overview names the plugins it held back. A plugin installed with pip is loaded as before.
+settings folder in your profile is: they would get the rights through it. The log names the
+plugins it held back (Settings → Overview names only the programs it held back). A plugin
+installed with pip is loaded as before.
 
 ## Writing a plugin
 
@@ -88,7 +90,7 @@ names the package, not a class:
 spur = "my_plugin.themes"   # my_plugin/themes/<theme>/theme.json, with its assets
 ```
 
-They show up in the editor and the tray as "(plugin)" and are read-only
+They show up in the editor (marked "from a plugin") and the tray, and are read-only
 like the built-in ones: saving makes a copy in the user folder, which then
 wins over the plugin's theme of that name (a plugin's wins over a built-in
 one).
@@ -198,8 +200,8 @@ def on_sample(self, snapshot):
 - Readings you publish reach the next frame, not only the next sample. A
   `set_mode` or `show_theme` right after a `publish` is therefore drawn with
   the value already in; nothing needs to wait for a sample. (Images reach the
-  snapshot with the next sample; pass an image a transition needs to it as a
-  parameter instead of its key.)
+  snapshot with the next sample; a transition gets an image by the key it was
+  published under: its parameters go to it as JSON, which holds no picture.)
 
 A source that follows on every frame (`every_frame`: the volume, the fast load,
 what services publish) can change between two samples. The main loop then emits
@@ -283,7 +285,8 @@ do. Their names cannot be used by a plugin.
 | `downloads` | notes what is downloading (Steam's games and updates, a browser's part files) with progress, speed and time left, as a state for a download card |
 
 Their options are in the [configuration guide](CONFIGURATION.md#built-in-services).
-They talk to the panel only through the host described here, so they are also
+They are Rust code in the app (`rust/services/src`), not in the plugin host, and talk
+to the panel only through its twin of the host described here, so they are also
 examples for your own.
 
 ### The round report
@@ -374,9 +377,9 @@ can show it beside the name. A `bar` can draw the mean of a range as a tick acro
 with `mark` (`"mark": "report.level.3.mean"`).
 
 The service also has `show_last_report()` (builds and shows the latest round
-that was long enough again; for a console page) and `status()` (is it
-recording, the file, how many rows were written, the last error, the game now
-played).
+that was long enough again), which no page asks yet; its `summary()` (`GET
+control/services`) says whether it is recording, the file, how many rows were
+written, the last error, the game now played and whether a report is on show.
 
 ### The round under way
 
@@ -396,23 +399,22 @@ They are what the round's row in the database will say when it ends, and what th
 
 ### The cooling analysis
 
-The `cooling` service shows nothing by itself; an editor page (or a script)
-asks it. A page gets the running service with `context.service("cooling")`
-(`None` where it does not run), then calls, from any thread:
+The `cooling` service shows nothing by itself; it answers what it is asked. It
+runs in the app, not in the plugin host, and no route of the app asks it yet: a
+plugin page's `context.service("cooling")` is `None`. Its calls, from any thread:
 
 | Call | Answers |
 |---|---|
 | `analysis(days=1.0, mode=None, points=480)` | everything a page draws, as plain data (below), and the report's lines in `text`. `days`: the last this many days (`None`: all); `mode`: `"game"`, `"desktop"` or `None` for both; `points`: how many points the course (`history`) has |
 | `recommendations()` | what to change in FanControl, from the data since it was last changed (below) |
 | `report(days=None, mode=None)` | the plain-text report as a list of lines: what was recorded, each fan, what is notable, the trend and the recommendations |
-| `status()` | `{"database", "database_found", "fancontrol", "curves", "fans"}`: what it reads and what it found |
+| `summary()` | `{"database", "database_found", "fancontrol", "curves", "fans"}`: what it reads and what it found; `GET control/services` passes it on |
 
 All of it is JSON-able. The texts (`title`, `why`, `findings`, the report) are
-in the language of the panel, English or German. An answer is kept for 5
+in the language of the panel. An answer is kept for 5
 minutes, and until FanControl's settings or the language change (the same
 object comes back: do not change it), so a page may ask often. The first answer
-for a long period of a busy PC takes some seconds (60 days of games, 150 000
-rows: about 5 s for `recommendations()`, twice that for `analysis(days=60)`);
+for a long period of a busy PC takes some seconds;
 the default day takes a fraction of a second. Nothing is
 written, neither to the memory's file nor to FanControl. Without data
 `analysis()` and `recommendations()` answer `{"empty": true, "reason": "..."}`
@@ -615,8 +617,9 @@ class Studio(Screen):
   published, e.g. `media.cover`, or None), `state(key, default)` (a dict or
   list a service published) and `assets`, the plugin's own folder for
   pre-rendered files.
-- `suppresses = {"music"}` names toast kinds the screen shows anyway: those
-  toasts are left out while it is on.
+- `suppresses = {"music"}` names toast kinds the screen shows anyway; the app does
+  not read it yet. Toasts are left out while the theme's widgets show the same
+  (`audio.volume`: `volume`, `media.title`: `music`).
 - Do not change an image after returning it; return the same object when
   nothing changed. An RGB image with no widgets on top goes to the panel as
   it is, without compositing (about 4 ms less per frame at 1920×480).
@@ -627,17 +630,15 @@ class Studio(Screen):
   on it. `context.toast` is the toast on the panel and its age, or None: a
   screen can react the moment one begins.
 - `context.continuous` is true in video mode, where every frame reaches the
-  panel; `context.progress(now)` says how far `now` is from the last reading
-  to the next (0 to 1). Move a curve by that part of a sample width and it
-  scrolls between readings.
+  panel; `context.progress(now)` is meant to say how far `now` is from the last
+  reading to the next (0 to 1), but the plugin host is not told the readings'
+  timing yet and gives 1 once `now` is past 1, so a curve moved by it does not
+  scroll between readings.
 - `__init__` also runs for every preview in the editor, which then calls
   `close()`: keep expensive loading in a module-level cache.
-- `prepare()` (optional) runs once in a thread of its own before the
-  screen's first frame on the panel: at start, and when its theme is about
-  to come on, while the panel still shows the theme before (the switch
-  waits for it, up to two seconds). Load what the first frames need there
-  (pre-rendered layers, caches), so the first frame does not stall a video.
-  `render` must work without it too: previews do not call it.
+- `prepare()` (optional) is not called: the plugin host has no request for
+  it. Load what the first frames need (pre-rendered layers, caches) in a
+  module-level cache or in the first `render`, which must work without it.
 - Design offers installed screens in the theme's *Fine-tuning* (select nothing,
   then *Fine-tuning → screen*), with their options.
 
@@ -709,10 +710,11 @@ video mode (a separate overlay would make the video judder).
   refreshes one toast. Waiting ones with that key collapse to the newest.
 - `kind` says what a message is about (`"music"`, `"volume"`, `"device"`,
   …). A theme switches kinds off with `"toast": {"off": ["music"]}`, and a
-  screen leaves out those it shows anyway with `suppresses = {"music"}`. A
+  theme whose widgets show the volume or the title leaves out `volume` or
+  `music` (a screen's `suppresses` is not read yet). A
   message of such a kind that comes is dropped; one already on show when
-  such a screen comes goes on unseen (it still holds back lower ranks) and
-  shows again when the screen goes, on its own clock.
+  such a theme comes goes on unseen (it still holds back lower ranks) and
+  shows again when the theme goes, on its own clock.
 - `payload` carries what a style draws besides the text, for example
   `{"image": cover, "progress": 0.4, "color": "#EF4444"}`.
 - While a transition plays, new toasts wait, unless the transition says
@@ -721,7 +723,7 @@ video mode (a separate overlay would make the video judder).
   *Control* page, which sends a test message of each kind) can tell whether the
   message will show. `delivery.shown` (also its truth value) is True when
   nothing stands in the way; otherwise `delivery.reason` is `"theme"` (the
-  theme switches the kind off), `"screen"` (the screen shows it itself) or
+  theme switches the kind off), `"screen"` (the theme's widgets show it) or
   `"no-panel"` (the panel is not connected or paused: the message waits for
   it). It is the answer of the moment: a theme or screen that comes before the
   message is due changes it, and a message of a higher rank can still take its
@@ -743,7 +745,7 @@ The theme's options for the band are `roll_in` (0.45 s) and `roll_out`
 
 The theme decides the rest (`"toast": {"anchor": "bottom-right",
 "seconds": 5, "style": "myplugin.band", "options": {...}}`; the app has the
-style under *Look → Notices* and the rest under *Fine-tuning → Messages*). A toast
+style under *Look → Notices* and the rest under *Fine-tuning → Notices*). A toast
 style draws them its own way:
 
 ```python
@@ -782,19 +784,12 @@ Two more methods let a style decide its timing:
   `seconds` holds, asked before anything else sees it (default: the
   theme's hold time), e.g. a hold time from the style's own design.
 
-And one that lets Libre Panel's engine lay the toast itself:
+And one that the app does not ask:
 
-- `layer(size, toast, age, previous)`, optional: a style that lays its
-  toast over the frame as one picture through that picture's alpha (as
-  the built-in card and the volume's looks do: `out.paste(picture.convert(
-  frame.mode), (x, y), alpha)`) returns that picture, its alpha the one it
-  lays it through, and where it goes: `(picture, x, y)` (RGBA), or None
-  while nothing shows. Where the engine composes the frames (`[video]
-  engine_layers`), it lays the toast as one more piece then, and the
-  frames stay the engine's while the toast shows; for a style without
-  `layer`, Libre Panel composes the frame for `draw` to draw on, as before.
-  Return the same picture while it does not change: the engine gets it
-  once.
+- `layer(size, toast, age, previous)`, optional, is not called: the plugin
+  host has no request for it. A plugin's style always draws with `draw` on
+  the frame the app composed, also where the engine composes the frames
+  (`[video] engine_layers`).
 
 The style instance stays across theme switches while the theme names the
 same style with the same options at the same size, so what it keeps per
@@ -818,7 +813,7 @@ revealed change, which keeps them cheap for a panel's video encoder:
 - `entrance` (3.2 s), for a mode such as a game: the old frame closes to a
   line, a band opens with a logo or a title while a text types in below
   it, then the band closes and opens onto the new screen. Parameters:
-  `title`, `text`, `logo` (a PIL image, or the key of one the service
+  `title`, `text`, `logo` (the key of a picture the service
   published) and `kind`: `"start"` or `"end"` for a text of its own ("Game
   mode", "Game ended") when there is no `text`. Toasts are not drawn over
   it; the one on show rolls in afresh as it ends. A screen asked for
@@ -836,7 +831,8 @@ self.host.set_mode(None, transition=("entrance", {"title": game, "kind": "end"})
 ```
 
 A plugin can add its own, by a name with a dot (`myplugin.curtain`) so that it never meets one
-Libre Panel brings; Settings → Panel → Transitions offers it beside them:
+Libre Panel brings; `config.toml`'s `transition` and a service's `transition=` name it
+(Settings → Panel → Transitions offers only Libre Panel's own):
 
 ```python
 from libre_panel.plugins import Transition
@@ -868,11 +864,11 @@ class Entrance(Transition):
 
     def frame(self, old, new, t):
         accent = self.context.color("@accent")
-        ...  # self.params["game"], self.params["logo"] (a PIL image), ...
+        ...  # self.params["game"], self.params["logo"] (a published picture's key), ...
 
 
 # in a service:
-self.host.set_mode("game", transition=("myplugin.entrance", {"game": name, "logo": logo}))
+self.host.set_mode("game", transition=("myplugin.entrance", {"game": name, "logo": "game.logo"}))
 ```
 
 A transition says how it gets along with what happens while it plays:
@@ -974,8 +970,8 @@ None, so a page says what is missing instead of failing.
 |---|---|
 | `background` | True when the background app serves this editor |
 | `elevated` | True when Libre Panel runs with administrator rights (root on Linux). A page then leaves a setting that names a program, a library or a file to `config.toml`: a request cannot be told from the person's, and what it asks for would be done with those rights |
-| `service(name)` / `services()` | the running service or None / each enabled service and its state (`running`, `failed: …`, `not installed`, `stopped`) |
-| `restart_service(name)` | stop and start an enabled service again; its new state |
+| `service(name)` / `services()` | the running service of a plugin or None (Libre Panel's own run in the app: None) / each enabled service and its state (`running`, `failed: …`, `not installed`, `stopped`) |
+| `restart_service(name)` | stop and start an enabled service again; its new state (one of Libre Panel's own is restarted once the page has answered: its state before) |
 | `follow_config()` | after a page wrote `config.toml` (`services.enabled`, a service's options): have the running app bring its services in line with it now, instead of when the panel loop next sees the file, which it does not while the panel is paused. Nothing happens in a plain editor |
 | `snapshot()` | the readings and history the panel was last drawn from, or None |
 | `status()` | what the panel is doing, as `/api/app` shows it: `state`, `detail`, `hint` (what to do when temperatures and power show "--", else `""`), `target`, `theme`, `frames`, `mode` and `stats` (frame rate, drawing time, data rate, the video link, faults; see [Running in the background](BACKGROUND.md#how-the-panel-is-doing)); None without the background app |

@@ -39,7 +39,8 @@ motion (the video mode is for the TURZX USB panels). The panel test's speed chec
   notes and captures, owners' captures and the makers' own sources: nobody has run them with
   Libre Panel yet, but for the
   JONSBO ZC-360's screens as panels of their own (#13), the JONSBO DS339 (#46) and DS916 (#64),
-  the Lian Li Universal Screen 8.8" and the Thermalright Trofeo Vision 9.16" (#54), which are
+  the Lian Li Universal Screen 8.8", the Thermalright Trofeo Vision 9.16" (#54), the MAJESTY
+  9.16", the AIGO Xingcanchen and the Valkyrie B360-GT VK (issues 40, 68 and 69), which are
   supported.
 - **planned** — the panel is in the catalog (editor menu, sizes), the driver is
   not written yet. Design themes now; they will work once the driver lands.
@@ -587,7 +588,7 @@ touches firmware.
 
 **Windows:** USB (V1.x) panels come with the WinUSB driver bound through
 their descriptors; no Zadig needed, with the downloads as with a pip install. Two kinds of panel do need the WinUSB driver set by hand, once,
-with [Zadig](https://zadig.akeo.ie): the JONSBO DS339 and the VMAX 4.6"
+with [Zadig](https://zadig.akeo.ie): the JONSBO DS339, the VMAX 4.6" and the Valkyrie VK03 6.2"
 ([both of their interfaces](#jonsbo-ds916-and-ds339)), and Waveshare's 2.8" as a USB display.
 
 **Linux:** your user needs permission to use the panel. *Start* offers it as one click while the
@@ -650,7 +651,7 @@ folders.
 With a download, in a terminal:
 
 ```bash
-"%LOCALAPPDATA%\Programs\Libre Panel\libre-panel.exe" doctor  # Windows (cmd)
+"%ProgramFiles%\Libre Panel\libre-panel.exe" doctor           # Windows (cmd; for me only: %LOCALAPPDATA%\Programs\…)
 ./Libre_Panel-*-x86_64.AppImage doctor                         # Linux
 ```
 
@@ -689,25 +690,29 @@ do not know that yet.
 
 ## What Libre Panel costs your PC
 
-*Status → Diagnose → Load* shows it while the card is on screen, measured every two seconds;
-when it is not on screen nothing is measured at all.
+*Status → Diagnose → Load on this PC* shows it while the card is on screen, measured every two
+seconds; some 15 seconds after it left the screen nothing is measured at all.
 
 - **At the top**: Libre Panel's share of the processor, of the whole PC, and the memory of
   all its processes together: their private memory, and below it their working set.
-- **The processes**: the main one (the first panel's loop, the sensors, the app's server, the
-  tray, the shortcuts, the weather), one for each further panel, the video encoder (ffmpeg) of
-  each panel in the video mode, PresentMon while it reads a game's frame rate, the window and
-  its browser engine (WebView2) while it is open, and the sensor service. Each with its share
-  of the PC, its share of one core, its private memory and its working set.
+- **The processes**: the main one (the loops of all panels, the first's and those beside it,
+  the sensors, the app's server, the tray's menu, the shortcuts, the weather), Libre Panel's
+  engine for each TURZX USB panel (it has the panel and sends it its pictures, in the video mode
+  too), ffmpeg while it plays a video, PresentMon while it reads a game's frame rate, the window
+  and its browser engine (WebView2, on Linux WebKitGTK) while it is open, and on Windows the
+  sensor service; the tray's icon and, where plugins are installed, the plugin host under their
+  programs' names. Each with its share of the PC, its share of one core, its private memory and
+  its working set.
 - **The threads of the main process**, folded: which part of Libre Panel spends the time
-  (`panel` draws the first panel, `panel-video` sends its video, `lhm-service` asks the
-  sensor service, `sensors-load` measures the load ten times a second, `editor` takes the
-  app's requests). *Other threads* are the ones without a name of Libre Panel's (each request
-  of the app, .NET's, a library's) and those that ended meanwhile. The other processes are shown whole: their threads cannot
+  (`panel` draws the first panel, `panel-2` and on those beside it, `lhm-service` asks the
+  sensor service, `sensors-load` measures the load ten times a second, `editor` and
+  `editor-request` take the app's requests). *Other threads* are the ones without a name of
+  Libre Panel's (a library's) and those that ended meanwhile. The other processes are shown whole: their threads cannot
   be named from outside.
-- **LibreHardwareMonitor's rounds**: what the sensor service (or LibreHardwareMonitor inside
-  Libre Panel) took in its last round, once a second for the parts the themes on show read,
-  and in its last round of all hardware (now and then), with the three slowest parts. A
+- **LibreHardwareMonitor's rounds**: what the sensor service took in its last round, once a
+  second for the parts the themes on show read,
+  and in its last round of all hardware (now and then), with the three slowest parts (read
+  from its web server instead, LibreHardwareMonitor is a program of its own, not counted). A
   sensor service set up from an older version says *Not reported by this service version*:
   set it up again (*Settings → Sensors*) to see them.
 
@@ -720,7 +725,8 @@ a little more to measure than the rest. The *working set* beside it is larger: i
 processes share (the libraries they load, what WebView2's processes share among them) once for
 each, so the working sets of all of them add up to more than the PC lends them. The sensor
 service runs as the system, and Windows does not let a program without administrator rights
-read its private memory: it says – there, and the total is of the others. The Task Manager's
+read its private memory: the card shows what the service says of itself, and – where an older
+service says nothing (the total is then of the others). The Task Manager's
 *Processes* tab adjusts the share of the processor to the processor's clock, so it may differ a
 little.
 
@@ -731,26 +737,21 @@ Where the memory goes:
   caches: the letters, the numbers a value glides through, the fans at each of their positions,
   the bars of the lists, the lit rings' light, what lies under a graph that moves. Each cache
   holds as many megabytes as the themes need and no more, so a theme that runs for a day keeps
-  what it kept after a minute. Measured with
-  a virtual panel in the video mode at 30 frames a second, Lumen's loop on the 12.3" takes some
-  110 MB of private memory, Lumen Companion's on the 9.2" some 75, Arena's 93 and 78, Encore's
-  84; some 40 of them are Python, numpy and Pillow, which every process of Libre Panel loads.
-- **A panel beside the first** runs in the main process where Libre Panel's engine sends the
-  pictures (the default with the downloads): a frame drawn a little late still goes on its time
-  (the engine's lead), so the panels share one interpreter (the 12.3" and the 9.2" with Lumen on
-  Linux: 213 MB in all instead of 270). Where Libre Panel sends the pictures itself (x264 through
-  ffmpeg, an engine of before), each such panel is a process of its own that loads only what it
-  draws with: no app server, no sensor source (the first panel's process sends it the readings),
-  no tray, no window and no .NET. It takes what its loop takes.
-- **The main process** holds the first panel's loop, the sensors and the app's server. The
+  what it kept after a minute. What the app and the engine take together with Lumen, Arena and
+  Encore on the 12.3" is measured in the [README](../README.md#rewritten-in-rust).
+- **A panel beside the first** runs in a thread of the main process, on the first panel's
+  readings: it takes what its loop takes, and shares the sensors, the app's server and the
+  pictures every panel draws with (the fans' rotors, the weather's symbols, the moon). A TURZX
+  USB panel beside it has an engine of its own.
+- **The main process** holds the panels' loops, the sensors and the app's server. The
   pictures the app drew of every theme (Start) go a minute after its window was closed, and
   with them ([light mode](CONFIGURATION.md#light-mode)) the caches the app filled while it was
   open; the memory goes back to the system.
 - **The window** starts WebView2 with one renderer process, without a spare one and without
   caches on the disk for its pages and the GPU's shaders. While it is minimized or hidden the
   app asks Libre Panel nothing; closed, its processes end. (An app started with the highest
-  rights, *autostart --elevated*: Windows ignores those arguments for it, and its window opens
-  as it did.)
+  rights, *autostart --elevated*, does not read WebView2's variable for them: the window gives
+  WebView2 the same arguments itself.)
 
 *Copy as text* copies the same numbers in English, without your names or folders, for an
 issue; the report of the panel test carries them too (as they were before the test).

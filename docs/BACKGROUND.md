@@ -40,7 +40,7 @@ Installed with pip or pipx, from the release's wheel for the system (Linux:
 ## Updating
 
 Where Libre Panel looks for new versions (*Settings → Start and system → New versions*), a
-newer one shows on *Start* and in *Settings → About* with **Update to …**. That click fetches
+newer one shows on *Start* and in *Settings → About Libre Panel* with **Update to …**. That click fetches
 the download that fits how Libre Panel was installed, from the release's own files on GitHub
 (over HTTPS only), with its progress, and checks it against the release's `SHA256SUMS`
 (an older release without that file has its size checked). Nothing is installed until the
@@ -146,7 +146,7 @@ page (below).
 | **Drawing** | the median time to draw a frame, and the slowest of the last 120. It has to stay below the time one frame has (20 ms at 50 fps) |
 | **Data rate** | what goes to the panel, in KB/s (1 KB = 1000 bytes); not shown for the PNG file |
 | **Video** | video mode only: pictures (blocks) sent per second, the deepest queue the panel reported (it holds five, and the driver waits above two), how often the driver waited for room, and how many pictures it threw away unsent when the stream restarted |
-| **Faults** | since the panel loop started: errors on the panel's link that made the driver reconnect, restarts of the panel to clear a hung video decoder, and restarts of ffmpeg |
+| **Faults** | since the panel loop started: errors on the panel's link that made the driver reconnect, and restarts of the panel to clear a hung video decoder (restarts of ffmpeg stay 0: Libre Panel's engine makes the video) |
 
 Measuring costs next to nothing: the main loop keeps a ring of drawing times
 and counts, and makes the numbers once a second; nothing waits for it.
@@ -191,7 +191,7 @@ only with USB standby power does it stay on at all.
 ## Only one at a time
 
 Only one Libre Panel drives the panel. Starting it a second time (a second
-double-click, `libre-panel tray`, `libre-panel editor`) brings the window of
+double-click, `libre-panel tray`, `libre-panel start`) brings the window of
 the one that is already running to the front. `libre-panel run` and `libre-panel doctor`
 refuse to start while it runs — quit it from the tray first.
 
@@ -214,7 +214,7 @@ anything does. A website cannot guess the token, and no other user of the PC has
   environment, not on its command line, which other users can read on Linux.
 - A page opened without the token, such as a bookmark of an earlier run's address, finds every
   request refused ("Access token missing or wrong"). Open Libre Panel from the tray, or with
-  the address that `libre-panel editor` prints (a running Libre Panel prints its own). So does
+  the address that `libre-panel start --no-browser` prints (a running Libre Panel's own). So does
   a browser tab that was open when Libre Panel started anew: it has the token of the run
   before. Open Libre Panel again; the window of the tray takes the new token by itself.
 - The browser, where no window can open, gets the address with the token as an argument. On
@@ -251,8 +251,7 @@ rest of the download). No Python and no pythonnet: LibreHardwareMonitor and the 
 reads it and answers on the pipe, without plugins, renderer, web server or window. It takes no
 arguments and reads no settings, no `config.toml`, nothing of any user's folder: what it does
 is fixed in its program. It loads from its own folder only, and writes only its log, in
-`sensors\logs` next to its program. (A build without .NET's tools makes Libre Panel's Python
-service instead, which does the same on the same pipe.)
+`sensors\logs` next to its program.
 
 **It only reads.** It opens LibreHardwareMonitor on every kind of hardware it knows (CPU,
 graphics cards, memory, mainboard and its chips, drives, network, fan controllers and pumps,
@@ -422,10 +421,8 @@ by default): with the highest rights Libre Panel runs what is in this folder.
 - **GNOME:** GNOME has no tray of its own. Ubuntu includes the *AppIndicator*
   extension, so the icon appears there; on other distributions install the
   "AppIndicator and KStatusNotifierItem Support" extension.
-- Without PyGObject (e.g. the release download), Linux trays show a plain
-  icon without a menu: a click opens the app's window, which has the same
-  controls.
-  With PyGObject and AppIndicator installed you get the full menu.
+- The icon has its full menu, with the downloads as with a pip install: the tray's
+  program (`libre-panel-tray`) shows it through AppIndicator.
 - No tray at all (a server, a minimal window manager): Libre Panel runs
   without an icon; open the app with `libre-panel start`.
 

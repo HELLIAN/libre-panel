@@ -11,8 +11,8 @@ my-theme/
 ```
 
 Built-in themes live in `data/themes/`; your own go into the user
-themes folder (`libre-panel config path` shows the config folder, themes are in
-its `themes/` subfolder), and so do the themes you import or install from the
+themes folder (`libre-panel config path` shows where `config.toml` is, themes are in
+the `themes/` folder beside it), and so do the themes you import or install from the
 community ([Sharing a theme](#sharing-a-theme)). A user theme with the same name as a
 built-in one wins. The editor writes this format for you; this page is for people who want
 to write or review themes by hand.
@@ -115,8 +115,8 @@ Also built in: the round report after a game ([Libre Panel's screens](#libre-pan
   DejaVu Sans. A computer that has no font for a script (a Linux without Noto CJK) still
   shows boxes for it: install one. A theme needs no setting, and a font of the theme that has
   the glyph draws it.
-- Right-to-left text (Arabic, Hebrew) is shaped and reordered only where Pillow has
-  libraqm, which the Windows builds of Pillow have not: there its letters stand apart, in
+- Right-to-left text (Arabic, Hebrew) is shaped and reordered only where the computer has
+  the FriBiDi library, which Windows has not: there its letters stand apart, in
   the order they are written, from the left (Arabic unjoined). Letters that join are never
   set one by one: a text with Arabic letters ignores `letter_spacing` and `tabular` and is
   not lettered in facets.
@@ -150,7 +150,7 @@ Also built in: the round report after a game ([Libre Panel's screens](#libre-pan
 - Widgets are drawn in list order: later ones are on top.
 - Unknown fields are ignored with a warning, so newer themes still load.
 - Optional: `"toast"` sets how messages from services show (in the app: *Look →
-  Notices* for the style, *Fine-tuning → Messages* for the rest): `"anchor"`
+  Notices* for the style, *Fine-tuning → Notices* for the rest): `"anchor"`
   places them (`top-right` by default; also
   `top-left`, `bottom-right`, `bottom-left`, `top`, `bottom`; they keep
   clear of the strip a panel's bezel hides), `"seconds"` is how long each
@@ -254,7 +254,7 @@ the font smaller, `ellipsis` cuts the text with "…" (for hardware names).
 | `analog` | `w`, `h`, `timezone`, `color`, `color2`, `face`, `marks`, `seconds`, `hand`, `digits_seconds` | a clock face with hands; `color2` the second hand; `hand` is what the second hand does: `tick` (the default) jumps on the second, `glide` moves to it in `digits_seconds` (0.42) as a clock's rolling digits do and rests for the rest of it, `sweep` goes round without stopping; the face and the other hands are kept, so a moving hand costs a millisecond or two a frame |
 | `countdown` | `target`, `part`, `done` | the time left until `target` (`2026-12-24`, `2026-12-24 18:00`, or `12-24` for every year); `part`: `number` (76, 5:12, 12:33), `unit` (days, hours, minutes), `clock` (05:12:33 left in the day), `text` ("76 days"), `days`, `date`; `done` is shown once it is there ("Today", "Now") |
 | `moon` | `size`, `sensor`, `color`, `color2`, `mirror`, `pack` | the moon as it is lit (`moon.phase`); `mirror` as seen south of the equator; `pack` its look, as a [weather symbol's](#weather-symbols) |
-| `earth` | `size`, `spin`, `clouds`, `lights`, `place`, `color`, `color2` | the earth as it is now (render/earth.py): a globe lit by the sun where it stands this minute, the cities' lights on its night side (`lights`), the clouds (`clouds`), the air bright at the rim of its day side in `color`, your place (`[weather]` latitude and longitude) marked in `color2` (`place`). With `spin` 0 it faces your place (without one, your time zone's longitude) and is made again whenever the line between day and night has moved a pixel at its rim; with `spin` (seconds a turn) it turns where the panel moves, seen from above your latitude (at most 30° from the equator), the day and the night staying where they are on the earth at this moment: a step a pixel at its middle, a frame only for each step (a video panel rests between). The maps are NASA's Blue Marble and Black Marble ([NOTICE](../NOTICE.md)) |
+| `earth` | `size`, `spin`, `clouds`, `lights`, `place`, `color`, `color2` | the earth as it is now (`rust/render/src/earth.rs`): a globe lit by the sun where it stands this minute, the cities' lights on its night side (`lights`), the clouds (`clouds`), the air bright at the rim of its day side in `color`, your place (`[weather]` latitude and longitude) marked in `color2` (`place`). With `spin` 0 it faces your place (without one, your time zone's longitude) and is made again whenever the line between day and night has moved a pixel at its rim; with `spin` (seconds a turn) it turns where the panel moves, seen from above your latitude (at most 30° from the equator), the day and the night staying where they are on the earth at this moment: a step a pixel at its middle, a frame only for each step (a video panel rests between). The maps are NASA's Blue Marble and Black Marble ([NOTICE](../NOTICE.md)) |
 | `sunpath` | `w`, `h`, `sensor`, `thickness`, `color`, `color2`, `background`, `night` | the sun's way over the sky today: an arc over the horizon from sunrise (left) to sunset (right), the day gone in a line of the sun's light from `color2` (empty: `color`, deeper) to `color`, the rest dotted in `background`, the sun where it stands (`sensor`, `sun.progress`: how much of the day has gone); by night the arc lies dim and the moon's crescent stands over it in `night`; under the midnight sun the sun stands at its height. Without the sun's times (`[weather]` latitude and longitude) it is not drawn. Its picture is made once for each of 500 steps of the day |
 | `agent` | `size`, `sensor`, `color`, `color2`, `muted` | the sign of an AI agent in the state of `sensor` (`ai.claude.state`): three lights that run round a ring while it works, a ring in `color2` that breathes while it waits for you, calm while idle, faint in `muted` while it is not running ([AI activity](CONFIGURATION.md#ai-activity)) |
 | `fan` | `sensor`, `w`, `h`, `color`, `max_rpm`, `frame`, `look`, `paint` | a fan that turns with its speed (default `gpu.fan`), see [Fans](#fans) |
@@ -363,16 +363,9 @@ faces away darker. `"flat"` is the default and draws as ever.
 Every shape is built once per font, size and colour and kept, so a gliding
 bar or a changing number costs no more than a flat one.
 
-The milled groove a value lies in is there for other finishes to use, in
-`libre_panel.render.facets`: `groove_bar(w, h, color, vertical=False)` and
-`groove_ring(w, h, thickness, start=0, end=360, color=(22, 35, 50))`. Each
-returns an RGBA picture whose floor is exactly `color`, with a sharp bevel of a
-sixth of the thickness that is in shade on the upper and left edges and
-catches the light on the lower and right ones; a bar's ends are straight and
-its corners mitred, an open ring has straight ends too. They are kept by size
-and colour and give the same picture on every call: copy it before drawing on
-it. `groove_bar` returns `None` for a bar under 6 px or over 400 px thick,
-where a flat track is drawn instead.
+The milled groove a value lies in is the renderer's own (`groove_bar` and `groove_ring` in
+`rust/render/src/facets.rs`); a plugin cannot call it. A bar under 6 px or over 400 px thick
+gets a flat track instead.
 
 ### Fans
 
@@ -460,8 +453,10 @@ on, and Design opens it for you to change. A theme of your own with versions for
 one size is laid out like Libre Panel's own; one made for a single size is drawn as it is,
 scaled into the panel (adapt it in Design).
 
-A `config.toml` without a `theme` shows `lumen` on the 1920×480 bars and `libre-default` on
-every other panel ([the theme on the panel](CONFIGURATION.md#the-theme-on-the-panel)).
+A `config.toml` without a `theme` shows `lumen` on the bars (a frame at least 3.5 times as
+long as it is high, such as 1920×480) and on the round panels it has a version for, and
+`libre-default` on every other panel
+([the theme on the panel](CONFIGURATION.md#the-theme-on-the-panel)).
 
 A few things they do that a theme of your own can do too:
 
@@ -497,7 +492,7 @@ A few things they do that a theme of your own can do too:
 - **A backdrop of their own.** Lumen's background is a picture in its folder
   (`assets/backdrop.png`): the dark gradient of the app with a dot every 22 px,
   as the editor's stage has it.
-- **The grid as a ruler.** The cards are modules on a fine grid (48 × 48
+- **The grid as a ruler.** The cards are modules on a fine grid (96 × 48
   cells on Lumen), placed where the plain widgets around them leave room. A
   module that covers fewer than two rows of cells keeps its compact looks:
   Libre Default's corner is one row of a 5 × 4 grid with `"forecast": "off"`,
@@ -658,7 +653,7 @@ processor's name, temperature and power; 3×1 or 2×2 a history graph.
   shows the disk instead of a missing GPU; `none` leaves the cells empty; or
   name a source. The weather module's `none` says that no weather is set up
   where the date would stand in for it.
-- `card`: `auto` (cards for all but clock and title), `on` or `off`.
+- `card`: `auto` (cards for all but `clock`, `text`, `analog` and `image`), `on` or `off`.
 - `forecast` (weather): `auto` (days; days and hours on a big wide module),
   `days`, `hours`, `both` or `off`; `step` is the hours between two hourly
   columns (1–6; 0, the default, is 3 for the weather module and 1 for the
@@ -846,7 +841,7 @@ multiple of theirs, and its card's padding 10 % (6 to 26 px).
 
 For a white PC, `light_colours = true` in config.toml (*Settings → Panel →
 Colours → Light colours*) draws every theme on a light ground, each in its own
-colours (`theme/light_colours.py`). Each colour is worked out anew in OKLab by
+colours (`rust/theme/src/light.rs`). Each colour is worked out anew in OKLab by
 the job it does: the ground (the palette's `bg`, `bg2` and `surface`, and any
 colour darker than a lightness of 0.26) turns light in the same order, the gaps
 between its colours wider, so a card a shade lighter than the ground on black
@@ -1051,10 +1046,11 @@ An import trusts nothing in the file and checks it all before anything is writte
 - at most 20 MB, and 50 MB unpacked, in at most 1000 files;
 - no path that leaves the folder (`../`), names a whole path (`/…`, `C:…`) or uses `\`, no
   links, nothing locked with a password;
-- only `theme.json`, pictures (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`) and fonts (`.ttf`,
-  `.otf`), each what its name says (by its first bytes); anything else, a `.svg` or a
-  program, refuses the whole file, while what macOS and Windows put into a zip by themselves
-  (`__MACOSX/`, `.DS_Store`, `Thumbs.db`) is left out;
+- only `theme.json`, pictures (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`), videos (`.mp4`,
+  `.mov`, `.m4v`, `.webm`, `.mkv`) and fonts (`.ttf`, `.otf`), each what its name says (by its
+  first bytes); anything else, a `.svg` or a program, refuses the whole file, while what macOS
+  and Windows put into a zip by themselves (`__MACOSX/`, `.DS_Store`, `Thumbs.db`,
+  `desktop.ini`) is left out;
 - a `theme.json` Libre Panel loads (UTF-8, without a byte order mark, at most 2 MB).
 
 Of the pictures and fonts, only those the theme names are kept. What is refused is said in
