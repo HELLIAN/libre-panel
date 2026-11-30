@@ -92,6 +92,11 @@
   keeps a clock's *digits seconds* between 0.01 and 1, where the digits move; *Light* on an
   icon and *Acrylic* on a module say where they show (the weather's icons, a module's
   lettering). A theme that has such values looks as before.
+- **The doctor and the log say what a Turing serial panel calls itself.** A panel of the
+  2.1", 5" and 8.8" serial family answers with its size when it is opened ("chs_88inch"
+  for the 8.8"), where its USB ids and serial number may leave it open: a case's screen
+  that shows up as `CT21INCH` can be any of them. The log and `libre-panel doctor` now
+  give that answer, so a report says which screen it is.
 - **The log says what further tries to reach a panel met.** A panel that stopped answering was
   one line in the log ("panel not available: … (retrying in the background)"), and nothing
   until it came back, whatever the tries in between met. A try that fails for another reason

@@ -114,6 +114,10 @@ pub trait Family: Send {
     fn screen_off(&mut self, _ctx: &mut Ctx) -> Result<bool> {
         Ok(false)
     }
+    /// What the family has for the log since it was last asked (Driver::notes).
+    fn notes(&mut self) -> Vec<String> {
+        Vec::new()
+    }
     fn send_brightness(&mut self, ctx: &mut Ctx, percent: i64) -> Result<()>;
     /// Turn the panel to `orientation`; `width`x`height` is its size then.
     fn send_orientation(
@@ -244,6 +248,10 @@ impl<F: Family> SerialPanel<F> {
 impl<F: Family> Driver for SerialPanel<F> {
     fn model(&self) -> Option<&'static PanelModel> {
         self.model
+    }
+
+    fn notes(&mut self) -> Vec<String> {
+        self.family.notes()
     }
 
     fn describe(&self) -> String {

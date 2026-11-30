@@ -158,6 +158,8 @@ pub struct RevC {
     pub resync: bool,
     /// the pauses between the asks (the tests leave them out)
     pub pauses: bool,
+    /// for the log: what the panel said of itself when it was opened
+    said: Vec<String>,
 }
 
 impl RevC {
@@ -168,6 +170,7 @@ impl RevC {
             count: 0,
             resync: false,
             pauses: true,
+            said: Vec::new(),
         }
     }
 
@@ -292,7 +295,17 @@ impl RevC {
     }
 }
 
+/// The log's line of what a panel on `port` answered to HELLO (its first 40 characters).
+fn said_note(port: &str, text: &str) -> String {
+    let text: String = text.chars().take(40).collect();
+    format!("the panel on {port} calls itself {:?}", text.trim_end())
+}
+
 impl Family for RevC {
+    fn notes(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.said)
+    }
+
     fn family(&self) -> String {
         lp_i18n::t("Turing rev. C panel")
     }
@@ -326,6 +339,10 @@ impl Family for RevC {
                 &[("port", &found.device)],
             )));
         };
+        // (for the log and the doctor: the panels of the family say their size in it, "chs_88inch"
+        // for the 8.8", where the USB ids and the serial number may say another; issue 76 on
+        // GitHub, a case's screen that calls itself CT21INCH)
+        self.said.push(said_note(&found.device, &text));
         // int(text.split(".")[2]), as Python's int() takes it
         self.rom = text
             .split('.')
@@ -545,4 +562,22 @@ fn wake(
         "the panel on {port} did not wake up",
         &[("port", &info.device)],
     )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_a_panel_calls_itself_goes_to_the_log_once() {
+        // (an 8.8" answers so; its first 40 characters, its blanks at the end left out)
+        let note = said_note("COM4", "chs_88inch.dev1_rom1.88   ");
+        assert_eq!(note, r#"the panel on COM4 calls itself "chs_88inch.dev1_rom1.88""#);
+        let long = said_note("/dev/ttyACM0", &"x".repeat(60));
+        assert_eq!(long.matches('x').count(), 40);
+        let mut family = RevC::new(false);
+        family.said.push(note.clone());
+        assert_eq!(family.notes(), [note]);
+        assert!(family.notes().is_empty());
+    }
 }

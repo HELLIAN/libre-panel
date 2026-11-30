@@ -53,6 +53,11 @@ pub trait Driver: Send {
     fn screen_off(&mut self) -> bool {
         false
     }
+    /// What the driver has for the log since it was last asked (what the panel says of itself
+    /// when it is opened); none for most.
+    fn notes(&mut self) -> Vec<String> {
+        Vec::new()
+    }
     /// The device let go; safe to call twice.
     fn close(&mut self);
 }

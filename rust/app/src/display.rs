@@ -993,7 +993,8 @@ impl Display {
         match &mut self.panel {
             Panel::Turzx(panel) => notes.extend(panel.notes()),
             Panel::Hongtai { display, .. } => notes.extend(display.notes()),
-            _ => {}
+            Panel::Other { driver, .. } => notes.extend(driver.notes()),
+            Panel::File { .. } => {}
         }
         notes
     }

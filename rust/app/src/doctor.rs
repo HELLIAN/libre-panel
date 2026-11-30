@@ -582,16 +582,22 @@ impl<'a> Doctor<'a> {
             model.is_none_or(|model| model.protocol.starts_with("serial"))
         };
         match opened {
-            Ok(display) if display.on_panel() => {
+            Ok(mut display) if display.on_panel() => {
                 let model = display.model();
                 self.report.model = model;
                 let label = model.map_or_else(|| display.describe(), PanelModel::label);
+                // (what the driver noted as it opened the panel: what the panel calls itself,
+                // where its family says it, which tells a model the USB ids leave open)
+                let noted = display.notes();
                 self.panel = Some(Opened::Serial(Box::new(display)));
                 let step = match serial(model) {
                     true => "find and open a USB serial panel (virtual COM port)",
                     false => "find and open a USB panel",
                 };
                 self.step(step, "ok", &label);
+                for note in &noted {
+                    self.step("noted as the panel was opened", "info", note);
+                }
                 true
             }
             // (a panel config.toml names, or one on a port by its USB ids, that does not open:
