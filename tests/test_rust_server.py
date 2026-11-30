@@ -1280,7 +1280,15 @@ def test_a_notice_is_sent_and_libre_panel_quits_as_cli_py_does_it(tmp_path: Path
         try:
             assert program.stdout is not None
             program.stdout.readline()  # (its address: the app's server runs)
-            shown = ours("notify", "Hello", "--title", "Build", "--seconds", "2")
+            # (the server answers before the panel's loop has its panel: a notice sent in
+            # between is refused with "no-panel", rightly, and is sent again until the panel
+            # is there)
+            end = time.monotonic() + 30
+            while True:
+                shown = ours("notify", "Hello", "--title", "Build", "--seconds", "2")
+                if "no-panel" not in shown.stderr or time.monotonic() > end:
+                    break
+                time.sleep(0.2)
             wrong = ours("notify", "Hello", "--level", "loud")
             quit = ours("quit")
             program.communicate(timeout=30)
