@@ -2756,8 +2756,10 @@ def test_a_picture_of_a_kind_not_read_is_left_out_and_said_in_plain_words(tmp_pa
                 "background": {"color": "#203040", **({"image": ground} if ground else {})},
                 "widgets": [widget] if widget else []}  # fmt: skip
         (folder / "theme.json").write_text(json.dumps(data), encoding="utf-8")
-        return {"folder": str(folder), "snapshot": {"readings": {}, "images": {}},
-                "dither": False}  # fmt: skip
+        # (a time of day: a slideshow takes its turn by the clock, and the time a snapshot has
+        # without one has no timestamp on Windows)
+        given = {"readings": {}, "images": {}, "now": [2026, 11, 7, 12, 30, 5, 0]}
+        return {"folder": str(folder), "snapshot": given, "dither": False}
 
     image = {"type": "image", "id": "m0", "x": 2, "y": 2, "w": 20, "h": 20}
     cases = [theme("plain", None, None), theme("picture", {**image, "src": "logo.bmp"}, None),
