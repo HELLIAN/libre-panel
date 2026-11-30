@@ -13,14 +13,16 @@ use crate::piece::Piece;
 use crate::snapshot::Snapshot;
 
 /// What a plugin's drawing is told of the frame, beyond the readings (RenderContext's fps,
-/// continuous and progress).
+/// continuous, and the readings' timing its progress is made from).
 #[derive(Clone)]
 pub struct Frame {
     pub now: f64,
     pub fps: f64,
     pub continuous: bool,
-    /// how far `now` is from the last reading to the next, 0 to 1 (Renderer.progress)
-    pub progress: f64,
+    /// when the last reading came and the seconds to the next (Renderer.sample, as the main
+    /// loop sets it): the plugin host makes context.progress(now) of it, (now - at) / interval
+    /// held to 0..1, for whatever `now` (and delay) a plugin asks it with
+    pub sample: (f64, f64),
     /// the frame the panel showed last (context.shown), and the toast on show with its age
     /// (context.toast)
     pub shown: Option<Rc<Image>>,

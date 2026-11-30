@@ -20,7 +20,7 @@ export function statTiles(stats) {
   const target = s.target_fps;
   const budget = target ? 1000 / target : null; // the milliseconds one frame has
   const slow = s.streaming && target && typeof s.fps === "number" && s.fps < 0.9 * target;
-  const faults = (s.usb_errors ?? 0) + (s.panel_restarts ?? 0) + (s.ffmpeg_restarts ?? 0);
+  const faults = (s.usb_errors ?? 0) + (s.panel_restarts ?? 0);
   const known = s.fps !== undefined;
   const queueTrouble = s.drops > 0 || s.max_depth >= 4;
   const planned = target ? t("target {fps}", { fps: target }) : "";
@@ -61,13 +61,9 @@ export function statTiles(stats) {
       id: "faults",
       label: t("Faults"),
       value: known ? number(faults, 0) : DASH,
-      note: known ? t("USB {usb} · panel {panel} · ffmpeg {ffmpeg}", { usb: s.usb_errors, panel: s.panel_restarts, ffmpeg: s.ffmpeg_restarts }) : "",
+      note: known ? t("USB {usb} · panel {panel}", { usb: s.usb_errors, panel: s.panel_restarts }) : "",
       level: known ? (faults ? "warn" : "ok") : "",
-      title: t("USB errors {usb}, panel restarts {panel}, ffmpeg restarts {ffmpeg}", {
-        usb: s.usb_errors ?? 0,
-        panel: s.panel_restarts ?? 0,
-        ffmpeg: s.ffmpeg_restarts ?? 0,
-      }),
+      title: t("USB errors {usb}, panel restarts {panel}", { usb: s.usb_errors ?? 0, panel: s.panel_restarts ?? 0 }),
     },
   ];
 }

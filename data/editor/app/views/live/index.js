@@ -111,7 +111,7 @@ export function runState(background, status) {
   const s = status?.stats || {};
   if (state !== "showing") return { tone: "off", title: t("Starting …"), text: "" };
   if (typeof s.fps !== "number") return { tone: "ok", title: t("Runs"), text: "" }; // (numbers come after a second)
-  const faults = (s.usb_errors ?? 0) + (s.panel_restarts ?? 0) + (s.ffmpeg_restarts ?? 0);
+  const faults = (s.usb_errors ?? 0) + (s.panel_restarts ?? 0);
   const hiccups = faults === 1 ? t("One hiccup since it started; it recovered by itself.") : faults ? t("{n} hiccups since it started; it recovered by itself each time.", { n: faults }) : "";
   const fps = Math.round(s.fps);
   if (s.streaming && s.target_fps) {
@@ -138,7 +138,7 @@ function RunState({ background, status }) {
 
 // -- the numbers ----------------------------------------------------------------------------------
 
-/** A tile's note by its parts ("USB 0 · panel 0 · ffmpeg 0"): a narrow tile wraps between them. */
+/** A tile's note by its parts ("USB 0 · panel 0"): a narrow tile wraps between them. */
 const noteParts = (note) => note.split(" · ").flatMap((part, i) => [i ? " · " : "", html`<span class="live-tile-part">${part}</span>`]);
 
 function Tiles({ stats }) {

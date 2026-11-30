@@ -544,6 +544,74 @@ def test_a_plugins_now_is_on_the_clock_of_libre_panel_clock(plugin_folder, isola
     assert [now for now, _ in pairs] == sorted(now for now, _ in pairs)
 
 
+SCROLLING = """
+import os
+
+from PIL import Image
+
+from libre_panel.plugins import WidgetType
+
+
+class Scroll(WidgetType):
+    type = "demo.scroll"
+    api = 1
+    spec = {"w": ("int", 20), "h": ("int", 10)}
+
+    def key(self, widget, snapshot, now):
+        return now  # (drawn anew in every frame)
+
+    def draw(self, widget, ctx, snapshot, now):
+        ctx.keep_moving()
+        with open(os.environ["LP_TEST_PROGRESS"], "a", encoding="utf-8") as kept:
+            kept.write(f"{now!r} {ctx.progress(now)!r}\\n")
+        return Image.new("RGBA", (widget["w"], widget["h"]), (255, 255, 255, 255))
+"""
+
+
+def test_a_plugins_progress_rises_between_two_readings_as_the_apps_own_graphs_scroll(
+    plugin_folder, isolated_home
+):
+    """``context.progress(now)`` of a plugin's widget in a moving theme says how far the frame
+    is from the last reading to the next, as the renderer's own graphs take it: over the
+    frames between two readings it rises from near 0 toward 1 (it is not 1 in every frame)."""
+    plugin_folder(SCROLLING, {"libre_panel.widgets": {"demo.scroll": "Scroll"}})
+    data = theme_data(None, [{"type": "demo.scroll", "id": "scroll", "x": 10, "y": 10}])
+    data["refresh_ms"] = 2000
+    folder = isolated_home / "themes" / "scrolling"
+    folder.mkdir(parents=True)
+    (folder / "theme.json").write_text(json.dumps(data), encoding="utf-8")
+    (isolated_home / "config.toml").write_text(
+        'theme = "scrolling"\nfps = 10\n[device]\ndriver = "virtual"\noutput = "panel.png"\n',
+        encoding="utf-8",
+    )
+    kept = isolated_home / "progress.txt"
+    env = {**os.environ, "LIBRE_PANEL_HOME": str(isolated_home), "LIBRE_PANEL_DATA": str(DATA),
+           **_libraries(), **HOST, "LP_TEST_PROGRESS": str(kept)}  # fmt: skip
+    with subprocess.Popen([str(_program()), "run"], env=env, stderr=subprocess.PIPE,
+                          encoding="utf-8") as program:  # fmt: skip
+        err = _drain(program.stderr)
+        try:
+            until = time.monotonic() + HOST_S
+            while time.monotonic() < until and (
+                not kept.exists() or len(kept.read_text("utf-8").splitlines()) < 60
+            ):
+                time.sleep(0.05)
+        finally:
+            said = _ended(program, err)
+    pairs = [tuple(map(float, line.split())) for line in kept.read_text("utf-8").splitlines()]
+    assert len(pairs) >= 60, said
+    values = [progress for _, progress in pairs]
+    print(" ".join(f"{value:.2f}" for value in values))  # (shown where the test fails)
+    assert all(0.0 <= value <= 1.0 for value in values), values
+    assert not all(value == 1.0 for value in values), values
+    # (between two readings, two seconds apart at 10 frames a second: it starts near 0 and
+    # rises frame by frame toward 1; each new reading starts it again)
+    steps = [b - a for a, b in zip(values, values[1:], strict=False)]
+    assert min(values) < 0.2 and max(values) > 0.8, values
+    assert sum(0.0 < step < 0.2 for step in steps) >= 30, values
+    assert sum(step < -0.5 for step in steps) >= 2, values
+
+
 def test_the_editor_is_told_the_plugins_parts_as_drawings_py_tells_them(
     plugin_folder, isolated_home
 ):

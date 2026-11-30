@@ -457,12 +457,10 @@ function processName(row) {
   const many = row.count > 1 ? ` ×${row.count}` : "";
   const names = {
     main: () => t("Main process"),
-    panel: () => (row.panel ? t("Panel {n}", { n: row.panel }) : t("A panel's process")),
     engine: () => t("Libre Panel's engine"),
     ffmpeg: () => (row.panel ? t("Video of panel {n} (ffmpeg)", { n: row.panel }) : t("Video (ffmpeg)")),
     presentmon: () => t("Frame rates (PresentMon)"),
     window: () => t("Window"),
-    pictures: () => t("The app's pictures"),
     webview: () => t("Browser engine of the window"),
     service: () => t("Sensor service"),
   };

@@ -146,8 +146,8 @@ LOAD = {
     "processes": [
         {"role": "main", "panel": None, "name": "", "count": 1, "cpu_core": 25.0, "cpu_pc": 3.12,
          "private": 150 * MB, "rss": 200 * MB, "label": "main process"},
-        {"role": "panel", "panel": 2, "name": "", "count": 1, "cpu_core": 10.0, "cpu_pc": 1.25,
-         "private": 70 * MB, "rss": 90 * MB, "label": "panel 2"},
+        {"role": "engine", "panel": None, "name": "", "count": 1, "cpu_core": 10.0,
+         "cpu_pc": 1.25, "private": 70 * MB, "rss": 90 * MB, "label": "engine"},
         {"role": "ffmpeg", "panel": 2, "name": "", "count": 1, "cpu_core": 4.0, "cpu_pc": 0.5,
          "private": 30 * MB, "rss": 40 * MB, "label": "ffmpeg (panel 2)"},
         {"role": "webview", "panel": None, "name": "", "count": 2, "cpu_core": 0.0, "cpu_pc": 0.0,
@@ -223,7 +223,7 @@ def test_the_load_card_shows_what_libre_panel_costs_and_copies_it_as_text(app_ur
         expect(rows.nth(0)).to_contain_text("25.0 %")
         expect(rows.nth(0).locator('[data-load="private"]')).to_have_text("150 MB")
         expect(rows.nth(0).locator('[data-load="rss"]')).to_have_text("200 MB")
-        expect(rows.nth(1)).to_contain_text("Panel 2")
+        expect(rows.nth(1)).to_contain_text("Libre Panel's engine")
         expect(rows.nth(2)).to_contain_text("Video of panel 2 (ffmpeg)")
         expect(rows.nth(3)).to_contain_text("Browser engine of the window ×2")
         expect(rows.nth(4)).to_contain_text("Sensor service")

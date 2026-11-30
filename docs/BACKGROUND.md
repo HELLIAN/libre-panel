@@ -146,7 +146,7 @@ page (below).
 | **Drawing** | the median time to draw a frame, and the slowest of the last 120. It has to stay below the time one frame has (20 ms at 50 fps) |
 | **Data rate** | what goes to the panel, in KB/s (1 KB = 1000 bytes); not shown for the PNG file |
 | **Video** | video mode only: pictures (blocks) sent per second, the deepest queue the panel reported (it holds five, and the driver waits above two), how often the driver waited for room, and how many pictures it threw away unsent when the stream restarted |
-| **Faults** | since the panel loop started: errors on the panel's link that made the driver reconnect, and restarts of the panel to clear a hung video decoder (restarts of ffmpeg stay 0: Libre Panel's engine makes the video) |
+| **Faults** | since the panel loop started: errors on the panel's link that made the driver reconnect, and restarts of the panel to clear a hung video decoder, together and each on its own |
 
 Measuring costs next to nothing: the main loop keeps a ring of drawing times
 and counts, and makes the numbers once a second; nothing waits for it.

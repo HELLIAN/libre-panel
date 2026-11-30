@@ -88,6 +88,7 @@ real_elevated = rights.elevated  # (conftest.py replaces it for the tests; this 
 
 
 def test_root_and_an_administrator_are_elevated(monkeypatch):
+    monkeypatch.delenv("LP_TEST_RIGHTS", raising=False)
     monkeypatch.setattr(rights.sys, "platform", "linux")
     monkeypatch.setattr(rights.os, "geteuid", lambda: 0, raising=False)
     assert real_elevated() is True
@@ -100,3 +101,21 @@ def test_root_and_an_administrator_are_elevated(monkeypatch):
     for answer in (True, False):
         monkeypatch.setattr(rights, "is_admin", lambda answer=answer: answer)
         assert real_elevated() is answer
+
+
+def test_the_tests_rights_only_ever_hold_back_more(monkeypatch):
+    """LP_TEST_RIGHTS, which the Rust app's tests give it and its plugin host inherits:
+    "admin" is with the highest rights, whoever runs the tests. "user" does not take them
+    away here: a variable of the user's environment must not turn off what is held back."""
+    monkeypatch.setattr(rights.sys, "platform", "linux")
+    for euid in (0, 1000):
+        monkeypatch.setattr(rights.os, "geteuid", lambda euid=euid: euid, raising=False)
+        monkeypatch.setenv("LP_TEST_RIGHTS", "admin")
+        assert real_elevated() is True
+        for told in ("user", "", "Admin"):
+            monkeypatch.setenv("LP_TEST_RIGHTS", told)
+            assert real_elevated() is (euid == 0), (told, euid)
+    monkeypatch.setattr(rights.sys, "platform", "win32")
+    monkeypatch.setattr(rights, "is_admin", lambda: True)
+    monkeypatch.setenv("LP_TEST_RIGHTS", "user")
+    assert real_elevated() is True

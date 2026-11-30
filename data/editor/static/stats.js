@@ -61,15 +61,14 @@ export function describeStats(stats, t) {
     });
   }
 
-  const faults = stats.usb_errors + stats.panel_restarts + stats.ffmpeg_restarts;
+  const faults = stats.usb_errors + stats.panel_restarts;
   rows.push({
     id: "faults",
     label: t("Faults"),
     value: faults ? t("{n} so far", { n: faults }) : t("none"),
-    note: t("USB errors {usb}, panel restarts {panel}, ffmpeg restarts {ffmpeg}", {
+    note: t("USB errors {usb}, panel restarts {panel}", {
       usb: stats.usb_errors,
       panel: stats.panel_restarts,
-      ffmpeg: stats.ffmpeg_restarts,
     }),
     level: faults ? "warn" : "",
   });

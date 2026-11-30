@@ -1221,6 +1221,25 @@ pub struct PluginDisplay {
     closed: bool,
 }
 
+/// The plugin folders the host did not load because Libre Panel runs with the highest rights
+/// and others may change them (loader.py's `held_back`, which the host says in its hello);
+/// none where no folder is installed.
+pub fn held_back(settings: &Path) -> Vec<String> {
+    if folders(settings).is_empty() {
+        return Vec::new(); // (no host to start for it)
+    }
+    match shared(settings) {
+        Some(Ok(host)) => match host.hello.get("held_back") {
+            Some(Value::List(names)) => names
+                .iter()
+                .filter_map(|name| name.as_str().map(str::to_string))
+                .collect(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    }
+}
+
 /// The display drivers the plugins bring, by name (none without plugins).
 pub fn driver_names(settings: &Path) -> Vec<String> {
     match shared(settings) {
@@ -1648,7 +1667,11 @@ impl PluginDrawing {
         timing.insert("now".into(), Value::Float(frame.now));
         timing.insert("fps".into(), Value::Float(frame.fps));
         timing.insert("continuous".into(), Value::Bool(frame.continuous));
-        timing.insert("progress".into(), Value::Float(frame.progress));
+        let (at, interval) = frame.sample;
+        timing.insert(
+            "sample".into(),
+            Value::List(vec![Value::Float(at), Value::Float(interval)]),
+        );
         fields.insert("frame".into(), Value::Dict(timing));
         let told = snapshot_dict(snapshot);
         let mut last = self.snapshot.borrow_mut();

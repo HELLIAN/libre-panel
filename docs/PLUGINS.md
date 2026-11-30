@@ -45,15 +45,15 @@ which have no pip: copy the plugin into the settings folder,
 <settings>/plugins/myplugin/my_plugin/__init__.py
 ```
 
-(`libre-panel config path` shows the settings folder.) Libre Panel never
+(`libre-panel config path` shows the path of config.toml, which lies in the settings
+folder.) Libre Panel never
 downloads or installs code itself, and the editor cannot either: plugins are
 code you chose to install.
 
 While Libre Panel runs with administrator rights (Windows) or as root, it loads no
 plugin folders from a place that programs without those rights may change, as the
-settings folder in your profile is: they would get the rights through it. The log names the
-plugins it held back (Settings → Overview names only the programs it held back). A plugin
-installed with pip is loaded as before.
+settings folder in your profile is: they would get the rights through it. Settings → Overview
+and the log name the plugins it held back. A plugin installed with pip is loaded as before.
 
 ## Writing a plugin
 
@@ -283,6 +283,9 @@ do. Their names cannot be used by a plugin.
 | `memory` | keeps minutes, games and the cooling state in a database on this PC, and shows a round report after a game |
 | `cooling` | checks the fan curves of FanControl against what the PC did and says what to change; answers an editor page or a script, reads only |
 | `downloads` | notes what is downloading (Steam's games and updates, a browser's part files) with progress, speed and time left, as a state for a download card |
+| `agents` | what the AI coding agents on this PC do (from their hooks and status line, and their plan's usage) and a model server of your own, as the readings `ai.*` |
+| `lightring` | the light ring of Lian Li's Universal Screen 8.8": a colour, breathing, a rainbow, a running light, or coloured by a reading |
+| `waveshare` | sends Libre Panel's readings to a Waveshare USB monitor, which draws its theme on its own card (experimental) |
 
 Their options are in the [configuration guide](CONFIGURATION.md#built-in-services).
 They are Rust code in the app (`rust/services/src`), not in the plugin host, and talk
@@ -630,10 +633,9 @@ class Studio(Screen):
   on it. `context.toast` is the toast on the panel and its age, or None: a
   screen can react the moment one begins.
 - `context.continuous` is true in video mode, where every frame reaches the
-  panel; `context.progress(now)` is meant to say how far `now` is from the last
-  reading to the next (0 to 1), but the plugin host is not told the readings'
-  timing yet and gives 1 once `now` is past 1, so a curve moved by it does not
-  scroll between readings.
+  panel; `context.progress(now)` says how far `now` is from the last reading
+  to the next (0 to 1). Move a curve by that part of a sample width and it
+  scrolls between readings.
 - `__init__` also runs for every preview in the editor, which then calls
   `close()`: keep expensive loading in a module-level cache.
 - `prepare()` (optional) is not called: the plugin host has no request for
@@ -954,11 +956,12 @@ await api("curve", { method: "POST", body: { points } });
   Panel runs with administrator rights (`self.context.elevated`, below), as the
   app's own settings do.
 - `kit.js` exports `api`, `loadTexts`, `t`, `language`, `el`, `field`,
-  `button`, `setStatus` and `withToken`. An `<img>` cannot send the token in a
-  header; `img.src = withToken("/api/plugins/<id>/picture")` puts it in the
-  address, which the server accepts for the `GET` routes of a page (and for
-  nothing else). A page that does not use `kit.js` imports `authHeaders()` from
-  `/static/token.js` for its own `fetch` calls. `editor.css` gives the page
+  `button`, `setStatus`, `withToken` and `authHeaders`. An `<img>` cannot send
+  the token in a header; `img.src = withToken("/api/plugins/<id>/picture")` puts
+  it in the address, which the server accepts for the `GET` routes of a page
+  (and for nothing else). `authHeaders()` gives the headers with the token for a
+  page's own `fetch` calls (`fetch(url, { headers: authHeaders() })`); a page
+  that does not use `kit.js` imports it from `/static/token.js`. `editor.css` gives the page
   Libre Panel's dark colours and controls.
 
 `self.context` gives what the page may need from the running app. Only the

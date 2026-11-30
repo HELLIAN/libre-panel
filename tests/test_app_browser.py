@@ -3874,7 +3874,8 @@ def test_the_control_pages_numbers_are_judged_against_what_the_panel_should_mana
     assert rows(render_ms=25.0)["render"][1] == "warn"  # more than the 20 ms a frame has
     assert rows(render_ms=25.0, streaming=False)["render"][1] == ""
     assert rows(drops=1)["video"][1] == "warn" and rows(max_depth=4)["video"][1] == "warn"
-    assert rows(usb_errors=1, ffmpeg_restarts=2)["faults"] == ["3 so far", "warn"]
+    assert rows(usb_errors=1, panel_restarts=2)["faults"] == ["3 so far", "warn"]
+    assert rows(ffmpeg_restarts=2)["faults"] == ["none", ""]  # (always 0: nothing counts it)
     plain = rows(kbps=None, blocks_per_s=None, max_depth=None, waits=None, drops=None)
     assert set(plain) == {"fps", "render", "faults"}  # what nobody counted is not shown
     assert page.evaluate(STATS, {}) == {}  # no numbers: nothing to show
@@ -3896,7 +3897,8 @@ def test_lives_numbers_are_judged_against_what_the_panel_should_manage(page):
     assert tiles(render_ms=25.0)["draw"][1] == "warn"  # more than the 20 ms a frame has
     assert tiles(render_ms=25.0, streaming=False)["draw"][1] == ""
     assert tiles(drops=1)["queue"][1] == "warn" and tiles(max_depth=4)["queue"][1] == "warn"
-    assert tiles(usb_errors=1, ffmpeg_restarts=2)["faults"] == ["3", "warn"]
+    assert tiles(usb_errors=1, panel_restarts=2)["faults"] == ["3", "warn"]
+    assert tiles(ffmpeg_restarts=2)["faults"] == ["0", "ok"]  # (always 0: nothing counts it)
     plain = tiles(kbps=None, blocks_per_s=None, max_depth=None, waits=None, drops=None)
     assert plain["data"][0] == "–" and plain["queue"][0] == "–"  # what nobody counted
     assert page.evaluate(TILES, {}) == {

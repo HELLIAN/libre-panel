@@ -2171,12 +2171,6 @@ impl Renderer {
         name.to_string()
     }
 
-    /// How far `now` is from the last reading to the next, 0 to 1 (Renderer.progress).
-    pub fn progress(&self, now: f64) -> f64 {
-        let (at, interval) = self.sample;
-        ((now - at) / interval).clamp(0.0, 1.0)
-    }
-
     /// The name of the theme's screen ("" for none).
     fn screen_name(&self) -> String {
         self.theme
@@ -2192,7 +2186,7 @@ impl Renderer {
             now: self.at,
             fps: self.fps,
             continuous: self.continuous,
-            progress: self.progress(self.at),
+            sample: self.sample,
             shown: self.shown.clone(),
             toast: self.toast.clone(),
         }

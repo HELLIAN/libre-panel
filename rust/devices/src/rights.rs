@@ -17,14 +17,55 @@
 use std::path::{Path, PathBuf};
 
 /// Whether this program runs with administrator rights (Windows) or as root (elsewhere).
-/// LP_TEST_RIGHTS is the tests' own: "user" as an ordinary user whoever runs them (a CI
-/// runner on Windows is an administrator, a container is root), "admin" with the highest.
+/// LP_TEST_RIGHTS is the tests' own: "admin" with the highest rights whoever runs them, and
+/// "user" as an ordinary user (a CI runner on Windows is an administrator, a container is
+/// root) where [`lowered`] lets it count.
 pub fn elevated() -> bool {
-    match std::env::var("LP_TEST_RIGHTS").as_deref() {
-        Ok("user") => return false,
-        Ok("admin") => return true,
-        _ => {}
+    let said = std::env::var("LP_TEST_RIGHTS").ok();
+    lowered(said.as_deref(), installed_for_all).unwrap_or_else(really_elevated)
+}
+
+/// What LP_TEST_RIGHTS makes of the rights: Some(true) for "admin" (that only holds back
+/// more), Some(false) for "user" unless the program is `installed` where only administrators
+/// may write; None: as the system says.
+///
+/// "user" turns off everything this file holds back, so it must be of no use to a program
+/// without the rights. On Windows a start with the highest rights takes the user's
+/// environment (HKCU\Environment, which every program of theirs may write): a variable set
+/// there would let a plugin folder or a named program of the profile run with the rights at
+/// the next elevated start. So a Libre Panel installed in Program Files (the setup for all
+/// users) does not listen to it. Where the program lies in a folder its user may write (a
+/// build's folder, as the tests run it, a download unpacked into the profile), who can set
+/// the variable can replace the program, and it changes nothing.
+fn lowered(said: Option<&str>, installed: impl FnOnce() -> bool) -> Option<bool> {
+    match said {
+        Some("admin") => Some(true),
+        Some("user") if !installed() => Some(false),
+        _ => None,
     }
+}
+
+/// Whether the program lies in one of the machine's folders that only administrators may
+/// change (Windows: Program Files and Windows; a program whose place is not known counts as
+/// installed). Elsewhere never: root's environment is root's (sudo and pkexec do not pass a
+/// user's variables on).
+fn installed_for_all() -> bool {
+    #[cfg(windows)]
+    {
+        let folder = std::env::current_exe()
+            .ok()
+            .and_then(|program| std::fs::canonicalize(program).ok())
+            .and_then(|program| program.parent().map(Path::to_path_buf));
+        folder.is_none_or(|folder| inside(&folder, &machine_folders()))
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// What the system says of this program's rights.
+fn really_elevated() -> bool {
     #[cfg(windows)]
     {
         // SAFETY: a call without arguments.
@@ -70,6 +111,18 @@ fn machine_text(key: &str, name: &str) -> Option<String> {
 /// protected_folders: Windows: the folders only administrators may change, the program's own
 /// among them.
 pub fn protected_folders() -> Vec<PathBuf> {
+    let mut folders = machine_folders();
+    if let Some(own) = program_folder() {
+        folders.push(own.join("tools"));
+        folders.push(own);
+    }
+    folders
+}
+
+/// Windows: the machine's own folders that only administrators may change (Program Files and
+/// Windows); none elsewhere.
+fn machine_folders() -> Vec<PathBuf> {
+    #[allow(unused_mut)]
     let mut folders: Vec<PathBuf> = Vec::new();
     #[cfg(windows)]
     {
@@ -85,10 +138,6 @@ pub fn protected_folders() -> Vec<PathBuf> {
         ] {
             folders.extend(machine_text(key, name).map(PathBuf::from));
         }
-    }
-    if let Some(own) = program_folder() {
-        folders.push(own.join("tools"));
-        folders.push(own);
     }
     folders
 }
@@ -216,6 +265,39 @@ pub fn which(name: &str, passed: &mut Vec<PathBuf>) -> Option<PathBuf> {
         passed.push(found);
     }
     None
+}
+
+#[cfg(test)]
+mod switch_tests {
+    use super::*;
+
+    #[test]
+    fn the_tests_switch_never_lowers_the_rights_of_an_installed_program() {
+        // "admin" holds back more: always; "user" holds back nothing: only where whoever sets
+        // it could replace the program as well
+        for installed in [true, false] {
+            assert_eq!(lowered(Some("admin"), || installed), Some(true));
+            assert_eq!(lowered(None, || installed), None);
+            assert_eq!(lowered(Some(""), || installed), None);
+            assert_eq!(lowered(Some("User"), || installed), None);
+        }
+        assert_eq!(lowered(Some("user"), || false), Some(false));
+        assert_eq!(lowered(Some("user"), || true), None);
+    }
+
+    #[test]
+    fn a_build_is_not_installed_and_program_files_is() {
+        // (the tests' own program lies in the build's folder)
+        assert!(!installed_for_all());
+        if cfg!(windows) {
+            let machine = machine_folders();
+            let first = std::fs::canonicalize(&machine[0]).expect("Program Files");
+            assert!(inside(&first.join("Libre Panel"), &machine));
+            assert!(!inside(&std::env::temp_dir(), &machine));
+        } else {
+            assert!(machine_folders().is_empty());
+        }
+    }
 }
 
 #[cfg(all(test, unix))]

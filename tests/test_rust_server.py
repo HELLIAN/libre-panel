@@ -2135,6 +2135,50 @@ def test_the_ffmpeg_named_in_the_settings_is_the_one_looked_for(tmp_path: Path) 
     assert [told[2][field] for field in fields] == [True, str(instead), "", stale]
 
 
+def test_a_plugin_held_back_from_the_highest_rights_is_named_in_the_system(
+    plugin_folder: Any, isolated_home: Path
+) -> None:
+    """/api/system's `held_back.plugins`: with the highest rights (LP_TEST_RIGHTS=admin) the
+    plugin folders the plugin host did not load, because others may change where they lie,
+    by name, as its log names them (Settings → Overview names each); without those rights
+    none."""
+    from plugin_parts import SENSOR, SENSOR_PARTS
+    from test_rust_plugins import HOST
+
+    name = plugin_folder(SENSOR, SENSOR_PARTS)
+    (isolated_home / "plugins").chmod(0o777)  # (anyone may put a plugin there)
+    (isolated_home / "config.toml").write_text("[sensors]\nproviders = []\n", encoding="utf-8")
+
+    host = {key: value for key, value in HOST.items() if key != "LIBRE_PANEL_PLUGIN_TRACE"}
+
+    def held_back(rights: str) -> Any:
+        env = {**os.environ, "LIBRE_PANEL_HOME": str(isolated_home), "LP_TEST_RIGHTS": rights,
+               "LIBRE_PANEL_DATA": str(DATA), "TZ": "UTC", **_libraries(), **host}  # fmt: skip
+        command = [str(_program()), "editor", "--port", "0"]
+        pipe = subprocess.PIPE
+        with subprocess.Popen(command, env=env, stdout=pipe, stderr=pipe,
+                              encoding="utf-8") as ours:  # fmt: skip
+            try:
+                assert ours.stdout is not None
+                address = ours.stdout.readline().split(" running at ")[1].split()[0]
+                port, token = int(address.split(":")[2].split("/")[0]), address.split("#token=")[1]
+                request = _get("/api/system", WITH).replace("{host}", f"127.0.0.1:{port}")
+                status, _, body = _asked(port, request.replace("{token}", token).encode(),
+                                         wait=300)  # fmt: skip
+                assert status == "HTTP/1.0 200 OK", (status, body[:300])
+            finally:
+                ours.send_signal(signal.SIGINT) if os.name == "posix" else ours.terminate()
+                said = ours.communicate(timeout=30)[1]
+        return json.loads(body)["held_back"], said
+
+    told, said = held_back("admin")
+    assert told["plugins"] == [name], said
+    assert f"loads no plugin folder from {isolated_home / 'plugins'}" in said, said
+    told, said = held_back("user")
+    assert told["plugins"] == [], said
+    (isolated_home / "plugins").chmod(0o755)
+
+
 def test_the_readings_and_the_sensors_are_told_as_server_py_tells_them(servers: Any) -> None:
     """The readings for the app's pickers (all of them, or those asked for, with the history
     of some) and every key a theme can show: the demo's where the computer gives none, each

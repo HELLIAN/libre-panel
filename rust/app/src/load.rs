@@ -611,8 +611,6 @@ fn role_of(name: &str, cmdline: &[String], pid: u32, window: Option<u32>) -> &'s
 fn label_of(role: &str, panel: Option<i64>, name: &str) -> String {
     match role {
         "main" => "main process".into(),
-        "panel" => panel.map_or("panel".into(), |n| format!("panel {n}")),
-        "pictures" => "the app's pictures".into(),
         "engine" => "engine".into(),
         "ffmpeg" => panel.map_or("ffmpeg".into(), |n| format!("ffmpeg (panel {n})")),
         "presentmon" => "PresentMon".into(),
@@ -627,15 +625,13 @@ fn label_of(role: &str, panel: Option<i64>, name: &str) -> String {
 fn order_of(role: &str) -> u8 {
     match role {
         "main" => 0,
-        "panel" => 1,
-        "engine" => 2,
-        "ffmpeg" => 3,
-        "presentmon" => 4,
-        "window" => 5,
-        "pictures" => 6,
-        "webview" => 7,
-        "service" => 8,
-        _ => 9,
+        "engine" => 1,
+        "ffmpeg" => 2,
+        "presentmon" => 3,
+        "window" => 4,
+        "webview" => 5,
+        "service" => 6,
+        _ => 7,
     }
 }
 

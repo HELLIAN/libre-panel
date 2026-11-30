@@ -1457,7 +1457,7 @@ impl Settings<'_> {
             ("program", Value::Str(program)),
             ("risky", Value::Bool(risky)),
             // what this run, with the highest rights, does not load or start (rights.py)
-            ("held_back", held_back(&config)),
+            ("held_back", held_back(&config, &self.home.settings)),
             (
                 "language",
                 dict([
@@ -1904,9 +1904,10 @@ fn maybe_panels() -> Vec<Value> {
 
 /// `{plugins, programs}`: the plugin folders not loaded and the settings whose program is
 /// not started because Libre Panel runs with the highest rights; empty without them.
-fn held_back(config: &Config) -> Value {
-    let mut programs = Vec::new();
+fn held_back(config: &Config, settings: &Path) -> Value {
+    let (mut plugins, mut programs) = (Vec::new(), Vec::new());
     if lp_devices::rights::elevated() {
+        plugins = crate::plugins::held_back(settings);
         let option = |source: &str, key: &str| {
             let table = config.sensors.options.get(source);
             match table.and_then(|table| table.get(key)) {
@@ -1926,10 +1927,7 @@ fn held_back(config: &Config) -> Value {
             }
         }
     }
-    dict([
-        ("plugins", Value::List(Vec::new())),
-        ("programs", texts(&programs)),
-    ])
+    dict([("plugins", texts(&plugins)), ("programs", texts(&programs))])
 }
 
 /// Path.expanduser: `~` at the start as the user's folder.

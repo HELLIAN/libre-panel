@@ -52,7 +52,13 @@ def is_admin() -> bool:
 
 
 def elevated() -> bool:
-    """Whether this program runs with administrator rights (Windows) or as root (elsewhere)."""
+    """Whether this program runs with administrator rights (Windows) or as root (elsewhere).
+    LP_TEST_RIGHTS=admin is the tests' own, as the Rust app's (lp_devices::rights), whose
+    plugin host this is: with the highest rights, whoever runs them. That only holds back
+    more. Nothing in the environment says the opposite here: on Windows a start with the
+    highest rights takes the user's environment, which every program of theirs may write."""
+    if os.environ.get("LP_TEST_RIGHTS") == "admin":
+        return True
     if sys.platform == "win32":
         return is_admin()
     geteuid = getattr(os, "geteuid", None)

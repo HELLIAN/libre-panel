@@ -113,6 +113,23 @@
   0.9.0. With it on, the panel's theme takes the colours, background, fonts and module frames
   of the theme panel 1 shows, and follows when panel 1 shows another theme or its theme is
   saved anew in Design; what is where and the pictures stay its own.
+- **With administrator rights, a variable of the tests no longer switches the protection
+  off.** Started with administrator rights, Libre Panel loads plugins and starts programs
+  only from folders that only administrators may change. Since 0.9.5 a variable meant for
+  the app's own tests (`LP_TEST_RIGHTS=user`) made it behave as if it had no such rights, and
+  a program of yours without the rights could have set it for your next elevated start. A
+  Libre Panel installed for all users (in Program Files) no longer listens to it, and the
+  plugin host never does. Without administrator rights nothing changes.
+- **A plugin's graph scrolls between readings.** `context.progress(now)` told a plugin's
+  widget or screen 1 at every frame, because the app did not tell the plugin host when the
+  last reading came. It now gives what the app's own graphs move by, from 0 to 1 between two
+  readings.
+- **Settings → Overview names the plugins held back.** With administrator rights the plugin
+  host does not load plugin folders that others may change; only the log said which. The
+  Overview now names each, as it names the programs it does not start.
+- The load card and the status page no longer keep places for what the app no longer has: a
+  process of its own for each further panel and for the pictures, and restarts of FFmpeg (the
+  *Faults* tile counts the errors on the panel's link and the panel's restarts).
 
 ## 0.9.7 — 2026-11-28
 
