@@ -6,7 +6,7 @@
 ],
 "test_a_calendar_s_dot_as_python_rounds_its_side": [
 [
-"2504f788b87e"
+"4eeaf39e1343"
 ]
 ],
 "test_a_clock_s_digits_at_the_edges_of_their_time_as_python_shows_them": [
@@ -112,7 +112,7 @@
 ],
 "test_a_lit_text_s_light_in_float32_as_numpy_works_it_out": [
 [
-"93a4498a7e69"
+"3f116c2d85a1"
 ]
 ],
 "test_a_moon_too_large_is_left_out_and_the_rest_of_its_frame_drawn": [
@@ -155,7 +155,7 @@
 ],
 "test_a_screen_no_plugin_draws_leaves_the_widgets_drawn_and_says_so": [
 [
-"9c0383f9cc59"
+"544030e2fdd5"
 ]
 ],
 "test_a_value_off_the_panel_a_moment_glides_on_or_starts_anew_as_python_shows_it": [
@@ -165,7 +165,7 @@
 ],
 "test_a_widget_with_a_number_a_float_does_not_hold_is_left_out_of_its_frame": [
 [
-"dbc0d3890cb3"
+"426939697f35"
 ]
 ],
 "test_agents_signs_at_the_edges_of_their_steps_as_python_draws_them": [
@@ -175,7 +175,7 @@
 ],
 "test_agents_signs_that_move_as_python_draws_them": [
 [
-"d17d869478b0"
+"c24cb17782f0"
 ]
 ],
 "test_an_animation_at_its_frames_ends_at_any_speed_and_back_in_time": [
@@ -260,17 +260,17 @@
 ],
 "test_clocks_of_no_zone_warn_as_python_warns": [
 [
-"48bf8b2b3d68"
+"e8e7df1b4e40"
 ]
 ],
 "test_clocks_whose_digits_roll_or_fade_as_python_shows_them": [
 [
-"5bc8b412c559"
+"9ae7d9bbe995"
 ]
 ],
 "test_clocks_whose_second_hand_glides_or_goes_round_as_python_draws_them": [
 [
-"af3fade36d3e"
+"68e6944e8b74"
 ]
 ],
 "test_clocks_whose_second_hand_moves_with_their_glow_and_shadow_within_a_level": [
@@ -300,7 +300,7 @@
 ],
 "test_downloads_frame_after_frame_as_python_keeps_them": [
 [
-"1f58d79588b6"
+"d477be7ec79a"
 ]
 ],
 "test_downloads_read_as_download_py_reads_them": [
@@ -310,7 +310,7 @@
 ],
 "test_downloads_whose_light_runs_frame_after_frame_as_python_draws_them": [
 [
-"819d7497c2c6"
+"9f352617b982"
 ]
 ],
 "test_each_finish_as_python_draws_it": [
@@ -967,7 +967,7 @@
 "5682d2a7cc01",
 "61e87d66213f",
 "16b43e69359d",
-"4f1bc10ace38",
+"9ed03cc7a8cc",
 "e9974f4d8cff",
 "90a55c1ea21a",
 "6b10e706e66c",
@@ -1002,7 +1002,7 @@
 "7fdf018f6061",
 "9a6c3625a00c",
 "e18dd61d3fca",
-"47fa25ebde24",
+"04f148b49c06",
 "5b8f0c3d84a2",
 "a56dae388421",
 "edc53516fe38",
@@ -1090,7 +1090,7 @@
 "97f1dfa7e4a0",
 "d523117fbc3b",
 "ef083c85ebf2",
-"f46a7fda22dd",
+"267ae0abd022",
 "ccdb0cd99281",
 "c0963bbd8ae8",
 "cbb9a4c7fc4a",
@@ -1159,7 +1159,7 @@
 "88184314d6e8",
 "fa382e549746",
 "e6f8a84e0093",
-"6d6f2b651492",
+"292c94289c99",
 "dfcf4f674f9c",
 "e58a4d4db4ab",
 "1f4430a03323",
@@ -1195,12 +1195,12 @@
 ],
 "test_fans_in_what_the_person_chose_as_python_draws_them": [
 [
-"2391b3ae21a7"
+"17a8f4abc6be"
 ]
 ],
 "test_fans_in_what_the_person_chose_turning_as_python_turns_them": [
 [
-"4dafd134888d"
+"1421b46c3f5b"
 ]
 ],
 "test_fans_on_one_beat_through_pauses_and_back_in_time_as_python_turns_them": [
@@ -1220,13 +1220,13 @@
 ],
 "test_fans_that_turn_as_python_turns_them": [
 [
-"78a521978016"
+"a90266f6b8a8"
 ]
 ],
 "test_fans_the_engine_lays_are_drawn_here_as_before_where_a_frame_asks": [
 [
-"ee691ffccc4c",
-"dee937f50be7"
+"6b2d14c97678",
+"277edc3b15aa"
 ]
 ],
 "test_fans_with_glow_and_shadow_within_a_level": [
@@ -1236,12 +1236,12 @@
 ],
 "test_frames_of_agents_signs_as_python_draws_them": [
 [
-"90c00ac2f158"
+"a824b9f51a48"
 ]
 ],
 "test_frames_of_analog_clocks_as_python_draws_them": [
 [
-"0b36c11a78cd"
+"9cc4d97990a2"
 ]
 ],
 "test_frames_of_animations_pillow_fails_at_after_their_first_frame": [
@@ -1251,7 +1251,7 @@
 ],
 "test_frames_of_bars_as_python_draws_them": [
 [
-"7d9d15378eed"
+"0a85c952c952"
 ]
 ],
 "test_frames_of_bars_with_glow_within_a_level": [
@@ -1261,24 +1261,24 @@
 ],
 "test_frames_of_calendars_as_python_draws_them": [
 [
-"9793184fe3a2"
+"2ad2d6c16dbe"
 ]
 ],
 "test_frames_of_calendars_in_other_languages_as_python_draws_them": [
 [
-"0ceed1ca22cc"
+"56e8607f6ecc"
 ],
 [
-"def4516a89e0"
+"ea0618e4c54c"
 ],
 [
-"7cbab78aca36"
+"31ab63de3548"
 ],
 [
-"81fb52c9020e"
+"f0c3dfab7505"
 ],
 [
-"9365a81ffe15"
+"a52bba98e7e9"
 ]
 ],
 "test_frames_of_card_slots_as_python_draws_them": [
@@ -1298,12 +1298,12 @@
 ],
 "test_frames_of_clocks_as_python_draws_them": [
 [
-"abe24872e571"
+"ac236e89c57c"
 ]
 ],
 "test_frames_of_clocks_in_german_as_python_draws_them": [
 [
-"e4363777b711"
+"3d7eadf44871"
 ]
 ],
 "test_frames_of_download_modules_as_python_draws_them": [
@@ -1313,22 +1313,22 @@
 ],
 "test_frames_of_downloads_as_python_draws_them": [
 [
-"c09ac457f6cb"
+"25af2a122dc4"
 ]
 ],
 "test_frames_of_facet_bars_as_python_draws_them": [
 [
-"bd7119baf292"
+"4fae2290cecc"
 ]
 ],
 "test_frames_of_facet_gauges_as_python_draws_them": [
 [
-"0d6799314db4"
+"aa522356244f"
 ]
 ],
 "test_frames_of_facet_graphs_as_python_draws_them": [
 [
-"e2c5f0cbc425"
+"68275193f183"
 ]
 ],
 "test_frames_of_facet_graphs_with_glow_within_a_level": [
@@ -1338,17 +1338,17 @@
 ],
 "test_frames_of_fan_lists_as_python_draws_them": [
 [
-"6cdcf6d96fa9"
+"79aaad670b61"
 ]
 ],
 "test_frames_of_fans_as_python_draws_them": [
 [
-"472fa915da68"
+"c5cfd10dcad5"
 ]
 ],
 "test_frames_of_gauges_as_python_draws_them": [
 [
-"361fc9bc0fe0"
+"c3a1d3102f0d"
 ]
 ],
 "test_frames_of_gauges_with_glow_within_a_level": [
@@ -1358,47 +1358,47 @@
 ],
 "test_frames_of_graphs_as_python_draws_them": [
 [
-"e35751e4ca4a"
+"e1bb4f15d63b"
 ]
 ],
 "test_frames_of_icons_as_python_draws_them": [
 [
-"a8b077645400"
+"aac40bc095bb"
 ]
 ],
 "test_frames_of_lettered_texts_as_python_draws_them": [
 [
-"f9ec214482e8"
+"5be9c8a4d35e"
 ]
 ],
 "test_frames_of_lists_as_python_draws_them": [
 [
-"6d87d6d6f8c2"
+"793f61c58c50"
 ]
 ],
 "test_frames_of_lit_bars_within_a_level": [
 [
-"4b9f80569415"
+"9021a31e31ca"
 ]
 ],
 "test_frames_of_lit_gauges_within_a_level": [
 [
-"b1dac3c32976"
+"670ccebc6fae"
 ]
 ],
 "test_frames_of_lit_texts_and_readings_as_python_draws_them": [
 [
-"68301c31f0bb"
+"1348ac8239d4"
 ]
 ],
 "test_frames_of_lit_texts_with_shadows_within_a_level": [
 [
-"dd29210b36e1"
+"31c4f57e8d25"
 ]
 ],
 "test_frames_of_live_pictures_as_python_draws_them": [
 [
-"3e2b63510d1f"
+"4b88870fb34f"
 ]
 ],
 "test_frames_of_metal_lettering_mirroring_the_theme_s_sky": [
@@ -1413,7 +1413,7 @@
 ],
 "test_frames_of_moons_as_python_draws_them": [
 [
-"ba084fd0d163"
+"5ca66caf74b8"
 ]
 ],
 "test_frames_of_pictures_pillow_fails_at_as_python_draws_them": [
@@ -1423,47 +1423,47 @@
 ],
 "test_frames_of_readings_shown_as_texts_as_python_draws_them": [
 [
-"ba348902ffbe"
+"044247524a4a"
 ]
 ],
 "test_frames_of_texts_as_python_draws_them": [
 [
-"8ccfaa172f41"
+"97ea462b295e"
 ]
 ],
 "test_frames_of_texts_that_just_fit_as_python_fits_them": [
 [
-"0a454758eca9"
+"80b9394a7d09"
 ]
 ],
 "test_frames_of_the_earth_as_python_draws_them": [
 [
-"a1f6bb50b35f"
+"7485798251d0"
 ]
 ],
 "test_frames_of_the_sun_s_way_as_python_draws_them": [
 [
-"1db13a701d08"
+"47ca21c45ce6"
 ]
 ],
 "test_frames_of_the_theme_s_pictures_as_python_draws_them": [
 [
-"d918d66971d4"
+"bb60b85b6b0d"
 ]
 ],
 "test_frames_of_the_weather_and_countdowns_as_python_draws_them": [
 [
-"7c76fcd9769c"
+"bba0f8203052"
 ]
 ],
 "test_frames_of_the_weather_and_countdowns_in_german_as_python_draws_them": [
 [
-"626849b6d8f4"
+"fae1375dab64"
 ]
 ],
 "test_frames_of_weather_symbols_as_python_draws_them": [
 [
-"dd50dfcc09b5"
+"57990e16dff4"
 ]
 ],
 "test_frames_with_the_grid_look_as_python_draws_them": [
@@ -1473,12 +1473,12 @@
 ],
 "test_globes_that_turn_as_python_draws_them": [
 [
-"1e69bb861c14"
+"ba5dc652103a"
 ]
 ],
 "test_glowing_graphs_in_video_mode_with_readings_between_samples_within_a_level": [
 [
-"c79d50742283"
+"861b281cc88a"
 ]
 ],
 "test_glowing_graphs_in_video_mode_within_a_level": [
@@ -1498,42 +1498,42 @@
 ],
 "test_graphs_in_video_mode_as_python_draws_them": [
 [
-"9ee2a695b908"
+"7db6d0c827b5"
 ]
 ],
 "test_graphs_in_video_mode_with_readings_between_samples_as_python_draws_them": [
 [
-"d1e0f09532ae"
+"3eebce38eb1d"
 ]
 ],
 "test_graphs_through_points_that_are_no_numbers": [
 [
-"7bf72c58f168"
+"1e7e5453675e"
 ]
 ],
 "test_graphs_whose_own_range_glides_as_python_draws_them": [
 [
-"22c88ccc11f4"
+"93862aeb5a92"
 ]
 ],
 "test_graphs_whose_own_range_glides_with_their_glow_within_a_level": [
 [
-"23148e4ef033"
+"9b484a7f2697"
 ]
 ],
 "test_lists_across_their_widths": [
 [
-"adad9edf164f"
+"3cad185349ab"
 ]
 ],
 "test_lists_that_cannot_be_drawn_are_left_out_warned": [
 [
-"191d4cf5c1bb"
+"d8ad5abb749a"
 ]
 ],
 "test_lists_whose_bars_glide_as_python_draws_them": [
 [
-"b27e3c1f6f69"
+"5cf2fdcee567"
 ]
 ],
 "test_lists_whose_largest_value_fills_their_bars_glide_as_python_draws_them": [
@@ -1548,8 +1548,8 @@
 ],
 "test_lit_bars_the_engine_makes_are_drawn_here_as_before_where_a_frame_asks": [
 [
-"f61a184e6511",
-"3eb7dc52a42c"
+"2f9ed9ba2bb2",
+"4c28a34f443e"
 ]
 ],
 "test_lit_rings_the_engine_makes_are_drawn_here_as_before_where_a_frame_asks": [
@@ -1570,22 +1570,22 @@
 ],
 "test_moons_whose_halo_breathes_as_python_draws_them": [
 [
-"7e52f48a17d2"
+"1b546dc63eda"
 ]
 ],
 "test_moving_frames_of_bars_and_rings_as_python_draws_them": [
 [
-"ed7b7814d7ba"
+"9be1370fb894"
 ]
 ],
 "test_moving_frames_of_lit_bars_and_rings_within_a_level": [
 [
-"110194598e1d"
+"1f8a547f7349"
 ]
 ],
 "test_moving_frames_of_metrics_as_python_draws_them": [
 [
-"1c00aaf78dbf"
+"24d3573f76a5"
 ]
 ],
 "test_moving_light_as_python_draws_it": [
@@ -3231,12 +3231,12 @@
 ],
 "test_pictures_that_move_frame_after_frame_as_python_shows_them[False]": [
 [
-"d7695d360c2f"
+"dfa170369c77"
 ]
 ],
 "test_pictures_that_move_frame_after_frame_as_python_shows_them[True]": [
 [
-"2481ca0f402b"
+"ce78ec7b347a"
 ]
 ],
 "test_points_and_boxes_turned_as_python_turns_them": [
@@ -3279,7 +3279,7 @@
 ],
 "test_slideshows_of_still_pictures_as_python_shows_them": [
 [
-"eaf9eca37ab0"
+"10a4b1b37567"
 ]
 ],
 "test_slideshows_whose_rounds_count_near_a_whole_as_python_counts_them": [
@@ -3934,7 +3934,7 @@
 ],
 "test_turned_lists_whose_text_comes_near_their_bars_as_python_draws_them": [
 [
-"7f1c64c5937a"
+"1fa5c99c9149"
 ]
 ],
 "test_turned_modules_and_card_slots_as_python_draws_them": [
@@ -3944,37 +3944,37 @@
 ],
 "test_turned_widgets_as_python_draws_them[agents]": [
 [
-"65ea07ac5216"
+"ddfcd49e9653"
 ]
 ],
 "test_turned_widgets_as_python_draws_them[analog clocks]": [
 [
-"be64ddcbef5a"
+"0b2f40e9be1d"
 ]
 ],
 "test_turned_widgets_as_python_draws_them[bars]": [
 [
-"f49fab2f54e8"
+"19ca9c9143fb"
 ]
 ],
 "test_turned_widgets_as_python_draws_them[calendars]": [
 [
-"3561461d1bf3"
+"16f510cfd3c6"
 ]
 ],
 "test_turned_widgets_as_python_draws_them[clocks]": [
 [
-"91479a4ca641"
+"a464cd8eb559"
 ]
 ],
 "test_turned_widgets_as_python_draws_them[downloads]": [
 [
-"d0e87cd67712"
+"069666101321"
 ]
 ],
 "test_turned_widgets_as_python_draws_them[fan lists]": [
 [
-"7a8f43d99ddd"
+"6c3f1692f7bd"
 ]
 ],
 "test_turned_widgets_as_python_draws_them[fans]": [
@@ -3984,7 +3984,7 @@
 ],
 "test_turned_widgets_as_python_draws_them[gauges]": [
 [
-"44c02090c7f2"
+"c7bf4f60242e"
 ]
 ],
 "test_turned_widgets_as_python_draws_them[graphs]": [
@@ -3994,42 +3994,42 @@
 ],
 "test_turned_widgets_as_python_draws_them[icons]": [
 [
-"01e7574801b2"
+"943f847d7cf7"
 ]
 ],
 "test_turned_widgets_as_python_draws_them[lettered]": [
 [
-"8c88b8615b87"
+"0a4ff5753cf2"
 ]
 ],
 "test_turned_widgets_as_python_draws_them[lists]": [
 [
-"bfa9c6c7f85b"
+"02e0016bae6a"
 ]
 ],
 "test_turned_widgets_as_python_draws_them[lit]": [
 [
-"1569286b8aed"
+"3bcf1b3cfcb5"
 ]
 ],
 "test_turned_widgets_as_python_draws_them[metrics]": [
 [
-"4869967f7479"
+"4d419bc1f911"
 ]
 ],
 "test_turned_widgets_as_python_draws_them[moons]": [
 [
-"c32b42138e61"
+"fc15c60cb707"
 ]
 ],
 "test_turned_widgets_as_python_draws_them[pictures]": [
 [
-"a35b60c9caff"
+"22d0733c3467"
 ]
 ],
 "test_turned_widgets_as_python_draws_them[sun's ways]": [
 [
-"cbb03ef2c917"
+"d0b4dde68620"
 ]
 ],
 "test_turned_widgets_as_python_draws_them[symbols]": [
@@ -4039,7 +4039,7 @@
 ],
 "test_turned_widgets_as_python_draws_them[texts]": [
 [
-"6e5aa3076fe0"
+"7455c2780d9c"
 ]
 ],
 "test_turned_widgets_as_python_draws_them[theme pictures]": [
@@ -4049,12 +4049,12 @@
 ],
 "test_turned_widgets_as_python_draws_them[weather]": [
 [
-"29c6010e7227"
+"adaff69f2452"
 ]
 ],
 "test_turned_widgets_frame_after_frame_as_python_draws_them": [
 [
-"ef56cd00f60b"
+"35fa55ff6beb"
 ]
 ],
 "test_turning_globes_as_python_turns_them": [
@@ -4064,7 +4064,7 @@
 ],
 "test_weather_symbols_that_move_as_python_draws_them": [
 [
-"98a9164e68a1"
+"90c64c616c9f"
 ]
 ],
 "test_what_a_picture_widget_cannot_show_is_left_out_warned_and_the_rest_drawn": [
@@ -4074,7 +4074,7 @@
 ],
 "test_widgets_left_out_where_their_reading_is_missing_as_python_leaves_them_out": [
 [
-"81ac664d23b7"
+"da54771a28a9"
 ]
 ]
 }
