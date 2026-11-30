@@ -2,7 +2,7 @@
 
 Applies to Thermaltake's 6" LCD of 1480×720, USB `264a:2347`, a HID device (InfoPanel names it
 after the TOUGHLIQUID Ultra). Thermaltake's own program for it is TT RGB Plus. Driver:
-`src/libre_panel/devices/thermaltake.py`.
+`rust/devices/src/thermaltake.rs`.
 
 Source, read in October 2026: [habibrehmansg/infopanel](https://github.com/habibrehmansg/infopanel)
 (GPL-3.0), commit `8a3062d`: `InfoPanel/ThermaltakePanel/ThermaltakeHidDevice.cs`,

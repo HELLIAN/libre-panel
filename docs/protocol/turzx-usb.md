@@ -1,8 +1,9 @@
 # TURZX / Turing V1.x USB protocol
 
-Applies to the USB panels with VID `0x1CBE`: 2.8" round (`0x0028`), 4.6"
-(`0x0046`), 5.2" (`0x0050`), 8" (`0x0080`), 8.8" (`0x0088`), 9.2" (`0x0092`),
-12.3" (`0x0123`).
+Applies to the USB panels with VID `0x1CBE`: 1.6" (`0x0016`), 2.1" round
+(`0x0021`), 2.8" round (`0x0028`), 4.6" (`0x0046`), 5.2" (`0x0050`), 8"
+(`0x0080`), 8.8" (`0x0088`), 9.2" (`0x0092`), 12.3" (`0x0123`), and the Jonsbo
+TF3's pump screen (`0x0035`).
 
 Sources: the GPL-3.0 reference implementation in
 [turing-smart-screen-python](https://github.com/mathoudebine/turing-smart-screen-python)
@@ -58,7 +59,7 @@ send a sync and check the echo (up to three attempts). **verified**
 
 | Id | Meaning | Arguments / notes |
 |---|---|---|
-| 10 | sync / hello | reply `0A C8` + ASCII `turzx_00` **verified** (and bytes that change with every connection on the 9.2"; a 9.2" names itself `turzx_0001_0015` (issue 52), as the 5.2" does at `[8:]`, which jijiechen/turing-monitor reads as its firmware version; Libre Panel logs what follows `turzx_` when it connects) |
+| 10 | sync / hello | reply `0A C8` + ASCII `turzx_00` **verified** (and bytes that change with every connection on the 9.2"; a 9.2" names itself `turzx_0001_0015` (issue 52), as the 5.2" does at `[8:]`, which jijiechen/turing-monitor reads as its firmware version; Libre Panel logs the name from `turzx_` on when it connects) |
 | 14 | brightness | `[8]` = 0–102 (percent × 1.02) |
 | 15 | frame rate | `[8]` = fps; also sets the panel's own playback rate |
 | 17 | H.264 block size | reply 0 on the 9.2" → default 202752 **verified** |
@@ -175,12 +176,14 @@ The overlay must be fully transparent (alpha 0); opaque black hides the video.
 
 ### Encoder
 
-x264, Constrained Baseline, yuv420p, Annex B:
+x264 inside Libre Panel's engine (`engine/src/x264.rs`, `x264_shim.c`), I420
+(4:2:0), Annex B, the profile `[video] profile` names ("auto": high on the 9.2"
+and the 12.3", baseline on the others):
 
 ```
--c:v libx264 -profile:v baseline -preset superfast -tune zerolatency -threads 1
--crf 25 -maxrate 2M -bufsize 2M
--x264-params sliced-threads=0:bframes=0:scenecut=0:keyint=500:min-keyint=500:ipratio=2.0:repeat-headers=1
+preset superfast (`[video] preset`), tune zerolatency, threads=1, sliced-threads=0,
+bframes=0, scenecut=0, keyint=min-keyint=fps × [video] keyframe_s, repeat-headers=1,
+a constant quantizer two below [video] crf; the bit rate's cap is kept by the engine
 ```
 
 - **One slice per picture.** `-tune zerolatency` turns slice threads on; the
@@ -188,13 +191,11 @@ x264, Constrained Baseline, yuv420p, Annex B:
 - **Keyframes every 3–10 s** (keyint = seconds × fps). Each keyframe
   re-quantises static areas; at 1 s and below flat backgrounds visibly pulse.
   `repeat-headers=1` lets the decoder join at any keyframe.
-- ffmpeg rotates (`transpose=1` = PIL's `ROTATE_270`); the stream is
-  bit-identical to rotating before encoding.
-- **How the frames reach ffmpeg.** Libre Panel writes each frame into ffmpeg's
-  stdin as raw video of the theme's size, packed into the pipe by Pillow from
-  ffmpeg's writer thread (no copy of the frame as bytes, the render loop free
-  meanwhile), as `-pix_fmt rgb0`: the four bytes a pixel Pillow keeps, the
-  fourth (the canvas's alpha) left aside, as RGB never showed it.
+- The engine turns each frame into the framebuffer as it converts it (a quarter
+  turn clockwise, ffmpeg's `transpose=1`, PIL's `ROTATE_270`; `engine/src/yuv.rs`).
+- **How the frames reach the engine.** Libre Panel writes each frame through a
+  pipe to its engine as RGB of the theme's size, only the boxes that changed
+  since the frame before, with the time it was drawn for.
 - **Who converts the colours.** Since 0.9.0 Libre Panel's engine, on the
   processor: it turns the parts of a frame that changed into the panel's YUV,
   BT.601 in limited range, or in full range where `[device] video_range` says so
@@ -206,23 +207,19 @@ x264, Constrained Baseline, yuv420p, Annex B:
   processor's (`[video] pixels`); that went with it (the check measured AMD's
   encoder, left to itself, converting with BT.709 and a full-range tag: a
   matrix shift of 27 in Y of green).
-- **Every stream says what it is.** Each encoder is told
-  `-colorspace smpte170m -color_primaries smpte170m -color_trc smpte170m -color_range tv`
-  (`pc` for full range), and on every path, x264 too, the bitstream filter
-  `-bsf:v h264_metadata=video_full_range_flag=0:colour_primaries=6:transfer_characteristics=6:matrix_coefficients=6`
-  (`video_full_range_flag=1` for full range) writes it into the SPS's VUI
-  whatever the encoder wrote there, so a player on the PC shows the stream as
-  the panel does. It changes the VUI only: the same NAL units in the same
-  order (SPS, PPS, SEI, IDR), one slice per picture, SPS and PPS before every
-  keyframe (checked with ffprobe: `color_range tv`/`pc`, `color_space
-  smpte170m`). The engine writes the same into every SPS itself.
+- **Every stream says what it is.** Each encoder is told BT.601 (SMPTE 170M:
+  primaries, transfer and matrix 6) in limited range, or full range, and the
+  engine writes the same into every SPS's VUI itself, whatever the encoder
+  wrote there (`engine/src/h264.rs`), so a player on the PC shows the stream as
+  the panel does. It changes the VUI only: one slice per picture, SPS and PPS
+  before every keyframe.
 - **The range (`[device] video_range`).** The decoder of a panel shows the
   values either as limited range (16-235) or as full range (0-255), whatever
-  the stream says. The 12.3" shows them as full range: its video looked washed
-  out (black grey) in limited range with the processor's and the card's
-  conversion alike, while its stills were right, so its model says
-  `video_range = "full"` and "auto" makes full range for it; the others get
-  limited range.
+  the stream says. The 9.2" and the 12.3" show them as full range: the 12.3"'s
+  video looked washed out (black grey) in limited range with the processor's
+  and the card's conversion alike, while its stills were right, so their models
+  say `video_range = "full"` and "auto" makes full range for them; the others
+  get limited range.
 - **Comparing the range on the panel** (Settings → Panel → *Check the colours*,
   *Is black too light on the panel? Compare*, also from Start's question). The
   panel's decoder applies one fixed matrix to every stream, BT.601, whatever
@@ -240,13 +237,9 @@ x264, Constrained Baseline, yuv420p, Annex B:
   colours away from the panel, the card's way against the processor's, and
   showed that A/B on the panel; with no card converting there is nothing of
   the kind left to measure.)
-- Measured with Arena on the 12.3" (1920×720, 50 fps) and FFmpeg 8.1 on a
-  4-core PC, the CPU time of Libre Panel and ffmpeg together per frame, before
-  and after, in paired runs on a busy machine (its absolute numbers are about
-  twice a quiet one's): with a card's encoder (the part up to the encoder)
-  29.1 → 20.5 ms; with x264 40.9 → 35.5 ms; Intel's (up to its encoder) about
-  2 ms less. ffmpeg's `transpose` turns four bytes a pixel for less than Pillow
-  does (three for more), so ffmpeg turns the frames for every encoder.
+- What Libre Panel's app and engine take together on the 12.3" is measured in
+  the [README](../../README.md#rewritten-in-rust); the engine turns the frames
+  for every encoder.
 - The stream above took about 170–300 KB/s: that is its own rate at the 2M
   cap, not a limit of the link. The link carries far more: 12–16 MB/s of JPEG
   stills were measured on the 9.2" (20 fps of 800 KB frames; sjcsoftware/
@@ -263,21 +256,19 @@ x264, Constrained Baseline, yuv420p, Annex B:
   lags) or half the blocks (25 at least) took longer than 20 ms to send (the
   link lags; a healthy block takes about 1 ms), a step up after 60 s without
   that (a failed step is held off for 10 min, twice as long each time it fails
-  again). Each step starts ffmpeg anew: x264 cannot change its rate on the way.
-- A step does not freeze the picture: the new ffmpeg starts beside the old one, whose
-  pictures go on to the panel until the new one's first (SPS, PPS, keyframe); one without a
-  picture within 3 s is closed and the old one goes on (tried again after a minute).
+  again). Each step goes into the running stream: the encoder takes the new cap
+  without a new start and without a keyframe, and the picture does not freeze.
 - Measured on the 12.3" with a 9.2" beside it (2026-10, Settings → Panel →
   Video experiment, during a game): the 12.3" took every step without the
   sender waiting for room, nothing dropped, no faults, with caps up to 32M
   and streams up to 447 KB/s (AMD's encoder); crf 18 cost 190 KB/s at 21
   fps there and 244 KB/s at 48 fps on the 9.2"; the profiles **main and
   high show**, and so does **h264_amf** (AMD), alone and with high. So the
-  defaults are crf 20, profile high on these two, and AMD's encoder where
-  ffmpeg can start it. The 9.2" at 60 fps (70 told) **cannot**: 55 delivered,
-  the sender waited 65 times. The hardware encoders h264_nvenc and h264_qsv
-  are set to the same (no B-frames, one slice, the keyframe spacing, the
-  cap) and remain an experiment until someone sees them show.
+  defaults are crf 20, profile high on these two, and on Windows the graphics
+  card's encoder where it is AMD's or NVIDIA's (`[video] engine_encoder`). The
+  9.2" at 60 fps (70 told) **cannot**: 55 delivered, the sender waited 65
+  times. Intel's encoder is taken only where `engine_encoder = "card"` asks
+  for it, until someone sees it show.
 - Inside the 12.3" (board `QS400_123inch_V1.1`, 2025-12) sits an Allwinner
   T113-S3 with a custom top mark (eLQFP128, dual Cortex-A7, 128 MB DDR3 in the
   package, SPI flash, USB 2.0 OTG). Its decoder takes H.264 up to 1080p@60, so
@@ -289,9 +280,9 @@ x264, Constrained Baseline, yuv420p, Annex B:
 ### Blocks and flow control
 
 - **One picture per 121 block.** The queue counts blocks: a keyframe cut
-  into three blocks looks like a queue of three. Libre Panel cuts ffmpeg's
-  output at NAL unit boundaries (a picture ends where the next one's first
-  NAL unit begins).
+  into three blocks looks like a queue of three. Libre Panel's engine sends
+  each picture its encoder gives as one block (a picture larger than a block
+  takes several).
 - Block size ≤ 202752 (17 answers 0 = this default).
 - Ask for the depth (122) every second block. Above 2, wait in 30 ms steps
   until it is at most 1 (give up after 1.5 s). The queue is a ring of five
@@ -342,8 +333,8 @@ partition, never written) and an H.264 clip it plays in a loop when the PC's USB
 comes up, until a program streams (the name kept in its settings, `cfg+6`; the
 vendor app's `usr/data/standby.h264`). SPUR II read this from the 8.8"'s firmware
 and measured it on the 9.2". Libre Panel draws both in its own look for the
-panel's size (`render/bootscreen.py`) and writes them on a click
-(`devices/panel_files.py`), with the panel's themes paused first.
+panel's size (`rust/render/src/boot.rs`) and writes them on a click
+(`rust/app/src/start_screen.rs`), with the panel's themes paused first.
 
 File commands share one layout: `[8:12]` the name's length (big endian),
 `[12:16]` the file's length (40 only), `[16:]` the name, relative to the
@@ -360,7 +351,8 @@ application's folder (`usr/data/...`; `/usr/data` fails).
 | 125 | save the settings | `[8:14]` brightness (0–102), start mode (2: the clip `cfg+6` names; 0: as the panel came), 0, rotation, 0, offline (0: dim and stop 10 s after the PC is gone); saved with the clip's name, into `usr/data/app.cfg` |
 
 - **The boot logo** is drawn in the framebuffer's orientation (480×1920 on the
-  9.2", turned as the frames are), JPEG quality 88. The JPEG path draws into a
+  9.2", turned as the frames are), as a JPEG at the finest quality from 95 down
+  to 85 that fits its room (see below). The JPEG path draws into a
   smaller area that leaves about 64 of 1920 px at both short ends as they were and
   does not clear the framebuffer, so nothing is near the ends; they fade to black.
 - **The standby clip** is H.264 baseline with one slice a picture
@@ -432,7 +424,7 @@ write it again before 0.9.1 and does not after it.
 
 ### What goes on a panel
 
-Since 0.9.4 (`devices/panel_files.py`, `rust/app/src/start_screen.rs`):
+Since 0.9.4 (`rust/app/src/start_screen.rs`):
 
 - **Where the files had grown.** Until 0.7.8 a 9.2" got a clip of about 149,000
   bytes and a logo of 48,000 (x264 crf 23, JPEG quality 88). 0.7.9 made them "as

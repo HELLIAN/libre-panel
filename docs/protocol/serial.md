@@ -3,8 +3,9 @@
 Libre Panel's serial drivers follow the protocol implementations of
 [turing-smart-screen-python](https://github.com/mathoudebine/turing-smart-screen-python)
 (`library/lcd/lcd_comm_rev_*.py`, `lcd_comm_weact_*.py`, GPL-3.0), which
-were worked out on the hardware. Nobody has run Libre Panel on these panels
-yet, so they are listed as "unverified" in [HARDWARE.md](../HARDWARE.md).
+were worked out on the hardware. Owners have run Libre Panel on the Turing
+3.5" (rev. A), the Turing 8.8" V0.x (rev. C) and the WeAct 0.96"; the others
+are listed as "unverified" in [HARDWARE.md](../HARDWARE.md).
 `libre-panel doctor` and a report are what changes that.
 
 All of them run at 115200 baud with RTS/CTS flow control and show up as a
@@ -17,11 +18,11 @@ bytes the drivers of the Python app sent, on ports the test scripts.
 
 | Family | Panels | USB id (serial number) | Bitmaps | Brightness | Never sent |
 |---|---|---|---|---|---|
-| rev. A (`turing_rev_a.py`) | Turing 3.5", UsbPCMonitor 3.5"/5"/7" | 1a86:5722 (`USB35INCHIPS…`) | 6-byte command, box packed 10 bits per number; RGB565 little endian | 110: 0 brightest – 255 darkest; 108/109 screen off/on | 101 reset, 102 clear, 103 |
-| rev. B (`turing_rev_b.py`) | XuanFang 3.5", flagship | 1a86:5722 (`2017-2-25`) | 10-byte packets framed by the command; box 16-bit big endian; RGB565 big endian; 50 ms pause after each | 0–255, or only on/off (HELLO says which) | 0xCD backplate LED |
-| rev. C (`turing_rev_c.py`) | Turing 2.1", 5", 8.8" (V0.x) | asleep 1a86:ca21 (`CT21INCH`, `USB7INCH`, `CT88INCH`); awake 0525:a4a7, 1d6b:0121/0106 (`20080411`) | 250-byte blocks; whole frames BGRA, boxes row by row at framebuffer offsets (BGR or BGRA by size and ROM) | 0–255 | RESTART, TURNOFF/TURNON, OPTIONS |
-| rev. D (`kipye_rev_d.py`) | Kipye Qiye 3.5" | 454d:4e41 | box x0, x1, y0, y1 big endian; RGB565 big endian in 64-byte packets (0x50 + 63) | 0–500, sent twice | fill colour, mirrored / upside-down modes |
-| WeAct (`weact.py`) | Display FS V1 3.5", 0.96" | 1a86:fe0c (`AB…` 3.5", `AD…` 0.96") | commands end with 0x0A; box 16-bit little endian; RGB565 little endian | 0–255 with a fade time | fill, sensor reports, release |
+| rev. A (`RevA`) | Turing 3.5", UsbPCMonitor 3.5"/5"/7" | 1a86:5722 (`USB35INCHIPS…`) | 6-byte command, box packed 10 bits per number; RGB565 little endian | 110: 0 brightest – 255 darkest; 108/109 screen off/on | 101 reset, 102 clear, 103 |
+| rev. B (`RevB`) | XuanFang 3.5", flagship | 1a86:5722 (`2017-2-25`) | 10-byte packets framed by the command; box 16-bit big endian; RGB565 big endian; 50 ms pause after each | 0–255, or only on/off (HELLO says which) | 0xCD backplate LED |
+| rev. C (`RevC`) | Turing 2.1", 5", 8.8" (V0.x) | asleep 1a86:ca21 (`CT21INCH`, `USB7INCH`, `CT88INCH`); awake 0525:a4a7, 1d6b:0121/0106 (`20080411`) | 250-byte blocks; whole frames BGRA, boxes row by row at framebuffer offsets (BGR or BGRA by size and ROM) | 0–255 | RESTART, TURNOFF/TURNON, OPTIONS |
+| rev. D (`RevD`) | Kipye Qiye 3.5" | 454d:4e41 | box x0, x1, y0, y1 big endian; RGB565 big endian in 64-byte packets (0x50 + 63) | 0–500, sent twice | fill colour, mirrored / upside-down modes |
+| WeAct (`WeAct`) | Display FS V1 3.5", 0.96" | 1a86:fe0c (`AB…` 3.5", `AD…` 0.96") | commands end with 0x0A; box 16-bit little endian; RGB565 little endian | 0–255 with a fade time | fill, sensor reports, release |
 
 ## Where Libre Panel differs from the reference
 

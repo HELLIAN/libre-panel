@@ -11,7 +11,7 @@ them and matched to the screen; the notes on the BoWei screens of the same vendo
 [codehz/msdisplay](https://github.com/codehz/msdisplay) (`bowei_aio/display.py`, "mode 2"), and
 [emaspa/InfoPanel-linux](https://github.com/emaspa/InfoPanel-linux) (GPL-3.0),
 `docs/VALKYRIE-MC360.md`, on the MC360 (`374a:a021`, 640×480) of the same protocol. Only
-protocol facts were taken. Nothing here was seen on a screen by Libre Panel yet.
+protocol facts were taken. Its owner has run Libre Panel on the screen since 0.9.6 (below).
 
 ## Requests
 

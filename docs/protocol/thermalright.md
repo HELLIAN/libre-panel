@@ -2,7 +2,7 @@
 
 Applies to the Trofeo Vision 6.86" (1280×480, USB `0416:5302`, a HID device) and the
 Trofeo Vision bars, 9.16" (1920×462) and 11.3" (1920×440) (USB `0416:5408`, bulk transfers).
-Thermalright's own program for them is TRCC. Driver: `src/libre_panel/devices/thermalright.py`.
+Thermalright's own program for them is TRCC. Driver: `rust/devices/src/thermalright.rs`.
 
 Sources, read in October 2026:
 
@@ -16,8 +16,8 @@ Sources, read in October 2026:
   `InfoPanel/Services/ThermalrightPanelDeviceTask.cs` (`DoWinUsbTrofeoBulkProtocol`) and
   `ThermalrightPanelModelDatabase.cs`, made from the vendor's application.
 
-Nothing here was seen on a screen by Libre Panel yet. Where the two sources differ, this says
-which one the driver follows.
+Of these screens only the 9.16" was seen with Libre Panel, by its owner; nothing else here was.
+Where the two sources differ, this says which one the driver follows.
 
 ## The 6.86" (HID, `0416:5302`)
 

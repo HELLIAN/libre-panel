@@ -1,7 +1,7 @@
 # BeadaPanel (Panel-Link and Status-Link)
 
 Applies to every BeadaPanel (NXElec), USB `4e58:1001`: the panel says which model it is.
-Driver: `src/libre_panel/devices/beadapanel.py`.
+Driver: `rust/devices/src/beada.rs`.
 
 Sources, read in October 2026:
 

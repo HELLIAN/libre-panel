@@ -66,9 +66,9 @@ under its id, and themes in the 0.7 format, community themes among them, are rea
       its size; one's own themes too, as soon as they have versions for more than one size
       (Every panel size → *Make a version for this size*)
 - [x] One design system for the built-in themes: colours, type sizes, spacing, cards
-      (`design.py`: the looks, which one each family wears and what it has of its own, the
-      modules' type and room from one measure each; `tools/design.py` writes it into the
-      themes, a test checks them); cards that let the background through a little, as they
+      (`rust/theme/src/design.rs`: the looks, which one each family wears and what it has of
+      its own, the modules' type and room from one measure each; `tools/design.py` writes it into
+      the themes, a test checks them); cards that let the background through a little, as they
       do since 0.8 (`card_opacity`, measured per family: the dot grid shows through, the text
       loses at most 3 % of its contrast)
 - [x] Lumen first, at all 28 sizes, measured against its hand-made layouts; then Arena,
@@ -103,21 +103,22 @@ under its id, and themes in the 0.7 format, community themes among them, are rea
 ## Next: a native engine, smooth and light
 
 0.8 made the frames lighter piece by piece, and each fix found one more thing that cost too
-much in some frame. What makes a panel stutter, glitch and ask much of the PC lies under them:
+much in some frame. What made a panel stutter, glitch and ask much of the PC lay under them:
 
-- the frames are drawn in Python on the processor, every one, and each panel beside the first
-  runs in a process of its own (the interpreter's lock): Lumen on the 12.3" at 25 frames a
-  second takes 86 % of a core in 0.8.0rc1, a 12.3" and a 9.2" about 500 MB on Windows;
-- the video goes through an ffmpeg program fed by a pipe, which is started anew for a change of
+- the frames were drawn in Python on the processor, every one, and each panel beside the first
+  ran in a process of its own (the interpreter's lock): Lumen on the 12.3" at 25 frames a
+  second took 86 % of a core in 0.8.0rc1, a 12.3" and a 9.2" about 500 MB on Windows;
+- the video went through an ffmpeg program fed by a pipe, which was started anew for a change of
   the bit rate or of who converts the frames: the glitches, and 0.8.0rc1's worst bug;
-- a frame is sent the moment it is done, so a slow one shows at once;
-- many settings meet many paths, in combinations no test covers.
+- a frame was sent the moment it was done, so a slow one showed at once;
+- many settings met many paths, in combinations no test covered.
 
-So Libre Panel is split into a brain and hands. The brain stays Python: the sensors, the
+So Libre Panel was to be split into a brain and hands. The brain was to stay Python (since 0.9.0
+the whole app is Rust, and since 0.9.5 Python only hosts plugins): the sensors, the
 services (game mode, weather, the AI agents, notices), the settings and the app; none of it is
-pressed for time. The hands are a small native engine, in Rust, one process for all panels: it
-draws, encodes and sends the frames, on time. Themes stay as they are (theme.json, community
-themes too).
+pressed for time. The hands were to be a small native engine, in Rust, one process for all
+panels: it draws, encodes and sends the frames, on time. Themes stay as they are (theme.json,
+community themes too).
 
 **The bar: nothing gets worse.** Each stage ships behind a switch, beside the way of today,
 and becomes the default only once it has proven itself on the panels; the old way goes last.
@@ -141,8 +142,9 @@ in 0.8.0. The goal is half of that.
       service: the same answers, sensors, rights and limits, as a Windows service too; on CI's
       runners 9.1 to 10.4 MB of private memory instead of the Python service's 32.5 to 32.9,
       run from its source, and 0.42 % of a core instead of 0.73), in the Windows downloads
-- [ ] The graphics card's encoder where it is as good as x264 (x264's buffers: some 22 MB for
-      the 12.3" on Linux)
+- [x] The graphics card's encoder where it is as good as x264 (x264's buffers: some 22 MB for
+      the 12.3" on Linux): on Windows the default with AMD's and NVIDIA's cards
+      (`engine_encoder = "auto"`, engine/src/encoder.rs)
 
 ### Stage 0: measure
 
@@ -197,8 +199,8 @@ in 0.8.0. The goal is half of that.
 ### Stage 2: the native renderer
 
 - [x] The engine composes the frames from the layers Libre Panel draws, each sent to it once
-      (render/scene.py, engine/src/scene.rs): pixel for pixel the renderer's, what lies under
-      the layers that change kept block by block; the main loop half as busy on the 12.3"; a
+      (rust/render/src/scene.rs, engine/src/scene.rs): pixel for pixel the renderer's, what lies
+      under the layers that change kept block by block; the main loop half as busy on the 12.3"; a
       message in the built-in card or a look of the volume one more layer over the frame
       (SceneFrame.over), not a frame composed here (a frame of the volume 6 ms instead of 17)
 - [ ] Layers instead of drawing anew: each element drawn once, and again only when what it
@@ -211,16 +213,18 @@ in 0.8.0. The goal is half of that.
       strip grown from the one before), Terra's turning globe, a card's inside of one colour
       (laid without pixels, its edges as theirs), a fan laid from its ring and its rotor (each
       position sent once, laid as Pillow lays it, to the bit; since, made there of its
-      rotor's layers, sent once: its positions, blur and ring as fan.py makes them, to the
-      bit), a text of letters laid from its letters (each sent once), a text and a letter
-      filled there from their masks (a byte a pixel, Pillow's fill to the bit), a list's
+      rotor's layers, sent once: its positions, blur and ring as rust/render/src/fan.rs makes
+      them, to the bit), a text of letters laid from its letters (each sent once), a text and a
+      letter filled there from their masks (a byte a pixel, Pillow's fill to the bit), a list's
       gliding bars cut from the bar empty, full and the part round its tip, a lit bar at each
       value (its pill's light to a level, its glow as Pillow works it out, to the bit), and a
       theme's grid; a text's glow next
 
 ### Stage 3: Python only the brain
 
-- [ ] The engine draws every panel; the Python renderer and the ffmpeg path go
+- [x] The Python renderer and the ffmpeg path are gone: not by the engine drawing every
+      panel, as planned here, but by the whole app being Rust since 0.9.0 (it draws, the
+      engine encodes and sends)
 - [ ] Fewer settings: what `[video]` sets today the engine decides by measuring
 
 ### Against bugs in the app

@@ -26,7 +26,7 @@ is not on PyPI: pip and pipx install the release's wheel by its link.
 # 2. CHANGELOG.md: a section "## 0.1.0 — <date>"
 # 3. the pictures and clips of this release (see below), looked at one by one; Libre Panel in
 #    Rust draws them (cargo build --release in rust/: lp-check and libre-panel)
-python tools/readme_images.py && python tools/readme_media.py && python tools/check_pages.py
+python tools/readme_media.py && python tools/readme_images.py && python tools/check_pages.py
 # 4. the website's live panel as this release draws it (docs/WEBSITE.md): the renderer for the
 #    browser, the themes and the catalog (clang with the wasm32 target, wasm32-wasip1)
 python tools/web_panel.py
@@ -78,8 +78,9 @@ Two exceptions are the project owner's decisions, and are said wherever they app
 8.8"** is written to with the 9.2"'s room although no 8.8" was at hand (0.9.5): its maker
 sells the two as one, with the same framebuffer. **Models no one has tried** (the family's
 1.6" to 8" and JONSBO's TF3 pump screen) are written to only by their owners, each time on *Write at my own risk*, after
-the app has said what happened to issue 52's panel; the files are made for the 9.2"'s room and
-sent and checked as on the 9.2". Such a write is its owner's, not a release's: it does not
+the app has said what happened to issue 52's panel; the files are made for the share of the
+9.2"'s room that the panel's pixels are of the 9.2"'s (never more) and sent and checked as on
+the 9.2". Such a write is its owner's, not a release's: it does not
 count as tried. A model goes into `ROOM` (written to without the question) only after a report
 from a real panel of it, with the firmware and what was written, and into `CONFIRMED` (the card
 no longer asks to share how it went) after a report that it started with both files; the
@@ -102,7 +103,7 @@ zip, the AppImage started with and without a tray, the Linux archive unpacked an
 from) and the wheels for pip and pipx (packaging/platform_wheel.py: the Rust app as the
 downloads carry it, for Linux and for Windows), each installed into an environment of its own
 and tried. The downloads and the wheels are the Rust app's, not the Python package's own wheel or
-source (pip would make the Python app of them). A release's run builds the Windows libraries
+source (pip would install the plugin host alone of them). A release's run builds the Windows libraries
 (libjpeg-turbo, libwebp, FreeType) and the Rust dependencies from their sources, taking nothing
 that CI keeps of them between runs (`ci.yml`'s input `fresh`, which `release.yml` passes).
 Only when all of that passed, it publishes the GitHub Release with all files and `SHA256SUMS`, the SHA-256 of each (the
@@ -116,7 +117,7 @@ and GitHub's signed attestation for each file that this
 workflow built it from this commit (`gh attestation verify FILE --repo
 syntensa/libre-panel`).
 The Windows programs carry a version resource (who made them, which version), an
-icon and a manifest (rust/winres.rs; CI reads them back): an antivirus program's
+icon and a manifest (rust/winres.rs; CI reads the version resource back): an antivirus program's
 guess is less likely to take them for malware.
 
 After a release, submit its Windows setup and the programs of its portable zip
@@ -227,11 +228,11 @@ To move to other versions:
 
 ## ffmpeg, PresentMon and PawnIO's installer
 
-Every download carries ffmpeg (videos in themes, the Player, the screen on the panel, the
-standby clip); the Windows ones also
+Every download but the wheels for pip and pipx carries ffmpeg (videos in themes, the Player,
+the screen on the panel, the standby clip); the Windows ones also
 PresentMon (game frame rates) and the installer of the PawnIO driver (the CPU's sensors). They
 are in a `tools` folder next to the program, and not in the repository: the jobs that put the
-downloads together (`try`, `appimage`) run `packaging/fetch_tools.py` first. It downloads the pinned files from their
+downloads' programs together (`rust-windows`, `appimage`) run `packaging/fetch_tools.py` first. It downloads the pinned files from their
 projects' release pages, checks each against the SHA-256 written into the script, takes only the
 program out of ffmpeg's archive (it holds ffprobe, ffplay and documentation too) and checks that
 ffmpeg is the GPL build with libx264 and without the non-free parts, with its licence text. The
@@ -240,7 +241,8 @@ jobs copy the result next to the program as `tools`, where the app looks before 
 `[sensors.presentmon] path` still win).
 CI's jobs run it with `--cache`, in a folder GitHub keeps between runs: a file a run before
 downloaded is taken again where it is the one the table pins (its SHA-256), else downloaded
-anew, so a release page that fails for a while fails no tests. The release downloads them all.
+anew, so a release page that fails for a while fails no tests. A release's run takes them from
+there too, each only where it is the pinned one.
 
 `packaging/check_tools.py` proves it on what the Windows setup installed and on the files of
 the AppImage: every file listed in `tools/SOURCES.txt` is the one that was fetched, the program
@@ -251,7 +253,7 @@ the video mode feeds it, and PresentMon starts and says its version. PawnIO's in
 checked for its hash (the program finds it only as the file it has pinned) and not run. `packaging/smoke_test.py --tools` also asks the running app whether
 its video mode lacks anything.
 
-ffmpeg is FFmpeg-Builds' `win64-gpl` and `linux64-gpl` build, from the last build of a month:
+ffmpeg is FFmpeg-Builds' `win64-gpl-8.1` and `linux64-gpl-8.1` build, from the last build of a month:
 the project keeps those for two years and the daily builds for 14 days, and the `latest`
 assets change every day, so never pin those. The source an ffmpeg download has to offer is
 FFmpeg at the commit in the file name, the recipe at the commit of the release's tag (its

@@ -2,7 +2,7 @@
 
 Applies to the NZXT Krakens with an LCD on the pump: Kraken Z53, Z63 and Z73 (USB `1e71:3008`,
 320×320), Kraken 2023 (`1e71:300e`, 240×240), Kraken Elite RGB 2024 (`1e71:3012`, 640×640) and
-Kraken Plus 2024 (`1e71:3014`, 240×240). Driver: `src/libre_panel/devices/nzxt_kraken.py`.
+Kraken Plus 2024 (`1e71:3014`, 240×240). Driver: `rust/devices/src/nzxt.rs`.
 
 Sources, read in October 2026:
 
@@ -77,7 +77,7 @@ always the other. When it opens, it shows the firmware's screen and deletes both
 8. `38 01 04 <bucket>`
 
 liquidctl and krakenlcd check byte 14 of the answers to 3 and 8; liquidctl logs a refusal and
-goes on, and so does Libre Panel (once).
+goes on; Libre Panel goes on without logging it.
 
 ## The Kraken 2023 on firmware 2
 

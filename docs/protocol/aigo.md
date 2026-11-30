@@ -11,7 +11,7 @@ Sources, read in November 2026: its owner's captures of AIGO's program and its l
 [Savathun/LanScreen](https://github.com/Savathun/LanScreen) (MIT): `docs/PROTOCOL.md` and
 `src/Core.cs`, written for the Xingcanlan (星璨岚, `1d6b:0172`, 1480×720) of the same family and
 run by the owner on the Xingcanchen with its ids and size changed. The protocol is close to
-[Thermaltake's LCD](thermaltake.md). Nothing here was seen on a screen by Libre Panel yet.
+[Thermaltake's LCD](thermaltake.md). Its owner has run Libre Panel on the Xingcanchen since 0.9.6.
 
 ## Commands
 

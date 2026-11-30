@@ -5,7 +5,7 @@ monitors with the card image from Waveshare's wiki that makes them a USB display
 2.8" round one, #21:
 `303a:2986`, "t113udisp1_R480x480_Ejpg5_Ergb16_Ergb32", an Allwinner T113 with Linux 5.4.61),
 and the ESP32 displays the protocol was first made for. Driver:
-`src/libre_panel/devices/udisp.py`.
+`rust/devices/src/udisp.rs`.
 
 Source, read in October 2026: [chuanjinpang/win10_idd_xfz1986_usb_graphic_driver_display]
 (https://github.com/chuanjinpang/win10_idd_xfz1986_usb_graphic_driver_display) (GPL-2.0), commit
@@ -16,7 +16,7 @@ reads it). The descriptors of the 2.8" come from its owner's `lsusb -v` (#21); w
 pictures on it, from the card image Waveshare's wiki offers: `showJPG`, which reads them from
 `/proc/udisp/xfz1986`, decodes them with the T113's JPEG decoder and writes them to `/dev/fb0`.
 Libre Panel has seen one display so far: the 2.8" took raw RGB565 pictures, 58 a second, and
-stayed black (#30).
+stayed black (#30); it shows the JPEG pictures it is sent now, and is supported.
 
 ## Transport
 
@@ -67,7 +67,7 @@ RGB565 is 16 bits a pixel, little-endian, red in the top 5 bits; RGB888 is three
 pixel, red first (as the xfz1986 drivers pack them from an XRGB8888 framebuffer). A JPEG is
 baseline with its colours at every pixel (4:4:4), as the drivers' TinyJPEG writes it. Libre
 Panel streams whole pictures as the kind the display names first, at the frames a second of a
-TURZX panel in video mode (`[video] fps`, 30 by default; fewer where the product string says
+TURZX panel in video mode (`[video] fps`, 25 by default; fewer where the product string says
 `Fps`): a JPEG at quality 90 or as `[device] jpeg_quality` says (lower only where `Bl` limits its size); raw pixels only for a
 display that names them first (RGB565 at 480×480 is 450 KB, 13.5 MB a second at 30, within USB
 2.0's high speed). The last picture goes again after a second without one. The display takes the next transfer only once it has the last, so the time a
