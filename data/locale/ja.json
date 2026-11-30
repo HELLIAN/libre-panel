@@ -943,7 +943,6 @@
     "the screen shows this kind itself": "画面自体がこの種類を表示します",
     "the theme switches this kind off (toast.off)": "テーマがこの種類をオフにしています（toast.off）",
     "the transition of config.toml": "config.tomlのトランジション",
-    "the video mode needs ffmpeg: the downloads of Libre Panel carry it; with pip install it, or set video.ffmpeg in config.toml to the ffmpeg program": "ビデオモードにはffmpegが必要です。Libre Panelのダウンロード版には同梱されています。pipでインストールした場合は、ffmpegをインストールするか、config.tomlのvideo.ffmpegにffmpegプログラムを指定してください",
     "theme {theme} is not installed: the autopilot skips this rule": "テーマ{theme}はインストールされていないため、オートパイロットはこのルールをスキップします",
     "this computer's": "このコンピューターのもの",
     "time looks like \"22:00-06:30\"": "timeは「22:00-06:30」の形式です",
@@ -3093,7 +3092,9 @@
     "{theme} shows no video": "{theme}で動画が表示されません",
     "Its video needs the program ffmpeg, which Libre Panel does not find on this computer, so the panel shows nothing in its place. Install ffmpeg (on Windows: winget install ffmpeg; on Linux: the package ffmpeg) and start Libre Panel again, or name where it is under Advanced.": "このテーマの動画にはプログラムffmpegが必要ですが、Libre Panelはこのコンピューターで見つけられないため、パネルのその部分には何も表示されません。ffmpegをインストールして（Windows: winget install ffmpeg、Linux: ffmpegパッケージ）、Libre Panelを起動し直すか、「詳細設定」で場所を指定してください。",
     "Smooth motion needs no ffmpeg: Libre Panel's engine encodes it. ffmpeg plays the videos of themes and of the Player, and shows the screen on the panel; the downloads bring it. Only if Libre Panel does not find it, name it.": "なめらかな動きにffmpegは不要です。Libre Panelのエンジンがエンコードします。ffmpegはテーマとプレーヤーの動画を再生し、パネルに画面を表示します。ダウンロード版に含まれています。Libre Panelが見つけられない場合だけ指定してください。",
-    "The video program named under Advanced is not there": "「詳細設定」で指定されたビデオプログラムが見つかりません"
+    "The video program named under Advanced is not there": "「詳細設定」で指定されたビデオプログラムが見つかりません",
+    "ffmpeg was not found: Libre Panel's downloads carry it; installed with pip, install ffmpeg yourself or name the program in video.ffmpeg (config.toml)": "ffmpegが見つかりません。Libre Panelのダウンロード版には同梱されています。pipでインストールした場合は、ffmpegを自分でインストールするか、video.ffmpeg（config.toml）でプログラムを指定してください",
+    "Videos play with {path} instead: what is named under Advanced leads nowhere.": "動画は代わりに {path} で再生されます。「詳細設定」で指定されたものは見つかりません。"
   },
   "fields": {
     "night": "夜",

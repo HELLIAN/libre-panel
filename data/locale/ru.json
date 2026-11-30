@@ -943,7 +943,6 @@
     "the screen shows this kind itself": "экран сам показывает этот вид",
     "the theme switches this kind off (toast.off)": "тема отключает этот вид (toast.off)",
     "the transition of config.toml": "переход из config.toml",
-    "the video mode needs ffmpeg: the downloads of Libre Panel carry it; with pip install it, or set video.ffmpeg in config.toml to the ffmpeg program": "режиму видео нужен ffmpeg: он входит в загрузки Libre Panel; при установке через pip установите ffmpeg отдельно или укажите программу ffmpeg в video.ffmpeg в config.toml",
     "theme {theme} is not installed: the autopilot skips this rule": "тема {theme} не установлена: автопилот пропускает это правило",
     "this computer's": "этого компьютера",
     "time looks like \"22:00-06:30\"": "time выглядит так: «22:00-06:30»",
@@ -3093,7 +3092,9 @@
     "{theme} shows no video": "{theme} не показывает видео",
     "Its video needs the program ffmpeg, which Libre Panel does not find on this computer, so the panel shows nothing in its place. Install ffmpeg (on Windows: winget install ffmpeg; on Linux: the package ffmpeg) and start Libre Panel again, or name where it is under Advanced.": "Для его видео нужна программа ffmpeg, которую Libre Panel не находит на этом компьютере, поэтому на её месте панель ничего не показывает. Установите ffmpeg (в Windows: winget install ffmpeg; в Linux: пакет ffmpeg) и перезапустите Libre Panel или укажите, где она находится, в разделе «Дополнительно».",
     "Smooth motion needs no ffmpeg: Libre Panel's engine encodes it. ffmpeg plays the videos of themes and of the Player, and shows the screen on the panel; the downloads bring it. Only if Libre Panel does not find it, name it.": "Плавному движению ffmpeg не нужен: его кодирует движок Libre Panel. ffmpeg воспроизводит видео тем и Плеера и показывает экран на панели; он есть в загрузках. Указывайте его, только если Libre Panel его не находит.",
-    "The video program named under Advanced is not there": "Видеопрограммы, указанной в разделе «Дополнительно», нет на месте"
+    "The video program named under Advanced is not there": "Видеопрограммы, указанной в разделе «Дополнительно», нет на месте",
+    "ffmpeg was not found: Libre Panel's downloads carry it; installed with pip, install ffmpeg yourself or name the program in video.ffmpeg (config.toml)": "ffmpeg не найден: он входит в загрузки Libre Panel; при установке через pip установите ffmpeg сами или укажите программу в video.ffmpeg (config.toml)",
+    "Videos play with {path} instead: what is named under Advanced leads nowhere.": "Видео воспроизводятся с помощью {path}: то, что указано в разделе «Дополнительно», никуда не ведёт."
   },
   "fields": {
     "night": "ночь",

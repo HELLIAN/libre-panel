@@ -1373,6 +1373,31 @@ def test_frames_of_bars_with_glow_within_a_level(tmp_path: Path) -> None:
     assert drawn > 45
 
 
+def test_a_bar_whose_end_dot_cannot_be_made_is_drawn_without_its_mark_and_dot(
+    tmp_path: Path,
+) -> None:
+    # (a dot too big to be made: neither the mark nor the dot is laid, and the bar is warned
+    # of; the frame is the bar's alone, as if it had neither)
+    bar = {"type": "bar", "id": "b", "x": 4, "y": 10, "w": 120, "h": 12, "sensor": "cpu.load",
+           "color": "#40c0ff", "radius": 4}  # fmt: skip
+    looks = {"plain": bar, "over": {**bar, "mark": "gpu.temp", "mark_color": "#ffd27a",
+                                    "end_dot": 5000}}  # fmt: skip
+    given = {"readings": {"cpu.load": _typed(60), "gpu.temp": _typed(30)}, "images": {}}
+    cases = []
+    for name, widget in looks.items():
+        folder = tmp_path / name
+        folder.mkdir()
+        data = {"format": THEME_FORMAT, "name": name, "display": {"width": 160, "height": 32},
+                "background": {"color": "#101418"}, "widgets": [widget]}  # fmt: skip
+        (folder / "theme.json").write_text(json.dumps(data), encoding="utf-8")
+        cases.append({"folder": str(folder), "snapshot": given, "dither": False})
+    [ours] = run([{"op": "render_frame", "frames": cases, "fonts_dir": str(fonts.FONT_DIR)}])
+    plain, over = ours["frames"]
+    assert plain["warnings"] == []
+    assert over["warnings"] == ["widget 'b' failed: its mark or end dot: a dot of no size"]
+    assert over["sha256"] == plain["sha256"]
+
+
 GAUGE_ANGLES = [
     (135, 405), (90, 450), (180, 360), (0, 360), (-90, 270), (405, 135), (0, 0), (10.5, 300.25),
     (0, 720), (270, -90), (-45, 45), (150, 390.5), (-200, 160), (0, 3600), (359.5, 0.25),
@@ -2279,7 +2304,10 @@ THEME_OUTSIDE = ["../outside.png", "/etc/hostname", "pics/../../outside.png"]
 THEME_UNREAD = ["bad/broken.png", "bad/notes.txt", "bad/half.png", "anim/cut.gif"]
 THEME_UNKNOWN = ["bad/broken.png", "bad/notes.txt"]
 # (what a picture of a kind the decoder does not read is warned of: it is not drawn)
-UNREAD = "could not be loaded (cannot identify image file)"
+UNREAD = (
+    "could not be loaded (a kind of file Libre Panel does not read; it reads PNG, JPEG, GIF "
+    "and WebP)"
+)
 # (how long a frame says it shows, in ms: none, less than the least, a few hundredths, more)
 FRAME_MS = [0, 5, 19, 20, 30, 40, 100, 250, 1000]
 
@@ -2645,7 +2673,9 @@ def test_a_picture_where_the_frame_s_time_has_no_timestamp_as_python_shows_it(
     assert drawn > 90 and refused == 5 * len(looks), (drawn, refused)
 
 
-def test_videos_and_pictures_rust_does_not_draw_yet(tmp_path: Path) -> None:
+def test_what_a_picture_widget_cannot_show_is_left_out_warned_and_the_rest_drawn(
+    tmp_path: Path,
+) -> None:
     # (a video, and a slideshow whose turn is a video's: told of no ffmpeg (the app tells it
     # where one is: tests/test_rust_video.py), the frame is drawn without it, warned, as
     # Python's renderer draws it; Rust leaves to Python no file of a kind it does not know (a
@@ -2711,6 +2741,34 @@ def test_videos_and_pictures_rust_does_not_draw_yet(tmp_path: Path) -> None:
             assert "sha256" in got and any(why in w for w in got["warnings"]), (n, got)
             continue
         assert "sha256" in got, (n, got)
+
+
+def test_a_picture_of_a_kind_not_read_is_left_out_and_said_in_plain_words(tmp_path: Path) -> None:
+    # (a BMP as a picture, a slideshow's and the background: each frame is the one drawn
+    # without it, and the warning names the file and the kinds that are read)
+    from PIL import Image
+
+    def theme(name: str, widget: dict[str, Any] | None, ground: str | None) -> dict[str, Any]:
+        folder = tmp_path / name
+        folder.mkdir()
+        Image.new("RGB", (8, 8), (200, 40, 40)).save(folder / "logo.bmp")
+        data = {"format": THEME_FORMAT, "name": name, "display": {"width": 32, "height": 24},
+                "background": {"color": "#203040", **({"image": ground} if ground else {})},
+                "widgets": [widget] if widget else []}  # fmt: skip
+        (folder / "theme.json").write_text(json.dumps(data), encoding="utf-8")
+        return {"folder": str(folder), "snapshot": {"readings": {}, "images": {}},
+                "dither": False}  # fmt: skip
+
+    image = {"type": "image", "id": "m0", "x": 2, "y": 2, "w": 20, "h": 20}
+    cases = [theme("plain", None, None), theme("picture", {**image, "src": "logo.bmp"}, None),
+             theme("slides", {**image, "src": "", "slides": "logo.bmp"}, None),
+             theme("ground", None, "logo.bmp")]  # fmt: skip
+    [ours] = run([{"op": "render_frame", "frames": cases, "fonts_dir": str(fonts.FONT_DIR)}])
+    plain, *others = ours["frames"]
+    said = f"image 'logo.bmp' {UNREAD}"
+    for got in others:
+        assert got["warnings"] == [said], got["warnings"]
+        assert got["sha256"] == plain["sha256"]
 
 
 def _rust_knows(data: bytes) -> bool:

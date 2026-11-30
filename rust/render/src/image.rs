@@ -6,8 +6,9 @@
 //! colours, its corners rounded; a widget with no picture a clear piece of its size. A
 //! slideshow of still pictures takes turns by the clock (the frame's time as a timestamp of the
 //! computer's zone), a folder's pictures found as pathlib's glob finds them; an animated
-//! picture (GIF, WebP, APNG) shows its frame of the moment from when it first showed. Videos,
-//! and slideshows with a picture that moves: not drawn here yet.
+//! picture (GIF, WebP, APNG) shows its frame of the moment from when it first showed, a video
+//! its frame of the moment through ffmpeg (left out, warned, where there is none); a
+//! slideshow with a picture that moves shows each in its turn, one that moves whole rounds.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;

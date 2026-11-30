@@ -301,9 +301,12 @@ fn lib() -> Result<&'static Lib> {
             .find(|lib| lib.is_ok())
             .unwrap_or_else(|| Err("no libjpeg of the 6.2 interface".into())),
     });
-    found
-        .as_ref()
-        .map_err(|e| Error::new(Raised::Unported, format!("libjpeg: {e}")))
+    found.as_ref().map_err(|e| {
+        Error::new(
+            Raised::Unported,
+            format!("JPEG pictures cannot be read here (libjpeg: {e})"),
+        )
+    })
 }
 
 /// What error_exit unwinds with.
@@ -989,12 +992,17 @@ pub(crate) fn each_frame(
         let (Some(mode), true) = (h.mode, h.scan) else {
             return raise(
                 Raised::Unported,
-                "an MPO frame without a frame header or scan",
+                "a JPEG of several pictures (MPO) with one that has no frame header or scan, \
+                 which is not read",
             );
         };
         let (w, ht) = h.size;
         if bomb_check(w as i64, ht as i64).is_err() || w == 0 || ht == 0 {
-            return raise(Raised::Unported, "an MPO frame of no size or too large");
+            return raise(
+                Raised::Unported,
+                "a JPEG of several pictures (MPO) with one of no size or too large, which is \
+                 not read",
+            );
         }
         let raw = match mode {
             Kind::L => Raw::L,

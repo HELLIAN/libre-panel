@@ -237,7 +237,7 @@ fn preview_command(args: &[String]) -> Result<(), String> {
     let drawn = renderer.render(snapshot, lp_render::video::monotonic());
     let warnings = renderer.warnings();
     renderer.close();
-    let (frame, _boxes) = drawn.map_err(|why| format!("not drawn here yet: {}", why.0))?;
+    let (frame, _boxes) = drawn.map_err(|why| format!("not drawn: {}", why.0))?;
     let data = lp_devices::png::encode_with(&frame, lp_devices::png::Compression::new(6))?;
     std::fs::write(&output, data).map_err(|why| format!("{output}: {why}"))?;
     for warning in theme.warnings.iter().chain(&warnings) {

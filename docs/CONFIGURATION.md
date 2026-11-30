@@ -206,7 +206,7 @@ update_minutes = 15
 
 [video]
 mode = "auto"                  # "auto": smooth video mode by itself where it is proven (9.2", 12.3");
-                               # "on": on every TURZX USB panel (needs ffmpeg); "off"
+                               # "on": on every TURZX USB panel; "off"
 fps = 50                       # frames per second in video mode
 local_clip = ""                # required for "auto" and "on", see below
 clip_asked = false             # true once the app has asked for local_clip (on Start)
@@ -2048,7 +2048,7 @@ local_clip = "usr/data/standby.h264"
 ```
 
 With `mode = "auto"` (the default) the video mode is on by itself where it is
-proven, today the 9.2" and the 12.3", as soon as ffmpeg is found and `local_clip` is set.
+proven, today the 9.2" and the 12.3", as soon as `local_clip` is set.
 `libre-panel doctor` and the log say what is missing. `mode = "on"` tries it on
 every TURZX USB panel; `"off"` keeps single frames, PNG or JPEG as `[device] still` says
 (JPEG by itself on the 5.2", see [the protocol notes](protocol/turzx-usb.md#jpeg-stills-101)).
@@ -2058,8 +2058,8 @@ sets the mode and the frame rate (25, 30 or 50), and while the clip's name is mi
 for it: the field is empty until you type a name, and *Use this name* takes the vendor app's.
 Once it is set, the name is under *Advanced*.
 
-Where the clip's name is all that the video mode lacks (a panel it is proven on, ffmpeg
-found, `mode = "auto"`), *Start* asks for it once, in a card (on a first start too), and
+Where the clip's name is all that the video mode lacks (a panel it is proven on,
+`mode = "auto"`), *Start* asks for it once, in a card (on a first start too), and
 the tray menu has a line, *Smooth motion: confirm the clip name…*, that opens it. The
 field in the card holds the name the vendor app uses, `usr/data/standby.h264`; nothing is
 written until you press *Use it* (which writes `local_clip`; a panel that Libre Panel is
@@ -2068,13 +2068,15 @@ name). Either answer sets `clip_asked = true`, so it is not asked again; put
 `clip_asked = false` back to be asked once more. A name typed in *Settings → Panel* is an
 answer too.
 
-- **ffmpeg** encodes the video. The Windows and Linux downloads carry one, with libx264, in
-  their `tools` folder ([below](#programs-that-come-with-the-downloads)), and Libre Panel uses
-  it before any other. With a pip install, install ffmpeg yourself (Windows: `winget install
+- **Libre Panel's engine** encodes the video mode; it needs no ffmpeg. **ffmpeg** plays
+  what is a video already: videos in themes, the Player, the screen on the panel, the standby
+  clip and clips. The Windows and Linux downloads carry one, with libx264, in their `tools`
+  folder ([below](#programs-that-come-with-the-downloads)), and Libre Panel uses it before
+  the one on the `PATH`. With a pip install, install ffmpeg yourself (Windows: `winget install
   ffmpeg`; Linux: the `ffmpeg` package; it must include libx264, which the usual builds do),
   or set `ffmpeg = "C:/path/to/ffmpeg.exe"`, which wins over all of them, in a download too.
-  It uses one CPU core, lightly. When Libre Panel runs as administrator, the app does not
-  change this path (it starts that program with those rights): set it in `config.toml`.
+  When Libre Panel runs as administrator, the app does not change this path (it starts that
+  program with those rights): set it in `config.toml`.
 - **`local_clip`** is the name the panel's video start command carries: the
   clip the panel plays by itself while the PC is off, if it has one (vendor
   app: standby video) and the mainboard keeps USB powered then. The command
@@ -2114,7 +2116,7 @@ answer too.
 | `engine_encoder` | `"auto"` | where the engine encodes (`encoder = "auto"` with the download's engine, or `"native"`): its own encoder. `"auto"` the graphics card's H.264 encoder where it is AMD's (`AMDh264Encoder`: its pictures on a 12.3" and a 9.2" at 25 frames a second were as x264's to the eye, with both engines' memory a quarter less, 68 MB instead of 90) or NVIDIA's (`NVIDIA H.264 Encoder MFT`), else x264: for Intel's x264 (the log says `the graphics card's encoder (...) is not one the default takes yet; x264 instead`), and elsewhere than on Windows x264. `"x264"` on the processor; `"card"` the graphics card's H.264 encoder whichever it is, an experiment (Windows: AMD's, NVIDIA's or Intel's, the one Windows lists first, through Media Foundation; elsewhere x264). The engine still makes the panel's YUV where the frame changed and hands the card the frame; the card encodes it with the bit rate as its cap (changed in the running stream too; a card that takes no new rate while it runs is opened anew with it, from a keyframe), no B-frames, a keyframe every `keyframe_s` and where one is asked for, and the engine says the colours in every picture's SPS as Libre Panel makes them (BT.601, the panel's range) and puts the SPS and PPS before every keyframe. `crf` and `preset` are x264's. Where the card's encoder cannot start (no hardware encoder, or a Windows without Media Foundation: an N edition without its Media Feature Pack) or stops in the stream, x264 encodes, from a keyframe; the log says which encoder runs (`engine: the stream's encoder: ...`) and why x264 where the card was asked for, and the engine's line of its time a frame names it (*Settings → Panel → Video experiment*: *The engine's encoder*, on Windows: *auto*, *x264 (processor)*, *Graphics card (experiment)*) |
 | `direct` | `false` | a theme that is one video alone across the panel (a picture widget edge to edge with an MP4, nothing else over it) goes to the panel from its file: ffmpeg reads and encodes it in one, with the same encoder and settings as the frames, instead of Libre Panel drawing its frames and ffmpeg encoding those; the app's picture of the panel shows it from its keyframes meanwhile, each until the next (decoded alone: a picture of every frame cost ffmpeg about what the stream from the file saved). Frames again at once when anything else shows (a notice, a transition, the alarm's edge), and for a video ffmpeg cannot play from its file. *Settings → Panel → Videos straight to the panel*; an experiment, off by default |
 | `rest` | `true` | while nothing on the panel moves (no value gliding, no graph scrolling, no notice, transition or video), the panel gets a frame when one is due: at the next reading, at the clock's next second, at least two a second, instead of the same picture at the frame rate. The panel's player shows the last picture meanwhile, as it does between the pictures it gets at 30 a second while it plays at 60 (`device_fps`). Almanac on the 12.3" rests nine frames in ten (8 to 14 % of a core instead of 72), Encore about half the time; on Lumen and Arena something nearly always moves (the fans, the rolling seconds, Arena's frame rate). Also for a udisp USB display. `false`: a frame at every step of `fps`, as before 0.8 |
-| `ffmpeg` | `""` | path to ffmpeg; empty = the download's own, else look in `PATH` |
+| `ffmpeg` | `""` | the ffmpeg for videos in themes, the Player, the screen on the panel and the standby clip: a path (`~` is your own folder), or a program's bare name such as `ffmpeg`, looked for on the `PATH`; it comes before any other. Empty = the download's own, else look in `PATH`. One that is not there is passed over for those, so videos still play, and Settings → Overview says that the name leads nowhere; *Settings → Panel → Advanced → Video program* |
 | `local_clip` | `""` | see above |
 | `clip_asked` | `false` | `true` once the app has asked for `local_clip` (a name written there, or *Not now*); then it does not ask again |
 
@@ -2174,7 +2176,7 @@ setup installed to, the unpacked zip, the AppImage), so that nothing else has to
 
 | File | For | Licence |
 |---|---|---|
-| `ffmpeg`, `ffmpeg.exe` | the [video mode](#video) | GPL-3.0-or-later (a GPL build with libx264) |
+| `ffmpeg`, `ffmpeg.exe` | videos in themes, the Player, the screen on the panel, the standby clip ([Video](#video)) | GPL-3.0-or-later (a GPL build with libx264) |
 | `PresentMon.exe` (Windows) | the [game frame rate](#more-sensor-sources) | MIT |
 | `PawnIO_setup.exe` (Windows) | the installer of the PawnIO driver, through which LibreHardwareMonitor reads the CPU's temperature and power ([Windows sensors](#windows-sensors-gpu-power-fans)) | the driver: GPL-2.0-or-later with an exception |
 
@@ -2186,7 +2188,8 @@ driver, stays, as other programs may use it, and so does your membership in the 
 "Performance Log Users" ([above](#more-sensor-sources)).
 
 A setting always wins: `video.ffmpeg` and `[sensors.presentmon] path` name another program.
-Only while Libre Panel runs with administrator rights does it pass over one that lies where
+A `video.ffmpeg` that is not there is passed over for the one in this folder or on the `PATH`,
+and Settings → Overview says that the name leads nowhere. Only while Libre Panel runs with administrator rights does it pass over one that lies where
 programs without those rights may change it (outside Program Files and Windows): it then
 takes the one in this folder or on the `PATH` that is safe, and Settings → Overview says so.
 Without them Libre Panel looks in this folder first, then on the `PATH`. It never looks in

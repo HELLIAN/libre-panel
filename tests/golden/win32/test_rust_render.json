@@ -4052,14 +4052,14 @@
 "7869feba0606"
 ]
 ],
-"test_videos_and_pictures_rust_does_not_draw_yet": [
-[
-"c577bf6b4ab7"
-]
-],
 "test_weather_symbols_that_move_as_python_draws_them": [
 [
 "98a9164e68a1"
+]
+],
+"test_what_a_picture_widget_cannot_show_is_left_out_warned_and_the_rest_drawn": [
+[
+"c577bf6b4ab7"
 ]
 ],
 "test_widgets_left_out_where_their_reading_is_missing_as_python_leaves_them_out": [

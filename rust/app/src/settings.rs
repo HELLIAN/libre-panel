@@ -1145,10 +1145,11 @@ impl Settings<'_> {
         };
         let unseen = range_unseen(on, &gaps, &config.device.video_range, model);
         let weather_theme = self.weather_theme(&config, shown.as_deref());
-        // (after config(): the ffmpeg it names is looked for first)
+        // (after config(): the ffmpeg it names is looked for first; one search serves all)
         let ffmpeg = crate::player::find_ffmpeg();
+        let named_missing = crate::player::named_ffmpeg_missing();
         // a download that lacks a program it carries: what, and where it is to be had again
-        let download = crate::tools::download_lacks().map_or(Value::None, |lacks| {
+        let download = crate::tools::download_lacks(ffmpeg.is_ok()).map_or(Value::None, |lacks| {
             dict([
                 ("lacks", texts(&lacks)),
                 ("page", Value::Str(format!("{PROJECT_URL}/releases/latest"))),
@@ -1184,10 +1185,22 @@ impl Settings<'_> {
                     ),
                     ("gaps", texts(&gaps)),
                     // whether ffmpeg is found (videos in themes, the Player, the screen; the
-                    // video mode itself is encoded by the engine), and else why not: the one
-                    // video.ffmpeg names is no file, or none is found
+                    // video mode itself is encoded by the engine), the one in use, and else why
+                    // not: the one video.ffmpeg names is not there, or none is found; and where
+                    // video.ffmpeg names one that is not there, that sentence, whether or not
+                    // another is taken instead
                     ("ffmpeg", Value::Bool(ffmpeg.is_ok())),
+                    (
+                        "ffmpeg_path",
+                        ffmpeg
+                            .as_ref()
+                            .map_or(Value::None, |path| Value::Str(path.display().to_string())),
+                    ),
                     ("ffmpeg_error", Value::Str(ffmpeg.err().unwrap_or_default())),
+                    (
+                        "ffmpeg_named_missing",
+                        Value::Str(named_missing.unwrap_or_default()),
+                    ),
                     ("range_unseen", Value::Bool(unseen)),
                 ]),
             ),

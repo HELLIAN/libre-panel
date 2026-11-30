@@ -435,17 +435,22 @@ export function healthOf(facts) {
   if (panel.notice) {
     add({ id: "theme", tone: "warn", title: t("A theme is missing"), text: panel.notice, action: go(t("Choose a theme"), "home", "themes") });
   }
-  // ffmpeg named under Advanced (video.ffmpeg) that is no file: none other is taken instead, so
-  // no video plays (one held back from administrator rights is the rights' item's)
+  // ffmpeg named under Advanced (video.ffmpeg) that is not there: the app looks on for another.
+  // Where it finds none, no video plays and the server's words say why; where it finds one,
+  // the videos play with that and the name that leads nowhere is a note (one held back from
+  // administrator rights is the rights' item's)
   const advanced = go(t("Advanced"), "settings", "panel/panel-advanced");
   const heldFfmpeg = Boolean(facts.system?.held_back?.programs?.includes("video.ffmpeg"));
   const namedGone = Boolean(config?.video?.ffmpeg) && info?.video?.ffmpeg === false && !heldFfmpeg;
+  const ffmpegTitle = t("The video program named under Advanced is not there");
   if (namedGone) {
+    add({ id: "ffmpeg-path", tone: "warn", title: ffmpegTitle, text: info.video.ffmpeg_error, action: advanced });
+  } else if (info?.video?.ffmpeg && info.video.ffmpeg_named_missing && !heldFfmpeg) {
     add({
       id: "ffmpeg-path",
-      tone: "warn",
-      title: t("The video program named under Advanced is not there"),
-      text: info.video.ffmpeg_error,
+      tone: "info",
+      title: ffmpegTitle,
+      text: t("Videos play with {path} instead: what is named under Advanced leads nowhere.", { path: info.video.ffmpeg_path }),
       action: advanced,
     });
   }

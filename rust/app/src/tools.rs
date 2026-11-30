@@ -1,6 +1,6 @@
 //! command: `libre-panel tools`, the programs Libre Panel uses beside itself and where it
 //! finds them, looked for as it looks for them when it runs: ffmpeg (videos, the screen, the
-//! standby clip; the one config.toml names first), its engine (a TURZX panel's video),
+//! standby clip; the one config.toml names first), its engine (it drives the TURZX USB panels),
 //! PresentMon (a game's frames) and PawnIO's installer (the sensors' driver: only the file that
 //! was fetched), as JSON, each null where there is none. `tools clip OUT [--model ID]`: the
 //! standby clip of a TURZX USB panel as the app makes it, with the ffmpeg it finds (how many
@@ -62,13 +62,12 @@ const CARRIED: [(&str, &str); 4] = [
 /// download_lacks: where the app runs from one of its downloads, what of the programs it
 /// carries the app does not find ("ffmpeg", "engine"; empty: all are there); None where it
 /// does not run from a download (a build from source, pip), which carries nothing to miss.
-pub fn download_lacks() -> Option<Vec<&'static str>> {
+/// `has_ffmpeg`: whether crate::player::find_ffmpeg found one, which the caller has asked
+/// already (it finds the download's, or the one named in config.toml instead).
+pub fn download_lacks(has_ffmpeg: bool) -> Option<Vec<&'static str>> {
     let folder = lp_devices::rights::program_folder()?;
     lacks_in(&folder, |kind| match kind {
-        // (the download's own, or the one named in config.toml instead)
-        "ffmpeg" => {
-            lp_devices::h264::find_ffmpeg("").is_ok() || crate::player::find_ffmpeg().is_ok()
-        }
+        "ffmpeg" => has_ffmpeg,
         _ => lp_devices::engine::find_engine().is_some(),
     })
 }

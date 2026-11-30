@@ -327,7 +327,7 @@ impl<'a> Stream<'a> {
             ("transparency" | "bbox" | "duration" | "disposal" | "blend", _) => {
                 // (Pillow keeps the text in their place and fails on it later, each in its own
                 // way: refused here)
-                let msg = format!("a text chunk named {key}, which Pillow reads as its own");
+                let msg = format!("a PNG with a text chunk named {key}, which is not read");
                 return raise(Raised::Unported, msg);
             }
             _ => {}
@@ -1083,7 +1083,10 @@ impl<'a> Png<'a> {
         let prev_has = self.prev.as_ref().is_some_and(|p| p.w * p.h > 0);
         if prev_has && eq(self.blend_op, OP_OVER) {
             let Some((x0, y0, x1, y1)) = self.dispose_extent else {
-                return raise(Raised::Unported, "no extent to blend the frame in");
+                return raise(
+                    Raised::Unported,
+                    "an animated PNG with a frame of no place to lay it in, which is not read",
+                );
             };
             let b = (x0 as usize, y0 as usize, x1 as usize, y1 as usize);
             let im = self.im.as_ref().expect("the picture");
@@ -1130,7 +1133,8 @@ impl<'a> Png<'a> {
             (Kind::LA, _) => px.chunks_exact(2).map(|p| p[1]).collect(),
             (Kind::RGBA, _) => px.chunks_exact(4).map(|p| p[3]).collect(),
             (Kind::I16, _) => {
-                let msg = "an I;16 frame blended over (Pillow's paste misreads it)";
+                let msg =
+                    "an animated PNG of 16-bit grey frames laid over each other, which is not read";
                 return raise(Raised::Unported, msg);
             }
             _ => vec![255; count],
@@ -1151,7 +1155,10 @@ impl<'a> Png<'a> {
                 Some(p.crop((b.0 as usize, b.1 as usize, b.2 as usize, b.3 as usize)))
             }
             (op, None) if eq(op, OP_BACKGROUND) || (eq(op, OP_PREVIOUS) && self.prev.is_some()) => {
-                return raise(Raised::Unported, "no extent to dispose of");
+                return raise(
+                    Raised::Unported,
+                    "an animated PNG with a frame of no place to clear, which is not read",
+                );
             }
             _ => None,
         };

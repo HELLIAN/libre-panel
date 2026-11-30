@@ -943,7 +943,6 @@
     "the screen shows this kind itself": "la schermata mostra questo tipo da sé",
     "the theme switches this kind off (toast.off)": "il tema disattiva questo tipo (toast.off)",
     "the transition of config.toml": "la transizione di config.toml",
-    "the video mode needs ffmpeg: the downloads of Libre Panel carry it; with pip install it, or set video.ffmpeg in config.toml to the ffmpeg program": "la modalità video richiede ffmpeg: è incluso nei download di Libre Panel; con pip va installato ffmpeg, oppure va impostato video.ffmpeg in config.toml sul programma ffmpeg",
     "theme {theme} is not installed: the autopilot skips this rule": "il tema {theme} non è installato: il pilota automatico salta questa regola",
     "this computer's": "quello di questo computer",
     "time looks like \"22:00-06:30\"": "time ha questo formato: “22:00-06:30”",
@@ -3093,7 +3092,9 @@
     "{theme} shows no video": "{theme} non mostra alcun video",
     "Its video needs the program ffmpeg, which Libre Panel does not find on this computer, so the panel shows nothing in its place. Install ffmpeg (on Windows: winget install ffmpeg; on Linux: the package ffmpeg) and start Libre Panel again, or name where it is under Advanced.": "Il suo video richiede il programma ffmpeg, che Libre Panel non trova su questo computer, quindi al suo posto il pannello non mostra nulla. Installare ffmpeg (su Windows: winget install ffmpeg; su Linux: il pacchetto ffmpeg) e riavviare Libre Panel, oppure indicare dove si trova in “Avanzate”.",
     "Smooth motion needs no ffmpeg: Libre Panel's engine encodes it. ffmpeg plays the videos of themes and of the Player, and shows the screen on the panel; the downloads bring it. Only if Libre Panel does not find it, name it.": "Il movimento fluido non richiede ffmpeg: lo codifica il motore di Libre Panel. ffmpeg riproduce i video dei temi e del Lettore e mostra lo schermo sul pannello; i download lo includono. Indicarlo solo se Libre Panel non lo trova.",
-    "The video program named under Advanced is not there": "Il programma video indicato in “Avanzate” non c'è"
+    "The video program named under Advanced is not there": "Il programma video indicato in “Avanzate” non c'è",
+    "ffmpeg was not found: Libre Panel's downloads carry it; installed with pip, install ffmpeg yourself or name the program in video.ffmpeg (config.toml)": "ffmpeg non trovato: è incluso nei download di Libre Panel; con un'installazione tramite pip va installato ffmpeg a parte, oppure va indicato il programma in video.ffmpeg (config.toml)",
+    "Videos play with {path} instead: what is named under Advanced leads nowhere.": "I video vengono riprodotti con {path}: ciò che è indicato in “Avanzate” non porta da nessuna parte."
   },
   "fields": {
     "night": "notte",

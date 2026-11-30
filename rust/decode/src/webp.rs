@@ -118,9 +118,12 @@ fn load() -> std::result::Result<Lib, String> {
 }
 
 fn lib() -> Result<&'static Lib> {
-    LIB.get_or_init(load)
-        .as_ref()
-        .map_err(|e| Error::new(Raised::Unported, format!("libwebp: {e}")))
+    LIB.get_or_init(load).as_ref().map_err(|e| {
+        Error::new(
+            Raised::Unported,
+            format!("WebP pictures cannot be read here (libwebp: {e})"),
+        )
+    })
 }
 
 /// _accept: RIFF, WEBP, and one of VP8's three kinds.
@@ -473,10 +476,12 @@ pub fn save_animation(
         return raise(Raised::ValueError, "no pictures to write");
     };
     let (width, height) = first_frame.size();
-    let lib = ENC
-        .get_or_init(load_encoder)
-        .as_ref()
-        .map_err(|e| Error::new(Raised::Unported, format!("libwebp: {e}")))?;
+    let lib = ENC.get_or_init(load_encoder).as_ref().map_err(|e| {
+        Error::new(
+            Raised::Unported,
+            format!("WebP pictures cannot be written here (libwebp: {e})"),
+        )
+    })?;
     // SAFETY: zeroed structures are filled in by libwebp's own initialisers before use
     let mut options: AnimOptions = unsafe { std::mem::zeroed() };
     if unsafe { (lib.options_init)(&mut options, MUX_ABI) } == 0 {

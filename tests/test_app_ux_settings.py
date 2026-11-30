@@ -159,6 +159,14 @@ def test_the_overview_tells_each_thing_with_what_mends_it(app_url):  # noqa: F81
         held_ffmpeg = {"held_back": {"plugins": [], "programs": ["video.ffmpeg"]}}
         ids = [item[0] for item in of(**named_facts, system=held_ffmpeg)["items"]]
         assert "rights" in ids and "ffmpeg-path" not in ids and "theme-video" not in ids
+        # one named that is not there while another ffmpeg plays the videos: a note, no fault
+        stale = {**ffmpeg, "video": {**ffmpeg["video"], "ffmpeg_path": "/usr/bin/ffmpeg",
+                                     "ffmpeg_named_missing": "not at /nowhere"}}  # fmt: skip
+        told = of(**{**named_facts, "panelInfo": stale})
+        assert ["ffmpeg-path", "info", "Advanced"] in told["items"]
+        assert "theme-video" not in [item[0] for item in told["items"]]
+        told = of(**{**named_facts, "panelInfo": stale}, system=held_ffmpeg)
+        assert "ffmpeg-path" not in [item[0] for item in told["items"]]
         # with administrator rights: the video program held back, plugin folders not loaded
         start = "Start and system"
         back = {"held_back": {"plugins": ["fans"], "programs": ["video.ffmpeg"]}}
@@ -280,21 +288,43 @@ def test_a_video_without_ffmpeg_leads_to_where_ffmpeg_is_named(
     isolated_home,
 ):
     """ffmpeg named under Advanced that is not there: the overview says so in the words of the
-    server and leads to the field. A theme on the panel that plays a video while there is no
-    ffmpeg: said, with the same way to Advanced."""
+    server and leads to the field; where another ffmpeg plays the videos instead, it says which,
+    as a note. A theme on the panel that plays a video while there is no ffmpeg: said, with the
+    same way to Advanced."""
     from libre_panel.config import set_config_value
 
     choose_theme(isolated_home)
     gone = isolated_home / "nowhere" / "ffmpeg"
     set_config_value("video.ffmpeg", str(gone))
-    routes = {"**/api/app": a_panel_app()}
+
+    def none_instead(route, request):
+        told = route.fetch().json()
+        if told["video"]["ffmpeg"]:  # (as on a computer without another)
+            told["video"].update(ffmpeg=False, ffmpeg_path=None,
+                                 ffmpeg_error=told["video"]["ffmpeg_named_missing"])  # fmt: skip
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(told))
+
+    routes = {"**/api/app": a_panel_app(), "**/api/panel": none_instead}
     with browser_page(app_url, "settings", routes=routes, allow=PICTURE) as page:
         item = page.locator("[data-health='ffmpeg-path']")
         expect(item).to_contain_text("The video program named under Advanced is not there")
         expect(item).to_contain_text(str(gone))
+        expect(item).to_have_class("health-item warn")
         item.get_by_role("button", name="Advanced").click()
         page.wait_for_function("location.hash === '#/settings/panel/panel-advanced'")
         expect(page.get_by_label("Video program (ffmpeg)")).to_have_value(str(gone))
+
+    def another(route, request):
+        told = route.fetch().json()
+        told["video"].update(ffmpeg=True, ffmpeg_path="/opt/ffmpeg/bin/ffmpeg")  # (found)
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(told))
+
+    routes = {"**/api/app": a_panel_app(), "**/api/panel": another}
+    with browser_page(app_url, "settings", routes=routes, allow=PICTURE) as page:
+        item = page.locator("[data-health='ffmpeg-path']")
+        expect(item).to_contain_text("The video program named under Advanced is not there")
+        expect(item).to_contain_text("Videos play with /opt/ffmpeg/bin/ffmpeg instead")
+        expect(item).to_have_class("health-item info")
     set_config_value("video.ffmpeg", "")
     film = isolated_home / "themes" / "film"
     film.mkdir(parents=True)

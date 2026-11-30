@@ -5,7 +5,7 @@
 //!
 //! The routes this build has: the app's files, the fonts, the old editor's files and its
 //! bookmark, the texts in the app's language, and the background app's state and controls.
-//! A path of the Python app's that is not here yet answers "not found", after the token.
+//! A path it does not have answers "not found", after the token.
 
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};

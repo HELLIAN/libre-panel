@@ -256,7 +256,7 @@ fn draw_theme(
     snapshot.images = demo_pictures(&env.fonts_dir)?;
     let drawn = renderer.render(snapshot, lp_render::video::monotonic());
     renderer.close();
-    let (frame, _boxes) = drawn.map_err(|why| format!("not drawn here yet: {}", why.0))?;
+    let (frame, _boxes) = drawn.map_err(|why| format!("not drawn: {}", why.0))?;
     let mut frame = frame.convert(Mode::RGB).map_err(|e| e.to_string())?;
     if let Some((w, h)) = asked.size {
         let size = (w as usize, h as usize);

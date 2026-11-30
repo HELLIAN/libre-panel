@@ -3076,7 +3076,7 @@ fn run(case: &Value) -> Result<Value, String> {
                             Err(lp_render::NoFrame(why)) => json!({"unported": why}),
                         };
                         // (what each card slot shows: its card, its frame's colour and
-                        // thickness, also where the frame is not drawn here yet)
+                        // thickness, also where no frame is made)
                         if let Some(slots) = renderer.slots_shown() {
                             out["slots"] = slots
                                 .into_iter()

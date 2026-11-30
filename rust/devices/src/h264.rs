@@ -2,7 +2,7 @@
 //! every encoder is told, the stamp put into every stream's SPS, the slices of a stream, and
 //! where ffmpeg is (find_ffmpeg).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The kinds of NAL unit that carry a picture's slice.
 const NAL_SLICE: u8 = 1;
@@ -75,30 +75,76 @@ fn program_name(name: &str) -> String {
     }
 }
 
-/// find_ffmpeg: the ffmpeg program: the configured path, the one a download carries (its
-/// `tools` folder), PATH, or next to Libre Panel. With the highest rights only one from a
-/// safe place (rights.rs): a configured one elsewhere is passed over for the others. The
-/// error says why there is none, as Python's DeviceError says it.
+/// find_ffmpeg: the ffmpeg program: the one video.ffmpeg names (a path, or a program's bare
+/// name looked for on the PATH), the one a download carries (its `tools` folder), PATH, or next
+/// to Libre Panel. A named one that is not there is passed over for the others, and only where
+/// none is found either is that the error (ffmpeg_named_missing says it all the same). With
+/// the highest rights only one from a safe place (rights.rs): a named one elsewhere is passed
+/// over for the others. The error says why there is none, as Python's DeviceError says it.
 pub fn find_ffmpeg(configured: &str) -> Result<PathBuf, String> {
     find_ffmpeg_beside(configured, crate::rights::program_folder())
+}
+
+/// ffmpeg_named_missing: where video.ffmpeg names a program that is not there, find_ffmpeg's
+/// sentence that says so, whether or not another ffmpeg plays the videos instead.
+pub fn ffmpeg_named_missing(configured: &str) -> Option<String> {
+    match named(configured)? {
+        Named::Missing(path) => Some(not_found_at(&path)),
+        Named::There(_) | Named::HeldBack => None,
+    }
+}
+
+/// What video.ffmpeg names, looked at.
+enum Named {
+    /// there, and to be started
+    There(PathBuf),
+    /// there, but held back from administrator rights
+    HeldBack,
+    /// not there (as the person wrote it, `~` made their folder)
+    Missing(PathBuf),
+}
+
+/// named: the program video.ffmpeg names; None where it names none. A bare name (no folder,
+/// no `~`: the field's own placeholder "ffmpeg") is a program on the PATH, anything else a
+/// path, as Path.expanduser reads it.
+fn named(configured: &str) -> Option<Named> {
+    if configured.is_empty() {
+        return None;
+    }
+    if !configured.contains(['/', '\\']) && !configured.starts_with('~') {
+        let mut passed = Vec::new();
+        return Some(match crate::rights::which(configured, &mut passed) {
+            Some(found) => Named::There(found),
+            None if !passed.is_empty() => Named::HeldBack,
+            None => Named::Missing(PathBuf::from(configured)),
+        });
+    }
+    let path = expand_user(configured);
+    Some(if !path.is_file() {
+        Named::Missing(path)
+    } else if crate::rights::safe_place(&path) {
+        Named::There(path)
+    } else {
+        Named::HeldBack
+    })
+}
+
+fn not_found_at(path: &Path) -> String {
+    lp_i18n::t("ffmpeg not found at {path} (video.ffmpeg in config.toml)")
+        .replace("{path}", &path.display().to_string())
 }
 
 /// find_ffmpeg of a program in the folder `beside`.
 fn find_ffmpeg_beside(configured: &str, beside: Option<PathBuf>) -> Result<PathBuf, String> {
     let exe = program_name("ffmpeg");
     let mut held_back = false;
-    if !configured.is_empty() {
-        let path = expand_user(configured);
-        if !path.is_file() {
-            return Err(
-                lp_i18n::t("ffmpeg not found at {path} (video.ffmpeg in config.toml)")
-                    .replace("{path}", &path.display().to_string()),
-            );
-        }
-        if crate::rights::safe_place(&path) {
-            return Ok(path);
-        }
-        held_back = true;
+    let mut missing = None;
+    match named(configured) {
+        Some(Named::There(path)) => return Ok(path),
+        Some(Named::HeldBack) => held_back = true,
+        // (a path gone stale, or a name typed in, need not stop every video)
+        Some(Named::Missing(path)) => missing = Some(path),
+        None => {}
     }
     if let Some(own) = beside
         .as_ref()
@@ -116,15 +162,17 @@ fn find_ffmpeg_beside(configured: &str, beside: Option<PathBuf>) -> Result<PathB
             return Ok(next);
         }
     }
-    Err(if held_back {
+    Err(if let Some(path) = missing {
+        not_found_at(&path)
+    } else if held_back {
         lp_i18n::t(
             "with administrator rights Libre Panel does not start the ffmpeg in video.ffmpeg: \
              it lies in a folder that other programs may change",
         )
     } else {
         lp_i18n::t(
-            "the video mode needs ffmpeg: the downloads of Libre Panel carry it; \
-             with pip install it, or set video.ffmpeg in config.toml to the ffmpeg program",
+            "ffmpeg was not found: Libre Panel's downloads carry it; installed with pip, \
+             install ffmpeg yourself or name the program in video.ffmpeg (config.toml)",
         )
     })
 }
@@ -186,15 +234,55 @@ mod tests {
             find_ffmpeg_beside(named_text, Some(folder.clone())),
             Ok(first)
         );
-        let gone = folder.join("gone");
-        let said = find_ffmpeg_beside(gone.to_str().unwrap(), Some(folder.clone())).unwrap_err();
-        assert!(
-            said.contains("ffmpeg not found at") && said.contains("gone"),
-            "{said}"
-        );
         std::fs::remove_file(&carried).unwrap();
         std::fs::create_dir(&carried).unwrap(); // (a folder in place of the program)
         assert_ne!(find_ffmpeg_beside("", Some(folder.clone())), Ok(carried));
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_named_ffmpeg_that_is_not_there_is_passed_over_and_said_to_be_stale() {
+        // (a path gone stale with the download's ffmpeg in place: the videos play with that
+        // one, and the settings still learn that the name leads nowhere)
+        let folder = std::env::temp_dir().join(format!("lp-ffmpeg-stale-{}", std::process::id()));
+        let tools = folder.join("tools");
+        std::fs::create_dir_all(&tools).unwrap();
+        let carried = tools.join(program_name("ffmpeg"));
+        std::fs::write(&carried, b"").unwrap();
+        let gone = folder.join("gone");
+        let gone_text = gone.to_str().unwrap();
+        assert_eq!(
+            find_ffmpeg_beside(gone_text, Some(folder.clone())),
+            Ok(carried.clone())
+        );
+        let said = ffmpeg_named_missing(gone_text).expect("said to be stale");
+        assert!(
+            said.contains("ffmpeg not found at") && said.contains("gone"),
+            "{said}"
+        );
+        // (with nothing else to be found, that is the error)
+        std::fs::remove_file(&carried).unwrap();
+        if crate::rights::which("ffmpeg", &mut Vec::new()).is_none() {
+            assert_eq!(find_ffmpeg_beside(gone_text, Some(folder.clone())), Err(said));
+        }
+        assert_eq!(ffmpeg_named_missing(""), None);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_bare_name_is_a_program_on_the_path() {
+        // (a program every system has on its PATH stands in for ffmpeg)
+        let on_path = if cfg!(windows) { "cmd" } else { "sh" };
+        let found = crate::rights::which(on_path, &mut Vec::new());
+        if let Some(found) = found {
+            assert_eq!(find_ffmpeg_beside(on_path, None), Ok(found));
+            assert_eq!(ffmpeg_named_missing(on_path), None);
+        }
+        // a bare name nowhere: the others are looked for, and the name is said to be wrong
+        let nowhere = format!("lp-no-ffmpeg-{}", std::process::id());
+        let said = format!("ffmpeg not found at {nowhere} (video.ffmpeg in config.toml)");
+        assert_eq!(ffmpeg_named_missing(&nowhere), Some(said.clone()));
+        let instead = crate::rights::which("ffmpeg", &mut Vec::new());
+        assert_eq!(find_ffmpeg_beside(&nowhere, None), instead.ok_or(said));
     }
 }

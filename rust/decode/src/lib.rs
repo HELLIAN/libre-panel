@@ -626,9 +626,13 @@ pub fn decode_draft(data: &[u8], draft: Option<(Option<Kind>, (usize, usize))>) 
 }
 
 /// A file of none of the four kinds read here: Pillow may know it (it opens forty more), so
-/// Rust cannot say what becomes of it.
+/// Rust cannot say what becomes of it. Its text is for the theme's author, who meets it in the
+/// warning that the picture could not be loaded: the kinds that are read.
 fn unknown<T>() -> Result<T> {
-    raise(Raised::Unported, "cannot identify image file")
+    raise(
+        Raised::Unported,
+        "a kind of file Libre Panel does not read; it reads PNG, JPEG, GIF and WebP",
+    )
 }
 
 /// Image.thumbnail(size, filter, reducing_gap) on a file just opened, before anything else is

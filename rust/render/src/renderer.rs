@@ -2462,8 +2462,10 @@ impl Renderer {
                 // (what lies over a bar or a graph is laid for widgets in no slot alone)
             } else if widget::text(w, "type") == "bar" {
                 // what lies over a bar: its mark, its end dot (where one cannot be made, neither
-                // is laid, and the bar is warned of)
-                let mut over = || -> Result<Pieces> {
+                // is laid, and the bar is warned of: what was laid is taken out again, so that
+                // the ordinary frame needs no list of its own)
+                let before = pieces.len();
+                let mut over = |pieces: &mut Pieces| -> Result<()> {
                     let mark = if widget::truthy(w, "mark") {
                         self.bar_mark(w, &snapshot)?
                     } else {
@@ -2475,21 +2477,20 @@ impl Renderer {
                     } else {
                         None
                     };
-                    let mut made = Vec::new();
                     for (name, over) in [("mark", mark), ("dot", dot)] {
                         if let Some((plain, content, piece)) = over {
                             let piece = self.cached(&plain, content, |_| Ok(piece))?;
-                            made.push((format!("{id}\0{name}"), piece));
+                            pieces.push((format!("{id}\0{name}"), piece));
                         }
                     }
-                    Ok(made)
+                    Ok(())
                 };
-                match over() {
-                    Ok(made) => pieces.extend(made),
-                    Err(e) => self.warn(format!(
+                if let Err(e) = over(&mut pieces) {
+                    pieces.truncate(before);
+                    self.warn(format!(
                         "widget {} failed: its mark or end dot: {e}",
                         lp_py::repr(&id)
-                    )),
+                    ));
                 }
             } else if widget::text(w, "type") == "graph" && widget::truthy(w, "end_dot") {
                 // (what lies over a graph: its end dot)

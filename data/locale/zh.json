@@ -943,7 +943,6 @@
     "the screen shows this kind itself": "屏幕本身会显示此类型",
     "the theme switches this kind off (toast.off)": "主题关闭了此类型（toast.off）",
     "the transition of config.toml": "config.toml 中的转场",
-    "the video mode needs ffmpeg: the downloads of Libre Panel carry it; with pip install it, or set video.ffmpeg in config.toml to the ffmpeg program": "视频模式需要 ffmpeg：Libre Panel 的下载包已包含；若通过 pip 安装，请自行安装，或在 config.toml 的 video.ffmpeg 中指定 ffmpeg 程序",
     "theme {theme} is not installed: the autopilot skips this rule": "主题 {theme} 未安装：自动巡航会跳过此规则",
     "this computer's": "此电脑的",
     "time looks like \"22:00-06:30\"": "time 的格式如“22:00-06:30”",
@@ -3093,7 +3092,9 @@
     "{theme} shows no video": "{theme} 不显示视频",
     "Its video needs the program ffmpeg, which Libre Panel does not find on this computer, so the panel shows nothing in its place. Install ffmpeg (on Windows: winget install ffmpeg; on Linux: the package ffmpeg) and start Libre Panel again, or name where it is under Advanced.": "它的视频需要 ffmpeg 程序，但 Libre Panel 在这台电脑上找不到它，因此面板在该处什么也不显示。请安装 ffmpeg（Windows：winget install ffmpeg；Linux：ffmpeg 软件包），然后重新启动 Libre Panel，或在“高级”中指定它的位置。",
     "Smooth motion needs no ffmpeg: Libre Panel's engine encodes it. ffmpeg plays the videos of themes and of the Player, and shows the screen on the panel; the downloads bring it. Only if Libre Panel does not find it, name it.": "流畅动态不需要 ffmpeg：由 Libre Panel 的引擎编码。ffmpeg 用于播放主题和播放器中的视频，并在面板上显示屏幕；下载包自带 ffmpeg。仅当 Libre Panel 找不到它时才需指定。",
-    "The video program named under Advanced is not there": "“高级”中指定的视频程序不存在"
+    "The video program named under Advanced is not there": "“高级”中指定的视频程序不存在",
+    "ffmpeg was not found: Libre Panel's downloads carry it; installed with pip, install ffmpeg yourself or name the program in video.ffmpeg (config.toml)": "未找到 ffmpeg：Libre Panel 的下载包已包含它；若通过 pip 安装，请自行安装 ffmpeg，或在 video.ffmpeg（config.toml）中指定该程序",
+    "Videos play with {path} instead: what is named under Advanced leads nowhere.": "视频改用 {path} 播放：“高级”中指定的程序不存在。"
   },
   "fields": {
     "night": "夜晚",

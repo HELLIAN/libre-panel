@@ -146,14 +146,25 @@ pub fn follow_config(config: &lp_config::Config) {
     }
 }
 
+fn named() -> String {
+    NAMED.lock().map(|named| named.clone()).unwrap_or_default()
+}
+
 /// find_ffmpeg: ffmpeg wherever the app looks for it (the videos of themes and of the
 /// Player, the screen on a panel, the standby clip, `libre-panel tools`): the one named in
-/// config.toml, else the download's, else the PATH's (lp_devices::h264::find_ffmpeg); a named
-/// one that is no file is an error with its own words, and one in a place other programs may
-/// change is passed over while Libre Panel runs as administrator.
+/// config.toml (a path, or a bare name on the PATH), else the download's, else the PATH's
+/// (lp_devices::h264::find_ffmpeg). A named one that is not there is passed over for those
+/// (named_ffmpeg_missing says so), and is the error only where none of them is found either;
+/// one in a place other programs may change is passed over while Libre Panel runs as
+/// administrator.
 pub fn find_ffmpeg() -> Result<PathBuf, String> {
-    let named = NAMED.lock().map(|named| named.clone()).unwrap_or_default();
-    lp_devices::h264::find_ffmpeg(&named)
+    lp_devices::h264::find_ffmpeg(&named())
+}
+
+/// named_ffmpeg_missing: where config.toml names an ffmpeg that is not there, the sentence that
+/// says so (the settings' checks show it), even while another plays the videos.
+pub fn named_ffmpeg_missing() -> Option<String> {
+    lp_devices::h264::ffmpeg_named_missing(&named())
 }
 
 /// ffmpeg, as the videos of themes find it; None where there is none.

@@ -75,7 +75,10 @@
   Video program* (`video.ffmpeg` in config.toml) was read but not used since 0.9.0, the first
   release of the Rust app: videos in themes, the Player, the screen on the panel and the
   standby clip took the download's FFmpeg or the one on the PATH instead. It now comes before
-  both, as the guide says, and a change to it counts without a restart.
+  both, as the guide says, and a change to it counts without a restart. A bare name such as
+  `ffmpeg` is looked for on the PATH. A name that leads nowhere is passed over, so videos still
+  play with the download's FFmpeg or the PATH's, and Settings → Overview says that it leads
+  nowhere.
 
 ## 0.9.7 — 2026-11-28
 

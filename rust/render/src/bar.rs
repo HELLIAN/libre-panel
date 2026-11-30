@@ -367,7 +367,8 @@ impl Renderer {
     /// what it is kept by with it.
     pub(crate) fn dot(&self, w: &Dict, cx: f64, cy: f64, colour: Rgba) -> Result<Over> {
         // (math.floor, as Python takes it: an error for NaN or an infinity, such as a graph's
-        // end on a log scale of no finite span; Python's frame fails there)
+        // end on a log scale of no finite span; the dot is then not laid, warned, and the
+        // frame goes on)
         let floor_int = |v: f64| -> Result<f64> {
             if v.is_nan() {
                 Err(Failed::not_a_number())

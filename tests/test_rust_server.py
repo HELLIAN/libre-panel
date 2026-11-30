@@ -2053,25 +2053,32 @@ def test_a_picture_a_font_or_a_video_is_added_to_a_theme_as_server_py_added_it(
 def test_the_ffmpeg_named_in_the_settings_is_the_one_looked_for(tmp_path: Path) -> None:
     """video.ffmpeg in config.toml (Advanced's video program) is the ffmpeg the app looks for
     before any other: `libre-panel tools` finds it and /api/panel says it is found (a made-up
-    program: it is not run). A name that is no file is said in find_ffmpeg's words where
-    /api/panel tells why there is none, and no other ffmpeg is taken instead. With the highest
+    program: it is not run). A bare name is a program on the PATH. A name that leads nowhere
+    is passed over for the next ffmpeg, so videos still play, and /api/panel says it in
+    find_ffmpeg's words; only where no other is found is that the error. With the highest
     rights, one in a folder that others may change is passed over."""
-    folder = tmp_path / "bin"
-    folder.mkdir()
-    named = folder / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg")
-    named.write_bytes(b"#!/bin/sh\nexit 1\n")
-    named.chmod(0o755)
-    gone = tmp_path / "nowhere" / named.name
+    exe = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+    folder, other, empty = tmp_path / "bin", tmp_path / "other", tmp_path / "empty"
+    for place in (folder, other, empty):
+        place.mkdir()
+    named, instead = folder / exe, other / exe
+    for program in (named, instead):
+        program.write_bytes(b"#!/bin/sh\nexit 1\n")
+        program.chmod(0o755)
+    gone = tmp_path / "nowhere" / exe
+    nowhere = "lp-no-such-ffmpeg"
+    carried = (_program().parent / "tools" / exe).is_file()  # (beside a download's program)
 
-    def name(path: Path) -> None:
+    def name(path: Path | str) -> None:
         (tmp_path / "config.toml").write_text(
             f'theme = "slate"\nlanguage = "en"\n[device]\ndriver = "virtual"\n'
             f"[video]\nffmpeg = {json.dumps(str(path))}\n[sensors]\nproviders = []\n",
             encoding="utf-8",
         )
 
+    # (the PATH holds the other ffmpeg alone, or nothing)
     env = {**os.environ, "LIBRE_PANEL_HOME": str(tmp_path), "LIBRE_PANEL_DATA": str(DATA),
-           "LP_TEST_RIGHTS": "user", **_libraries()}  # fmt: skip
+           "LP_TEST_RIGHTS": "user", "PATH": str(other), **_libraries()}  # fmt: skip
 
     def tools(**more: str) -> Any:
         done = subprocess.run([str(_program()), "tools"], env={**env, **more},
@@ -2082,7 +2089,15 @@ def test_the_ffmpeg_named_in_the_settings_is_the_one_looked_for(tmp_path: Path) 
     name(named)
     assert tools() == str(named)
     name(gone)
-    assert tools() is None  # (the one named is not there: none other instead)
+    assert tools() == str(instead)  # (the one named is not there: the next is taken)
+    if not carried:
+        assert tools(PATH=str(empty)) is None
+    name(exe.removesuffix(".exe"))  # (the field's placeholder: a bare name, on the PATH)
+    assert tools() == str(instead)
+    name(nowhere)
+    assert tools() == str(instead)
+    if not carried:
+        assert tools(PATH=str(empty)) is None
     if os.name == "posix":  # (a folder anyone may write to: held back from the highest rights)
         name(named)
         folder.chmod(0o777)
@@ -2096,7 +2111,7 @@ def test_the_ffmpeg_named_in_the_settings_is_the_one_looked_for(tmp_path: Path) 
             assert program.stdout is not None
             address = program.stdout.readline().split(" running at ")[1].split()[0]
             port, token = int(address.split(":")[2].split("/")[0]), address.split("#token=")[1]
-            for path in (named, gone):
+            for path in (named, gone, nowhere):
                 name(path)  # (read again with each request: no restart)
                 request = _get("/api/panel", WITH).replace("{host}", f"localhost:{port}")
                 status, _, body = _asked(port, request.replace("{token}", token).encode())
@@ -2104,9 +2119,12 @@ def test_the_ffmpeg_named_in_the_settings_is_the_one_looked_for(tmp_path: Path) 
         finally:
             program.send_signal(signal.SIGINT) if os.name == "posix" else program.terminate()
             program.communicate(timeout=30)
-    assert (told[0]["ffmpeg"], told[0]["ffmpeg_error"]) == (True, "")
-    assert told[1]["ffmpeg"] is False
-    assert told[1]["ffmpeg_error"] == f"ffmpeg not found at {gone} (video.ffmpeg in config.toml)"
+    fields = ("ffmpeg", "ffmpeg_path", "ffmpeg_error", "ffmpeg_named_missing")
+    assert [told[0][field] for field in fields] == [True, str(named), "", ""]
+    stale = f"ffmpeg not found at {gone} (video.ffmpeg in config.toml)"
+    assert [told[1][field] for field in fields] == [True, str(instead), "", stale]
+    stale = f"ffmpeg not found at {nowhere} (video.ffmpeg in config.toml)"
+    assert [told[2][field] for field in fields] == [True, str(instead), "", stale]
 
 
 def test_the_readings_and_the_sensors_are_told_as_server_py_tells_them(servers: Any) -> None:
@@ -2357,9 +2375,12 @@ def test_the_panel_and_the_clip_question_are_told_as_settings_py_tells_them(
                 found = told["video"].pop("ffmpeg")
                 assert found is (shutil.which("ffmpeg") is not None)
                 assert (told["video"].pop("ffmpeg_error") == "") is found
+                assert (told["video"].pop("ffmpeg_path") is not None) is found
+                assert told["video"].pop("ffmpeg_named_missing") == ""  # (none is named)
                 assert told["download"] is None, config
                 kept["video"].pop("ffmpeg")
-                kept["video"].pop("ffmpeg_error", None)
+                for field in ("ffmpeg_error", "ffmpeg_path", "ffmpeg_named_missing"):
+                    kept["video"].pop(field, None)
             assert ours[0] == theirs[0] and told == kept, config
             asked += kept.get("ask", False)
     assert asked >= 3

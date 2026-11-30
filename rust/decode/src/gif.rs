@@ -793,7 +793,10 @@ impl<'a> Gif<'a> {
         };
         match p.get(c * 3..c * 3 + 3) {
             Some(s) => Ok([s[0], s[1], s[2]]),
-            None => raise(Raised::Unported, "a colour of a short palette"),
+            None => raise(
+                Raised::Unported,
+                "a GIF with a colour beyond its short palette, which is not read",
+            ),
         }
     }
 
