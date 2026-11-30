@@ -70,7 +70,9 @@ now:
 
 - **Pixels.** Each image operation in Rust (rust/pixels) is checked against Pillow 13.0 (the
   Pillow the Python app was built with; the comparisons install exactly it, so a Pillow
-  that draws differently changes nothing unseen) on thousands of random cases by `lp-check`,
+  that draws differently changes nothing unseen, and the Linux downloads take their
+  FreeType, HarfBuzz, libjpeg and libwebp from that same Pillow's wheel: a test holds the
+  workflow to one version for both) on thousands of random cases by `lp-check`,
   a small program that runs operations it reads and writes their
   results; pytest compares them with Pillow's, byte for byte (tests/test_rust_*.py). numpy's
   arithmetic the same way where the renderer uses it (np.round rounds half to even, astype

@@ -1081,7 +1081,11 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev \
             libayatana-appindicator3-1 libx264-dev xvfb stalonetray
-      - run: pip install -e .
+      # (the Pillow whose FreeType, HarfBuzz, libjpeg and libwebp go into the AppImage, the
+      # archive and the wheel below: the one the comparisons draw and read with, so that a
+      # release ships the libraries the tests saw, not those of whichever Pillow is newest
+      # on its day)
+      - run: pip install -e . pillow==13.0.0
       - name: The programs and the engine
         run: |
           cargo build --release --manifest-path rust/Cargo.toml -p libre-panel -p libre-panel-desktop

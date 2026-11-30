@@ -381,3 +381,21 @@ def test_only_the_dependencies_are_left_in_the_target_folder_that_ci_keeps(tmp_p
                     "deps/lp_check-0123456789abcdef.exe", "deps/frames-0123456789abcdef",
                     "build/lp-render-0123456789abcdef",
                     ".fingerprint/lp-check-0123456789abcdef"}  # fmt: skip
+
+
+def test_a_release_ships_the_libraries_of_the_pillow_the_comparisons_are_made_with():
+    """On Linux the app draws letters and reads pictures with FreeType, HarfBuzz, libjpeg and
+    libwebp as Pillow's wheel carries them. The comparisons load them from the Pillow the
+    workflow pins, and the job appimage copies them (pillow.libs) into the AppImage, the
+    archive and the wheel a release ships. That job's Pillow was whichever pip found newest:
+    the first release after a new Pillow would have shipped libraries no test had drawn with."""
+    ci = WORKFLOW.read_text(encoding="utf-8")
+    pinned = {
+        name: re.findall(r"pip install [^\n]*\bpillow==([0-9.]+)", job(ci, name))
+        for name in ("rust-linux", "rust-compare-linux", "appimage")
+    }
+    assert all(len(found) == 1 for found in pinned.values()), pinned
+    assert len({found[0] for found in pinned.values()}) == 1, pinned
+    # (no other job takes Pillow's libraries for what is shipped)
+    names = re.findall(r"^  ([a-z][a-z0-9-]*):$", ci[ci.index("\njobs:\n") :], re.M)
+    assert [name for name in names if "pillow.libs" in job(ci, name)] == ["appimage"]
