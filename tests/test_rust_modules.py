@@ -12,11 +12,12 @@ import math
 import random
 import struct
 import sys
+from pathlib import Path
 from typing import Any
 
 import golden
 import pytest
-from rust_check import pillow_libfreetype, run
+from rust_check import picture, pillow_libfreetype, run
 
 from libre_panel import cards, fonts, i18n
 from libre_panel.devices import models as devices
@@ -247,6 +248,99 @@ def test_a_ring_shows_a_reading_of_one_s_own_from_its_start_to_its_end() -> None
     assert "k/r1" not in parts
     cpu = parts["c/ring"]
     assert (cpu["sensor"], cpu["min"], cpu["max"]) == ("cpu.load", 0, 100)
+
+
+OWN = "mqtt.macos.mac-studio"  # (the keys of readings an MQTT agent of a Mac sends)
+
+
+def _own_theme(folder: Path) -> Path:
+    """An instrument and a ring of readings of one's own on the 9.16" bar on end (462x1920) as
+    Arena lays them out (issue 54)."""
+    arena = json.loads((Path(__file__).parent.parent / "data" / "themes" / "arena-vertical"
+                        / "theme.json").read_text(encoding="utf-8"))  # fmt: skip
+    rows = f"{OWN}.temperature.cpu_celsius = Temp\n{OWN}.cpu.power.watts = Watt\n"
+    rows += f"{OWN}.cpu.frequency.mhz = Freq"
+    own = {"type": "module", "source": "sensor", "min": 0, "max": 100, "format": "{value} %"}
+    theme = {
+        "format": THEME_FORMAT, "name": "Own",
+        "display": {"model": "custom", "orientation": "portrait", "width": 462, "height": 1920},
+        "palette": arena["palette"], "style": arena["style"],
+        "widgets": [
+            {**own, "id": "i", "module": "instrument", "col": 0, "row": 3, "cols": 1, "rows": 2,
+             "sensor": f"{OWN}.system.cpu.percent", "items": rows},
+            {**own, "id": "r", "module": "ring", "col": 1, "row": 3, "cols": 1, "rows": 1,
+             "sensor": f"{OWN}.system.memory.percent"},
+        ],
+    }  # fmt: skip
+    folder.mkdir()
+    (folder / "theme.json").write_text(json.dumps(theme), encoding="utf-8")
+    return folder
+
+
+def _own_readings(cpu: Any) -> dict[str, Any]:
+    def typed(v: Any) -> dict[str, Any]:
+        return {"f": struct.pack(">d", v).hex()} if isinstance(v, float) else {"i": str(v)}
+
+    given = {"system.cpu.percent": (cpu, "%"), "system.memory.percent": (80.3, "%"),
+             "temperature.cpu_celsius": (34, "°C"), "cpu.power.watts": (0.1, "W"),
+             "cpu.frequency.mhz": (3204, "MHz")}  # fmt: skip
+    return {"readings": {f"{OWN}.{k}": {"v": typed(v), "unit": u} for k, (v, u) in given.items()},
+            "now": [2026, 11, 30, 12, 0, 0, 0]}  # fmt: skip
+
+
+def _ink(frame: Any, box: tuple[int, int, int, int], colour: str) -> tuple[int, int, int, int]:
+    """Where the pixels of about `colour` lie in `box`: left, top, right, bottom."""
+    import numpy as np
+
+    pixels = np.asarray(frame.crop(box).convert("RGB")).astype(int)
+    rgb = np.array([int(colour[i : i + 2], 16) for i in (1, 3, 5)])
+    ys, xs = np.nonzero(np.abs(pixels - rgb).sum(axis=2) < 40)
+    return (box[0] + xs.min(), box[1] + ys.min(), box[0] + xs.max() + 1, box[1] + ys.max() + 1)
+
+
+@pytest.mark.snapshot
+@no_freetype
+def test_a_ring_of_one_s_own_reading_has_its_number_and_unit_in_the_middle(tmp_path: Any) -> None:
+    """Issue 54 as it was seen: the number of one's own reading and its unit lie as a pair in
+    the middle of the instrument's ring whatever the number ("6.9", "100", "3204", "-12": it
+    was laid out for two digits); the rows' numbers of a unit of their own are in line and
+    of one size, four digits as well as one; the names are what the keys name ("cpu",
+    "memory", not "percent"). The ring module centres its one text."""
+    folder = _own_theme(tmp_path / "own")
+    case = {"op": "theme_expand", "fonts_dir": str(fonts.FONT_DIR), "locale": str(i18n.LOCALE_DIR)}
+    data = (folder / "theme.json").read_text(encoding="utf-8")
+    [laid] = run([{**case, "themes": [{"data": data, "light": False, "language": "en"}]}])
+    parts = {w["id"]: w for w in json.loads(laid["answers"][0]["widgets"])}
+    assert (parts["i/title"]["text"], parts["r/label"]["text"]) == ("CPU", "MEMORY")
+    assert parts["i/value"]["_pair"] == ["i/unit", 3]  # (laid out where it is drawn)
+    values = [6.9, 100, 3204, -12]
+    frames = [{"folder": str(folder), "snapshot": _own_readings(v), "bytes": True} for v in values]
+    [drawn] = run([{"op": "render_frame", "frames": frames, "fonts_dir": str(fonts.FONT_DIR),
+                    "language": "en", "locale": str(i18n.LOCALE_DIR)}])  # fmt: skip
+    palette = json.loads(data)["palette"]
+    for value, got in zip(values, drawn["frames"], strict=True):
+        assert got["warnings"] == []
+        frame = picture(got["frame"])
+        ring, number = parts["i/ring"], parts["i/value"]
+        inset = ring["w"] * 7 // 100
+        box = (ring["x"] + inset, number["y"], ring["x"] + ring["w"] - inset,
+               number["y"] + number["font_size"])  # fmt: skip
+        digits = _ink(frame, box, palette["text"])
+        unit = _ink(frame, (digits[2], digits[1], box[2], digits[3] + 2), palette["text3"])
+        middle = (digits[0] + unit[2]) / 2
+        assert abs(middle - (ring["x"] + ring["w"] / 2)) <= 2, value
+        if value == 6.9:
+            heights = []
+            for i in range(3):
+                row = parts[f"i/r{i}"]
+                line = (parts["i/card"]["x"], row["y"], row["x"], row["y"] + row["font_size"])
+                ink = _ink(frame, line, palette["text"])
+                assert row["x"] - 8 < ink[2] <= row["x"]  # (right-aligned; a "1" is narrow)
+                heights.append(ink[3] - ink[1])
+            assert len(set(heights)) == 1  # ("3204" as large as "34" and "0.1")
+            ring_module = parts["r/value"]
+            middle = parts["r/ring"]["x"] + parts["r/ring"]["w"] / 2
+            assert ring_module["align"] == "center" and abs(ring_module["x"] - middle) <= 1
 
 
 def test_the_cpu_cores_are_another_computer_s_where_the_module_names_them() -> None:

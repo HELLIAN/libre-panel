@@ -129,6 +129,15 @@
   widget or screen 1 at every frame, because the app did not tell the plugin host when the
   last reading came. It now gives what the app's own graphs move by, from 0 to 1 between two
   readings.
+- **A ring of a reading of your own looks as the app's own rings.** An instrument showing an
+  MQTT reading had its number left of the middle ("6.9" with a small "%" sat where two digits
+  would have begun), a row of four digits ("3204 MHz") smaller than the others and out of line,
+  and both rings were named "PERCENT" after the last part of the keys. The number and its
+  unit now stand together in the middle of the ring for whatever they show ("6.9", "100",
+  "3204", "-12"), the rows' numbers line up at one size, and a key ending in `percent`,
+  `pct`, `value` or `state` is named by the part before it ("CPU", "MEMORY"). Design shows the
+  *Title* beside *Sensor*, *Format*, *Minimum* and *Maximum*, where one looks for it. The
+  app's own rings are the same, pixel for pixel.
 - **Settings → Overview names the plugins held back.** With administrator rights the plugin
   host does not load plugin folders that others may change; only the log said which. The
   Overview now names each, as it names the programs it does not start.

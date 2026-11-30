@@ -526,6 +526,10 @@ function ModuleInspector({ widget }) {
   const sources = sourceLabels();
   const sensor = widget.source === "sensor" || (widget.source === "fan" && widget.sensor) ? widget.sensor : null;
   const sourceName = info.sources.length ? (widget.source === "sensor" ? null : sources[widget.source]) : null;
+  // (a reading of one's own is named where one names it: its title with its sensor and format)
+  const titled = !NO_TITLE.includes(widget.module);
+  const ownTitle = titled && widget.source === "sensor" && info.sources.length > 0;
+  const title = html`<${Field} label=${t("Title")}><${TextField} label=${t("Title")} value=${widget.title} placeholder=${t("automatic")} onChange=${change("title")} /><//>`;
 
   if (page === "details") {
     const fallbacks = { auto: t("automatic (the disk for a missing GPU)"), none: t("leave the cells empty") };
@@ -534,9 +538,7 @@ function ModuleInspector({ widget }) {
       <${DetailsHead} title=${kindName(widget.module)} onBack=${() => setPage("main")} />
       <div class="inspector-body">
         <${Section} title=${t("Shows")}>
-          ${!NO_TITLE.includes(widget.module)
-            ? html`<${Field} label=${t("Title")}><${TextField} label=${t("Title")} value=${widget.title} placeholder=${t("automatic")} onChange=${change("title")} /><//>`
-            : null}
+          ${titled && !ownTitle ? title : null}
           ${info.sources.length
             ? html`<${Field} label=${t("When its readings are missing")}>
                 <${Select} label=${t("When its readings are missing")} value=${widget.fallback} onChange=${change("fallback")}
@@ -623,6 +625,7 @@ function ModuleInspector({ widget }) {
           ? html`<${FieldRow} widget=${widget} name="min" kind="number?" value=${widget.min} onChange=${change("min")} />
             <${FieldRow} widget=${widget} name="max" kind="number?" value=${widget.max} onChange=${change("max")} />`
           : null}
+        ${ownTitle ? title : null}
         <${NameFields} widget=${widget} />
         ${widget.module === "weather"
           ? html`<${Field} label=${t("Forecast")} hint=${t("shown when the module is large enough: wider or taller shows more")}>
@@ -749,7 +752,7 @@ function ModuleInspector({ widget }) {
       <//>
     </div>
     <${Footer}
-      summary=${`${t("Fine-tuning")}: ${[t("Title"), t("Advanced"), t("Detach")].join(", ")}`}
+      summary=${`${t("Fine-tuning")}: ${[...(ownTitle ? [] : [t("Title")]), t("Advanced"), t("Detach")].join(", ")}`}
       onDetails=${() => setPage("details")}
       onDuplicate=${duplicateSelection}
       onRemove=${deleteSelection}

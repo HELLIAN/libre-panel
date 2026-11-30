@@ -1006,13 +1006,24 @@ pub(super) fn known_row(sensor: &str) -> Option<(String, String)> {
     None
 }
 
-/// A reading's name where Libre Panel gives it none: the last part of its key, its "_" spaces.
+/// The last parts of keys that say only how a reading is counted, not what it is: `percent`
+/// (agents that send psutil's or Glances' numbers: `….cpu.percent`, `….memory.percent`),
+/// `pct` (Metricbeat's and Telegraf's `….total.pct`), `value` (a topic or a JSON field that
+/// holds the number itself) and `state` (Home Assistant's `…/state` topics, an entity's reading).
+const COUNTED: [&str; 4] = ["percent", "pct", "value", "state"];
+
+/// A reading's name where Libre Panel gives it none: the last part of its key, its "_"
+/// spaces; the part before it where the last says only how it is counted
+/// (`mqtt.mac.system.cpu.percent` is "cpu"), unless that is missing or such a word itself.
 pub(super) fn name_of_key(sensor: &str) -> String {
-    sensor
-        .rsplit('.')
-        .next()
-        .unwrap_or(sensor)
-        .replace('_', " ")
+    let mut parts = sensor.rsplit('.');
+    let last = parts.next().unwrap_or(sensor);
+    let counted = |part: &str| COUNTED.contains(&part.to_lowercase().as_str());
+    let name = match parts.next() {
+        Some(before) if counted(last) && !before.is_empty() && !counted(before) => before,
+        _ => last,
+    };
+    name.replace('_', " ")
 }
 
 /// The rows under a ring that `items` names, a reading a line and a name if one likes
@@ -1265,19 +1276,36 @@ pub fn build_instrument(b: &mut Build, src: &Source) -> Result<()> {
     let gap = 4.0 * u;
     let pair = digits + gap + sign;
     let baseline = top + d / 2.0 + 0.11 * d;
+    // (a reading of one's own may be any number, "6.9" as "3204" or "-12": the number and its
+    // unit in the middle for the texts they show, laid out as a pair where they are drawn, in
+    // what the ring leaves free at their height; the unit's x stays where it would be for two
+    // digits, for a part taken out of the module)
+    let (x, align, room, kw): (f64, &str, f64, Fields) = match (src.own, live || !unit.is_empty()) {
+        (false, _) => (
+            cx + pair / 2.0 - sign - gap,
+            "right",
+            digits * 1.7,
+            Vec::new(),
+        ),
+        (true, false) => (cx, "center", 0.8 * d, Vec::new()),
+        (true, true) => {
+            let pair = Value::List(vec!["unit".into(), Value::int(round(gap))]);
+            (cx, "center", 0.8 * d, vec![("_pair", pair)])
+        }
+    };
     b.value(
         "value",
         &src.load,
         &number_fmt,
-        cx + pair / 2.0 - sign - gap,
+        x,
         baseline - CAP * size,
         size,
         None,
-        "right",
-        digits * 1.7,
+        align,
+        room,
         "display_font",
         true,
-        Vec::new(),
+        kw,
     )?;
     if live {
         let color = Some(b.c("text3"));
@@ -1355,7 +1383,9 @@ pub fn build_instrument(b: &mut Build, src: &Source) -> Result<()> {
     // and its unit; the row as wide as the widest of each, smaller where that is not room
     let names: Vec<String> = shown.iter().map(|(_, _, n)| lp_py::upper(n)).collect();
     let parts: Vec<(String, Unit)> = shown.iter().map(|(_, f, _)| parts_of(f)).collect();
-    // (a reading's own unit is not known before it comes: as wide as the widest of the rings')
+    // (a reading's own unit is not known before it comes: as wide as the widest of the rings',
+    // its number four digits wide, as the app's own rows in MHz and RPM have it: "3204" as
+    // large as "34" and in line with it)
     let live = "MHz";
     let gap = 8.0 * u;
     let measure = |b: &mut Build, k: f64| -> Result<(f64, f64, f64)> {
@@ -1371,7 +1401,7 @@ pub fn build_instrument(b: &mut Build, src: &Source) -> Result<()> {
         for (n, s) in &parts {
             let s = match s {
                 Unit::Own(s) => s.as_str(),
-                Unit::Live => "",
+                Unit::Live => live,
             };
             number_w.push(b.width_per_size(&display_font, sample(n, s))? * value * k);
         }
@@ -1749,6 +1779,10 @@ pub fn build_cards(b: &mut Build, _src: &Source) -> Result<()> {
             let id = widget.get("id").map(Value::str).unwrap_or_default();
             widget.insert("id".into(), format!("c{i}-{id}").into());
             widget.insert("_card".into(), Value::int(i as i64));
+            if let Some(pair) = widget.shift_remove("_pair") {
+                let pair = super::renamed_pair(pair, |other| format!("c{i}-{other}"));
+                widget.insert("_pair".into(), pair);
+            }
             b.out.push(widget);
         }
     }

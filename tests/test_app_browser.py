@@ -3656,6 +3656,37 @@ def test_a_ring_of_one_s_own_reading(page):
     expect(maximum).to_have_count(0)
 
 
+def test_a_reading_of_one_s_own_is_titled_beside_its_sensor(page):
+    """The Title of a ring of one's own reading (issue 54) stands with its Sensor, Format,
+    Minimum and Maximum, where one looks for it, and names the ring; it is not on the second
+    page then. Of another source it stays on the second page."""
+    new_theme_from_a_layout(page)
+    first = js(page, "window.libre.doc.widgets().find(window.libre.doc.isModule).id")
+    js(page, f"window.libre.doc.setSelection([{first!r}])")
+    inspector = page.locator(".inspector")
+    inspector.locator("select[aria-label='Module']").select_option("instrument")
+    title = inspector.get_by_label("Title", exact=True)
+    chips = page.locator(".inspector .chips .chip")
+    chips.filter(has_text="CPU").first.click()
+    expect(title).to_have_count(0)
+    chips.filter(has_text="Any sensor").first.click()
+    page.wait_for_function(f"window.libre.doc.widgetById({first!r}).source === 'sensor'")
+    expect(inspector.get_by_label(re.compile(r"^max(imum)?$", re.IGNORECASE))).to_have_count(1)
+    expect(title).to_have_count(1)
+    expect(title).to_have_attribute("placeholder", "automatic")
+    title.fill("Mac Studio")
+    title.press("Enter")
+    page.wait_for_function(f"window.libre.doc.widgetById({first!r}).title === 'Mac Studio'")
+    assert "Title" not in inspector.locator(".details-button").inner_text()
+    inspector.locator(".details-button").click()
+    expect(title).to_have_count(0)  # (not twice)
+    inspector.get_by_role("button", name="Back").click()
+    chips.filter(has_text="CPU").first.click()
+    expect(title).to_have_count(0)
+    inspector.locator(".details-button").click()
+    expect(title).to_have_value("Mac Studio")
+
+
 def test_the_cpu_cores_of_one_s_own_readings(page):
     """The CPU cores module of another computer (issue 54): its cores under Readings, the
     whole processor's load under Sensor while the module shows it; with readings named,

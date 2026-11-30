@@ -205,6 +205,41 @@ impl Renderer {
         Self::length(font, &ch.to_string())
     }
 
+    /// `candidate` as wide as the widget draws it in `font`. A text drawn whole (`letters` says
+    /// which is laid letter by letter; `joined`: one whose letters join) is not the sum of its
+    /// letters: the font kerns them, and a space between words a fallback font draws is that
+    /// font's.
+    pub(crate) fn width(
+        w: &Dict,
+        font: &FallbackFont,
+        candidate: &str,
+        joined: bool,
+    ) -> Result<f64> {
+        let spacing = widget::number(w, "letter_spacing", 0.0);
+        let tabular = widget::flag(w, "tabular", false);
+        let rolls = widget::optional(w, "digits").unwrap_or("jump") != "jump";
+        let lettered = matches!(finish::of(w), Finish::Lettered(_)) && facets::usable(font);
+        let digits = tabular && candidate.chars().any(|c| DIGITS.contains(c));
+        if joined || (spacing == 0.0 && !lettered && !rolls && !digits) {
+            return Self::length(font, candidate);
+        }
+        let cell = if tabular {
+            Self::digit_cell(font)?
+        } else {
+            0.0
+        };
+        let mut advances = Vec::new();
+        for ch in candidate.chars() {
+            advances.push(if tabular && DIGITS.contains(ch) {
+                cell
+            } else {
+                Self::advance(font, ch)?
+            });
+        }
+        let gaps = candidate.chars().count().saturating_sub(1) as f64;
+        Ok(lp_py::sum_floats(advances) + spacing * gaps)
+    }
+
     /// _fit: the text and the font size that keep within the widget's max_width.
     pub(crate) fn fit(&self, w: &Dict, text: &str) -> Result<(String, i64)> {
         let size = widget::int(w, "font_size", 24);
@@ -213,36 +248,9 @@ impl Renderer {
             return Ok((text.to_string(), size));
         }
         let spacing = widget::number(w, "letter_spacing", 0.0);
-        let tabular = widget::flag(w, "tabular", false);
         let joined = cursive(text); // (such text is laid out whole: see text_piece)
         let font = self.font(widget::text(w, "font"), size)?;
-        let rolls = widget::optional(w, "digits").unwrap_or("jump") != "jump";
-        let lettering = matches!(finish::of(w), Finish::Lettered(_));
-        let width = |font: &FallbackFont, candidate: &str| -> Result<f64> {
-            // As wide as it is drawn. A text drawn whole (`letters` says which is laid letter by
-            // letter) is not the sum of its letters: the font kerns them, and a space between
-            // words a fallback font draws is that font's.
-            let lettered = lettering && facets::usable(font);
-            let digits = tabular && candidate.chars().any(|c| DIGITS.contains(c));
-            if joined || (spacing == 0.0 && !lettered && !rolls && !digits) {
-                return Self::length(font, candidate);
-            }
-            let cell = if tabular {
-                Self::digit_cell(font)?
-            } else {
-                0.0
-            };
-            let mut advances = Vec::new();
-            for ch in candidate.chars() {
-                advances.push(if tabular && DIGITS.contains(ch) {
-                    cell
-                } else {
-                    Self::advance(font, ch)?
-                });
-            }
-            let gaps = candidate.chars().count().saturating_sub(1) as f64;
-            Ok(lp_py::sum_floats(advances) + spacing * gaps)
-        };
+        let width = |font: &FallbackFont, candidate: &str| Self::width(w, font, candidate, joined);
         let measured = width(&font, text)?;
         if measured <= limit as f64 {
             return Ok((text.to_string(), size));

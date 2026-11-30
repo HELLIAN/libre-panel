@@ -646,9 +646,13 @@ processor's name, temperature and power; 3×1 or 2×2 a history graph.
 - `source` `sensor` on a `ring` or an `instrument`: the ring shows `sensor`, any reading (an
   MQTT value, `fan.dell.*`), from `min` (empty: 0) at its start to `max` (empty: 100) when it
   is full; the number in it in `format`, else as Libre Panel shows the reading elsewhere, else
-  with the unit it comes with; under it the reading's name, `title` if you give one. A ring
+  with the unit it comes with, the number and its unit in the middle of the ring for what they
+  show ("6.9 %" as "3204 MHz"); under it `title`, else the reading's name: Libre Panel's,
+  else the last part of its key, or the part before it where the last only says how it is
+  counted (`percent`, `pct`, `value`, `state`: `mqtt.mac.system.cpu.percent` is "cpu"). A ring
   module shows its history as it grows, an instrument the rows `items` names (none of a
-  part's). In Design: *Shows → Any sensor*.
+  part's; the numbers of a reading with a unit of its own in a column four digits wide, as
+  MHz and RPM have). In Design: *Shows → Any sensor*, with *Title* beside *Sensor*.
 - `fallback`: what a module shows when its source has no readings. `auto`
   shows the disk instead of a missing GPU; `none` leaves the cells empty; or
   name a source. The weather module's `none` says that no weather is set up

@@ -175,10 +175,15 @@ pub struct Renderer {
     /// the person's choice of the theme's switches (one not chosen is as the theme has it)
     pub switches: IndexMap<String, bool>,
     /// the readings it drew last (the cover's colour)
-    snapshot: Option<Rc<Snapshot>>,
+    pub(crate) snapshot: Option<Rc<Snapshot>>,
     warnings: RefCell<Vec<String>>,
     /// each widget's finished piece, while it and what it shows stay the same
     pub(crate) cache: HashMap<String, (Value, Rc<Piece>)>,
+    /// the texts that follow another as a pair (pair.rs), by id; where each pair lay for the
+    /// texts it showed last, by the first's id; and where the second goes in this frame
+    pub(crate) pair_seconds: HashMap<String, Rc<Dict>>,
+    pub(crate) pair_kept: crate::pair::Kept,
+    pair_placed: HashMap<String, i64>,
     /// the fonts by name and size, opened once
     pub(crate) fonts: RefCell<HashMap<(String, i64), Rc<FallbackFont>>>,
     /// the box the digits fill in each of them (_digit_bands)
@@ -439,6 +444,9 @@ impl Renderer {
             snapshot: None,
             warnings: RefCell::new(Vec::new()),
             cache: HashMap::new(),
+            pair_seconds: HashMap::new(),
+            pair_kept: HashMap::new(),
+            pair_placed: HashMap::new(),
             fonts: RefCell::new(HashMap::new()),
             digit_bands: RefCell::new(HashMap::new()),
             world: ([0; 3], [0; 3]),
@@ -515,6 +523,7 @@ impl Renderer {
             full_video: None,
         };
         renderer.slots = renderer.make_slots()?;
+        renderer.pair_seconds = crate::pair::seconds(&renderer.widgets);
         renderer.background = renderer.load_background()?;
         let ground = renderer.color(Some(&renderer.theme.background_color.clone()), 1.0)?;
         // (a light field under it is opaque)
@@ -1395,7 +1404,7 @@ impl Renderer {
     /// (hide_if_missing) its reading has no value: a weather widget's field, the code a
     /// weather icon follows, else its sensor's; a graph without a course published whole and
     /// with fewer than two values in its history.
-    fn missing(&self, w: &Dict, snapshot: &Snapshot) -> bool {
+    pub(crate) fn missing(&self, w: &Dict, snapshot: &Snapshot) -> bool {
         let needs = widget::text(w, "needs");
         if needs_of(needs).any(|need| !self.holds(need, snapshot)) {
             return true;
@@ -1482,7 +1491,34 @@ impl Renderer {
     }
 
     /// _text_widget: the text as a piece in its colour, kept by the two.
+    /// The first of a pair is drawn right-aligned where the pair has it end, the second where
+    /// the first ends (pair.rs).
     fn text_widget(&mut self, w: &Dict, text: String, colour: String) -> Result<Rc<Piece>> {
+        if let Some(x) = self.pair_placed.remove(widget::text(w, "id")) {
+            let content = Value::List(vec![text.clone().into(), colour.clone().into(), x.into()]);
+            let moved = |r: &Renderer| {
+                r.text_piece(&crate::pair::moved(w, x, "left", None), &text, &colour)
+            };
+            return self.cached(w, content, moved);
+        }
+        if let Some((other, gap)) = crate::pair::of(w) {
+            let other = other.to_string();
+            let (right, limit, after) = self.pair_place(w, &text, &other, gap)?;
+            if let Some(after) = after {
+                self.pair_placed.insert(other, after);
+            }
+            let fields = vec![
+                text.clone().into(),
+                colour.clone().into(),
+                right.into(),
+                limit.into(),
+            ];
+            let moved = |r: &Renderer| {
+                let at = crate::pair::moved(w, right, "right", Some(limit));
+                r.text_piece(&at, &text, &colour)
+            };
+            return self.cached(w, Value::List(fields), moved);
+        }
         let content = Value::List(vec![text.clone().into(), colour.clone().into()]);
         self.cached(w, content, |r| r.text_piece(w, &text, &colour))
     }
@@ -2304,6 +2340,7 @@ impl Renderer {
         let begun = std::time::Instant::now();
         self.renders += 1;
         self.changed = None;
+        self.pair_placed.clear();
         self.slots_begun = false;
         self.at = now;
         if self.theme.screen.is_some() && self.plugins.is_none() {

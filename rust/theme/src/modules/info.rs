@@ -240,7 +240,7 @@ pub fn detach(theme: &Theme, env: &Env, module_id: &str) -> Result<Vec<Dict>> {
         }
         let mut part: Dict = widget
             .into_iter()
-            .filter(|(k, _)| k != "_module" && k != "_card")
+            .filter(|(k, _)| !matches!(k.as_str(), "_module" | "_card" | "_pair"))
             .collect();
         let id = part.get("id").map(Value::str).unwrap_or_default();
         part.insert("id".into(), id.replace('/', "-").into());

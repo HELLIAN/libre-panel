@@ -1333,6 +1333,18 @@ pub fn colors_of(palette: &Dict) -> Result<Dict> {
     Ok(out)
 }
 
+/// A part's `_pair` (the text after it and the gap between them: render's pair.rs) with the
+/// other's id renamed as the part's is.
+pub(crate) fn renamed_pair(pair: Value, rename: impl Fn(&str) -> String) -> Value {
+    match pair {
+        Value::List(mut both) if matches!(both.first(), Some(Value::Str(_))) => {
+            both[0] = rename(&both[0].str()).into();
+            Value::List(both)
+        }
+        other => other,
+    }
+}
+
 /// What expand makes of a theme: the widgets to draw, every module replaced by its parts
 /// (ids "<module id>/<part>", each with "_module": its module's id), the box of every module
 /// by its id, and the warnings of parts that are no widget.
@@ -1430,11 +1442,17 @@ pub fn expand(theme: &Theme, env: &Env) -> Result<Expanded> {
             let part = raw.get("id").map(Value::str).unwrap_or_default();
             raw.insert("id".into(), format!("{id}/{part}").into());
             let card = raw.shift_remove("_card");
+            let pair = raw
+                .shift_remove("_pair")
+                .map(|p| renamed_pair(p, |o| format!("{id}/{o}")));
             match normalize_widget(&Value::Dict(raw), i, None, None, env) {
                 Ok((mut made, _warnings)) => {
                     made.insert("_module".into(), id.clone().into());
                     if let Some(card) = card {
                         made.insert("_card".into(), card);
+                    }
+                    if let Some(pair) = pair {
+                        made.insert("_pair".into(), pair);
                     }
                     done.widgets.push(made);
                 }
@@ -1483,11 +1501,24 @@ mod tests {
             vec![
                 row("cpu.load", "{value:.0f}%", "Load"),
                 row("gpu.fan", "{value:.0f} RPM", "Fan"),
-                row("mqtt.mac.memory.percent", "{value:auto} {unit}", "percent"),
+                row("mqtt.mac.memory.percent", "{value:auto} {unit}", "memory"),
                 row("mqtt.nas.volumes.0.used_gb", "{value:auto} {unit}", "Vol 1"),
             ]
         );
         assert!(cards::own_rows("  \n# none").is_empty());
+        // (named by the part before a last part that says only how a reading is counted)
+        for (key, name) in [
+            ("mqtt.macos.mac-studio.system.cpu.percent", "cpu"),
+            ("mqtt.nas.disk_io.Value", "disk io"),
+            ("mqtt.homeassistant.sensor.living_room.state", "living room"),
+            ("mqtt.x.total.pct", "total"),
+            ("percent", "percent"),
+            ("mqtt..percent", "percent"),
+            ("mqtt.value.percent", "percent"),
+            ("mqtt.mac.temperature.cpu_celsius", "cpu celsius"),
+        ] {
+            assert_eq!(cards::name_of_key(key), name, "{key}");
+        }
         // (what the editor begins from: the rows a ring of each source shows)
         assert_eq!(
             cards::shown_rows("cpu"),

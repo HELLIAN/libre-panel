@@ -41,6 +41,7 @@ pub mod morph;
 pub mod motion;
 pub mod np;
 pub mod overlays;
+mod pair;
 mod panel_look;
 pub mod photo;
 pub mod piece;
