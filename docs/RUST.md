@@ -2034,7 +2034,9 @@ Each stage ends with its pieces checked against the Python app as above, pushed 
       against a broker). A message as a number, a text or a JSON object taken apart, with
       the unit of the first pattern that matches. 3000 messages and 3000 pairs of pattern and
       topic compared with Python; the app talks to a broker of the test's own. A broker
-      that is not there is said once (Python says nothing)
+      that is not there is said once (Python says nothing). Beyond Python: more brokers at
+      once (`[[sensors.mqtt.brokers]]`), each on a connection of its own, and a `prefix` that
+      keeps a broker's readings apart (two of the test's own brokers)
 - [x] Dell's fans (sensors/dell.py, lp-sensors' dell): Dell Command | Monitor's numeric
       sensors (CIM_NumericSensor in `root\dcim\sysman`) as fan.dell.* in RPM and
       temp.dell.* in °C, each reading scaled by its UnitModifier, its name made a key and

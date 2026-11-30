@@ -994,6 +994,29 @@ topics = ["home/+/temperature", "zigbee2mqtt/#", "macos/#"]
 units = { "home/+/temperature" = "°C", "macos/+/memory/memory/percent" = "%" }
 ```
 
+More than one broker, for machines on other networks: `[sensors.mqtt]` is the first, and each
+`[[sensors.mqtt.brokers]]` under it one more, with the same keys (none is taken from
+`[sensors.mqtt]`; without `host` and `topics` of its own it only holds the list, and no broker
+on this PC is asked). Each broker has a connection of its own: one that is down or refuses
+takes nothing from the others, and one with a wrong value is left out; the log names it by its
+host and its prefix. `prefix` (any broker, the first too) puts its readings under a name of
+their own, `prefix = "office"` making `home/kitchen/temperature`
+`mqtt.office.home.kitchen.temperature`, so that two brokers that publish the same topic stay
+apart; its `units` still match its own topics. Where two brokers without a prefix give a
+reading of the same name, the first in config.toml has it, whichever spoke last.
+
+```toml
+[sensors.mqtt]
+host = "192.168.1.10"
+topics = ["home/+/temperature"]
+
+[[sensors.mqtt.brokers]]
+host = "10.8.0.5"
+port = 8883
+tls = true
+topics = ["nas/#"]
+```
+
 Agents others have written put what a machine does onto MQTT:
 [macos-mqtt-monitor](https://github.com/wwdaher/macos-mqtt-monitor) for a Mac and
 [synology-mqtt-monitor](https://github.com/wwdaher/synology-mqtt-monitor) for a Synology NAS,

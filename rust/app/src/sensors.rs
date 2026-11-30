@@ -522,8 +522,16 @@ impl Source for Dell {
     }
 }
 
-/// What devices publish to an MQTT broker (sensors/mqtt.py).
-struct Mqtt(lp_sensors::mqtt::MqttSource);
+/// What devices publish to MQTT brokers (sensors/mqtt.py), each broker its own connection.
+/// Where two of them give a reading of the same name, the first in config.toml has it
+/// (`[sensors.mqtt]`, then its brokers in their order), as the first of `[sensors] providers`
+/// has a key: a rule that holds, where by the message that came last the reading would jump
+/// from one broker's value to the other's.
+struct Mqtt {
+    brokers: Vec<lp_sensors::mqtt::MqttSource>,
+    /// what was said of the brokers that could not be started, until it is asked
+    said: Vec<String>,
+}
 
 impl Source for Mqtt {
     fn name(&self) -> &'static str {
@@ -531,15 +539,32 @@ impl Source for Mqtt {
     }
 
     fn read(&mut self, out: &mut Readings) {
-        out.extend(self.0.read());
+        let mut brokers = self.brokers.iter_mut();
+        if let Some(first) = brokers.next() {
+            out.extend(first.read());
+        }
+        for broker in brokers {
+            for (key, reading) in broker.read() {
+                out.entry(key).or_insert(reading);
+            }
+        }
     }
 
     fn notes(&mut self) -> Vec<String> {
-        self.0.notes()
+        let mut notes = std::mem::take(&mut self.said);
+        for broker in &self.brokers {
+            notes.extend(broker.notes());
+        }
+        notes
     }
 
     fn wait_ready(&mut self, seconds: f64) {
-        self.0.wait_ready(seconds);
+        // (they connect at once, each in its own thread: all of them in the one time)
+        let until = Instant::now() + std::time::Duration::from_secs_f64(seconds.max(0.0));
+        for broker in &self.brokers {
+            let left = until.saturating_duration_since(Instant::now());
+            broker.wait_ready(left.as_secs_f64());
+        }
     }
 }
 
@@ -578,6 +603,103 @@ fn port_of(value: Option<&Toml>, fallback: u16) -> Option<u16> {
     Some(if port == 0 { fallback } else { port })
 }
 
+/// How notes name a broker among others: where it is, and its prefix if it has one.
+fn broker_name(place: String, prefix: &str) -> String {
+    match prefix {
+        "" => place,
+        prefix => format!("{place} ({prefix})"),
+    }
+}
+
+/// One broker's keys, `[sensors.mqtt]`'s or one of its `[[sensors.mqtt.brokers]]`', each
+/// read the same for every broker; why they could not be, with the broker's name for it (its
+/// host, and its prefix: those are always read).
+fn mqtt_broker(table: Option<&Table>) -> Result<lp_sensors::mqtt::Options, (String, String)> {
+    let get = |key: &str| table.and_then(|table| table.get(key));
+    let truthy = |key: &str| get(key).map(value_of).filter(lp_py::Value::truthy);
+    let mut options = lp_sensors::mqtt::Options {
+        username: truthy("username")
+            .map(|name| name.str())
+            .unwrap_or_default(),
+        password: get("password")
+            .map(|word| value_of(word).str())
+            .unwrap_or_default(),
+        tls: truthy("tls").is_some(),
+        prefix: truthy("prefix")
+            .map(|prefix| prefix.str())
+            .unwrap_or_default(),
+        ..Default::default()
+    };
+    if let Some(host) = get("host") {
+        options.host = value_of(host).str();
+    }
+    let name = broker_name(options.host.clone(), &options.prefix);
+    let failed = |why: &str| (name.clone(), why.to_string());
+    options.port = port_of(get("port"), 1883).ok_or_else(|| failed("port is no port"))?;
+    options.topics = match get("topics") {
+        None => Vec::new(),
+        Some(Toml::Array(list)) => list.iter().map(|topic| value_of(topic).str()).collect(),
+        Some(Toml::Str(text)) => text.chars().map(String::from).collect(),
+        Some(Toml::Table(keys)) => keys.keys().cloned().collect(),
+        Some(_) => return Err(failed("topics is no list")),
+    };
+    match get("units") {
+        Some(Toml::Table(units)) => {
+            for (pattern, unit) in units {
+                options.units.insert(pattern.clone(), value_of(unit).str());
+            }
+        }
+        Some(other) if value_of(other).truthy() => return Err(failed("units is no table")),
+        _ => {}
+    }
+    Ok(options)
+}
+
+/// The brokers `[sensors.mqtt]` names, and what was said of those that could not be read.
+/// Alone, it is the one broker, its wrong value the error, as it always was. With
+/// `[[sensors.mqtt.brokers]]`: it is the first (unless it has no host and no topics: nobody
+/// asked for localhost), every broker is named in its notes, and one with a wrong value is
+/// left out and said, the others read all the same.
+fn mqtt_brokers(
+    table: Option<&Table>,
+) -> Result<(Vec<lp_sensors::mqtt::Options>, Vec<String>), String> {
+    let get = |key: &str| table.and_then(|table| table.get(key));
+    let listed: Vec<&Table> = match get("brokers") {
+        None => Vec::new(),
+        Some(Toml::Array(list)) => list
+            .iter()
+            .map(|broker| match broker {
+                Toml::Table(broker) => Some(broker),
+                _ => None,
+            })
+            .collect::<Option<_>>()
+            .ok_or("brokers is no list of tables")?,
+        Some(_) => return Err("brokers is no list of tables".into()),
+    };
+    if listed.is_empty() {
+        let options = mqtt_broker(table).map_err(|(_, why)| why)?;
+        return Ok((vec![options], Vec::new()));
+    }
+    let asked = get("host").is_some() || get("topics").map(value_of).is_some_and(|t| t.truthy());
+    let first = asked.then_some(table);
+    let mut brokers = Vec::new();
+    let mut said = Vec::new();
+    for broker in first.into_iter().chain(listed.into_iter().map(Some)) {
+        match mqtt_broker(broker) {
+            Ok(mut options) => {
+                let place = format!("{}:{}", options.host, options.port);
+                options.name = broker_name(place, &options.prefix);
+                brokers.push(options);
+            }
+            Err((name, why)) => {
+                let why = format!("the broker {name} not started: {why}");
+                said.push(format!("sensor source \"mqtt\": {why}"));
+            }
+        }
+    }
+    Ok((brokers, said))
+}
+
 /// The source `name` (homeassistant, json, nut, mqtt) as its table of config.toml sets it
 /// up; why it could not be.
 fn web_source(name: &str, table: Option<&Table>) -> Result<Box<dyn Source>, String> {
@@ -606,38 +728,12 @@ fn web_source(name: &str, table: Option<&Table>) -> Result<Box<dyn Source>, Stri
         return Ok(Box::new(Calendar(source)));
     }
     if name == "mqtt" {
-        let truthy = |key: &str| get(key).map(value_of).filter(lp_py::Value::truthy);
-        let mut options = lp_sensors::mqtt::Options {
-            username: truthy("username")
-                .map(|name| name.str())
-                .unwrap_or_default(),
-            password: get("password")
-                .map(|word| value_of(word).str())
-                .unwrap_or_default(),
-            tls: truthy("tls").is_some(),
-            port: port_of(get("port"), 1883).ok_or("port is no port")?,
-            ..Default::default()
-        };
-        if let Some(host) = get("host") {
-            options.host = value_of(host).str();
-        }
-        options.topics = match get("topics") {
-            None => Vec::new(),
-            Some(Toml::Array(list)) => list.iter().map(|topic| value_of(topic).str()).collect(),
-            Some(Toml::Str(text)) => text.chars().map(String::from).collect(),
-            Some(Toml::Table(keys)) => keys.keys().cloned().collect(),
-            Some(_) => return Err("topics is no list".into()),
-        };
-        match get("units") {
-            Some(Toml::Table(units)) => {
-                for (pattern, unit) in units {
-                    options.units.insert(pattern.clone(), value_of(unit).str());
-                }
-            }
-            Some(other) if value_of(other).truthy() => return Err("units is no table".into()),
-            _ => {}
-        }
-        return Ok(Box::new(Mqtt(lp_sensors::mqtt::MqttSource::new(options))));
+        let (brokers, said) = mqtt_brokers(table)?;
+        let brokers = brokers
+            .into_iter()
+            .map(lp_sensors::mqtt::MqttSource::new)
+            .collect();
+        return Ok(Box::new(Mqtt { brokers, said }));
     }
     if name == "nut" {
         // `str(options.get(key) or "")`
@@ -1636,6 +1732,130 @@ mod tests {
         let (readings, _) = hub.shared(0.0);
         assert_eq!(number(&readings, "cpu.load"), Some(1.0));
         assert!(hub.age().is_some_and(|age| age < 1.0));
+    }
+
+    /// A broker as the tests see it: host, port, tls, topics, prefix, name.
+    type Broker = (String, u16, bool, Vec<String>, String, String);
+
+    /// The brokers `[sensors.mqtt]` written as `text` names, and what was said; or why there
+    /// are none.
+    fn brokers_of(text: Option<&str>) -> Result<(Vec<Broker>, Vec<String>), String> {
+        let table = text.map(|text| lp_py::toml::loads(text).unwrap());
+        let (brokers, said) = mqtt_brokers(table.as_ref())?;
+        let brokers = brokers
+            .into_iter()
+            .map(|b| (b.host, b.port, b.tls, b.topics, b.prefix, b.name))
+            .collect();
+        Ok((brokers, said))
+    }
+
+    fn broker(
+        host: &str,
+        port: u16,
+        tls: bool,
+        topics: &[&str],
+        prefix: &str,
+        name: &str,
+    ) -> Broker {
+        let topics = topics.iter().map(|topic| topic.to_string()).collect();
+        (host.into(), port, tls, topics, prefix.into(), name.into())
+    }
+
+    #[test]
+    fn the_mqtt_table_alone_is_the_one_broker_it_always_was() {
+        let none = Ok((vec![broker("localhost", 1883, false, &[], "", "")], vec![]));
+        assert_eq!(brokers_of(None), none);
+        assert_eq!(brokers_of(Some("brokers = []")), none);
+        let one = "host = \"192.168.1.10\"\ntopics = [\"home/#\"]\nprefix = \"home\"";
+        assert_eq!(
+            brokers_of(Some(one)),
+            Ok((
+                vec![broker("192.168.1.10", 1883, false, &["home/#"], "home", "")],
+                vec![]
+            ))
+        );
+        // (its wrong value keeps the source from starting, said as it always was)
+        assert_eq!(
+            brokers_of(Some("port = \"x\"\nbrokers = []")),
+            Err("port is no port".into())
+        );
+    }
+
+    #[test]
+    fn brokers_follow_the_mqtt_table_each_named_by_its_place_and_prefix() {
+        let text = "host = \"192.168.1.10\"\ntopics = [\"home/+/temperature\"]\n\
+                    [[brokers]]\nhost = \"10.8.0.5\"\nport = 8883\ntls = true\n\
+                    topics = [\"nas/#\"]\nprefix = \"nas\"\n\
+                    [[brokers]]\nhost = \"10.8.0.6\"\n";
+        let (home, nas) = (&["home/+/temperature"], &["nas/#"]);
+        assert_eq!(
+            brokers_of(Some(text)),
+            Ok((
+                vec![
+                    broker("192.168.1.10", 1883, false, home, "", "192.168.1.10:1883"),
+                    broker("10.8.0.5", 8883, true, nas, "nas", "10.8.0.5:8883 (nas)"),
+                    broker("10.8.0.6", 1883, false, &[], "", "10.8.0.6:1883"),
+                ],
+                vec![]
+            ))
+        );
+        // (without a host and topics of its own, the table only holds the brokers: no
+        // localhost that nobody asked for, its other keys none of theirs)
+        let listed = "units = { \"#\" = \"W\" }\n[[brokers]]\nhost = \"10.8.0.5\"\n\
+                      topics = \"a\"";
+        assert_eq!(
+            brokers_of(Some(listed)),
+            Ok((
+                vec![broker("10.8.0.5", 1883, false, &["a"], "", "10.8.0.5:1883")],
+                vec![]
+            ))
+        );
+        let topics_only = "topics = [\"a\"]\n[[brokers]]\nhost = \"10.8.0.5\"";
+        let (brokers, _) = brokers_of(Some(topics_only)).unwrap();
+        assert_eq!(brokers[0].5, "localhost:1883");
+    }
+
+    #[test]
+    fn a_broker_with_a_wrong_value_is_said_by_its_name_and_the_others_are_read() {
+        let text = "host = \"192.168.1.10\"\ntopics = [\"a\"]\n\
+                    [[brokers]]\nhost = \"10.8.0.5\"\nport = \"x\"\nprefix = \"nas\"\n\
+                    [[brokers]]\nhost = \"10.8.0.6\"\nunits = 3\n\
+                    [[brokers]]\ntopics = 1\n";
+        let a = &["a"];
+        assert_eq!(
+            brokers_of(Some(text)),
+            Ok((
+                vec![broker(
+                    "192.168.1.10",
+                    1883,
+                    false,
+                    a,
+                    "",
+                    "192.168.1.10:1883"
+                )],
+                vec![
+                    "sensor source \"mqtt\": the broker 10.8.0.5 (nas) not started: port is no \
+                     port"
+                        .into(),
+                    "sensor source \"mqtt\": the broker 10.8.0.6 not started: units is no table"
+                        .into(),
+                    "sensor source \"mqtt\": the broker localhost not started: topics is no list"
+                        .into(),
+                ]
+            ))
+        );
+        // (a list that holds no brokers is the whole table's mistake)
+        for wrong in [
+            "brokers = \"a\"",
+            "brokers = [1]",
+            "[brokers]\nhost = \"a\"",
+        ] {
+            assert_eq!(
+                brokers_of(Some(wrong)),
+                Err("brokers is no list of tables".into()),
+                "{wrong}"
+            );
+        }
     }
 
     #[test]

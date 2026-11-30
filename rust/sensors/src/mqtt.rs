@@ -6,7 +6,9 @@
 //! too, each to its own reading: `{"memory": {"percent": 83}}` gives `...memory.percent`,
 //! `{"volumes": [{"used": 40}]}` `...volumes.0.used` (sensors/mqtt.py took one level). An
 //! empty message takes a topic's readings away, as an empty retained one clears the topic on
-//! the broker: for what comes and goes, a virtual machine that stops (issue #54).
+//! the broker: for what comes and goes, a virtual machine that stops (issue #54). A broker's
+//! `prefix` comes after `mqtt.`: with `nas`, `mqtt.nas.home.kitchen.temperature`, so that two
+//! brokers that publish the same topic stay apart.
 //!
 //! The broker is spoken to here as the Python app's client (paho) speaks to it: MQTT 3.1.1,
 //! a clean session, the topics subscribed at quality 0, a ping every minute, and after a
@@ -48,12 +50,16 @@ pub fn topic_matches(pattern: &str, topic: &str) -> bool {
     want.len() == have.len()
 }
 
-fn key_of(topic: &str) -> String {
+fn key_of(prefix: &str, topic: &str) -> String {
     let parts: Vec<String> = topic
         .split('/')
         .map(|part| part.replace(['.', ' '], "_"))
         .collect();
-    format!("mqtt.{}", parts.join("."))
+    if prefix.is_empty() {
+        format!("mqtt.{}", parts.join("."))
+    } else {
+        format!("mqtt.{prefix}.{}", parts.join("."))
+    }
 }
 
 /// _scalar: a value a reading can hold: a number, a text (a number where it reads as one),
@@ -83,6 +89,18 @@ pub fn readings_from_message(
     payload: &[u8],
     units: &IndexMap<String, String>,
 ) -> Readings {
+    readings_of(topic, payload, units, "")
+}
+
+/// readings_from_message for a broker with a `prefix` ("" for none): it is put into each name
+/// here, as the message is taken apart in the broker's own thread, so once per message; a
+/// read, every round, copies the names as they are.
+fn readings_of(
+    topic: &str,
+    payload: &[u8],
+    units: &IndexMap<String, String>,
+    prefix: &str,
+) -> Readings {
     let text = String::from_utf8_lossy(payload);
     let text = lp_py::strip(&text);
     let data = lp_py::json::loads(text).unwrap_or_else(|_| Value::Str(text.to_string()));
@@ -92,7 +110,7 @@ pub fn readings_from_message(
             let mut at = Path {
                 topic,
                 units,
-                key: key_of(topic),
+                key: key_of(prefix, topic),
                 names: Vec::new(),
             };
             take_apart(&data, &mut at, &mut out);
@@ -100,7 +118,8 @@ pub fn readings_from_message(
         other => {
             if let Some(value) = scalar(other) {
                 let unit = unit_of(units, topic, None);
-                out.insert(key_of(topic), reading(value, unit, topic.to_string()));
+                let key = key_of(prefix, topic);
+                out.insert(key, reading(value, unit, topic.to_string()));
             }
         }
     }
@@ -289,7 +308,7 @@ pub fn parse_packet(data: &[u8]) -> Result<Option<(Incoming, usize)>, String> {
     Ok(Some((incoming, at + length)))
 }
 
-/// `[sensors.mqtt]`.
+/// `[sensors.mqtt]`, or one of its `[[sensors.mqtt.brokers]]`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Options {
     pub host: String,
@@ -301,6 +320,11 @@ pub struct Options {
     pub topics: Vec<String>,
     /// by topic pattern
     pub units: IndexMap<String, String>,
+    /// after `mqtt.` in its readings' names ("" for none)
+    pub prefix: String,
+    /// how its notes name it among other brokers (where it is, and its prefix); "" for
+    /// `[sensors.mqtt]` alone, whose notes stay as they always were
+    pub name: String,
 }
 
 impl Default for Options {
@@ -313,6 +337,8 @@ impl Default for Options {
             tls: false,
             topics: Vec::new(),
             units: IndexMap::new(),
+            prefix: String::new(),
+            name: String::new(),
         }
     }
 }
@@ -447,7 +473,12 @@ fn session(shared: &Shared, options: &Options, client: &str) -> Result<(), Strin
                     let found = if lp_py::strip(&String::from_utf8_lossy(&payload)).is_empty() {
                         None
                     } else {
-                        Some(readings_from_message(&topic, &payload, &options.units))
+                        Some(readings_of(
+                            &topic,
+                            &payload,
+                            &options.units,
+                            &options.prefix,
+                        ))
                     };
                     pending.push((topic, found));
                 }
@@ -479,7 +510,10 @@ fn run(shared: &Shared, options: &Options) {
             Ok(()) => return,
             Err(why) => {
                 if !failed {
-                    let place = format!("{}:{}", options.host, options.port);
+                    let place = match options.name.as_str() {
+                        "" => format!("{}:{}", options.host, options.port),
+                        name => name.to_string(),
+                    };
                     shared.note(format!("MQTT: {place}: {why}"));
                     failed = true;
                 }
@@ -523,7 +557,10 @@ impl MqttSource {
         let mut state = State::default();
         let idle = options.topics.is_empty();
         if idle {
-            state.notes.push("MQTT: no topics in [sensors.mqtt]".into());
+            state.notes.push(match options.name.as_str() {
+                "" => "MQTT: no topics in [sensors.mqtt]".into(),
+                name => format!("MQTT: {name}: no topics"),
+            });
             state.settled = true;
         }
         let shared = Arc::new(Shared {
@@ -745,6 +782,42 @@ mod tests {
             vec![row("mqtt.a.b_c_d", Value::Float(21.5), "V", "a/b c.d")]
         );
         assert!(read("a", "null", &[]).is_empty());
+    }
+
+    #[test]
+    fn a_brokers_prefix_comes_after_mqtt_and_its_units_still_match_its_own_topics() {
+        let units = IndexMap::from([("home/#".to_string(), "°C".to_string())]);
+        let named = |payload: &str, prefix: &str| {
+            readings_of("home/kitchen", payload.as_bytes(), &units, prefix)
+                .into_iter()
+                .map(|(key, r)| (key, r.unit, r.label))
+                .collect::<Vec<_>>()
+        };
+        let row = |key: &str, label: &str| (key.to_string(), "°C".to_string(), label.to_string());
+        assert_eq!(
+            named("21.5", "nas"),
+            [row("mqtt.nas.home.kitchen", "home/kitchen")]
+        );
+        assert_eq!(
+            named(r#"{"t": 1}"#, "nas"),
+            [row("mqtt.nas.home.kitchen.t", "home/kitchen t")]
+        );
+        assert_eq!(
+            named("21.5", ""),
+            [row("mqtt.home.kitchen", "home/kitchen")]
+        );
+    }
+
+    #[test]
+    fn a_broker_without_topics_is_said_by_its_name_where_there_are_others() {
+        let alone = MqttSource::new(Options::default());
+        assert_eq!(alone.notes(), ["MQTT: no topics in [sensors.mqtt]"]);
+        let among = MqttSource::new(Options {
+            name: "10.8.0.5:1883 (nas)".into(),
+            ..Options::default()
+        });
+        assert_eq!(among.notes(), ["MQTT: 10.8.0.5:1883 (nas): no topics"]);
+        assert!(alone.thread.is_none() && among.thread.is_none());
     }
 
     #[test]

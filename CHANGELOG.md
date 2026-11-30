@@ -64,6 +64,12 @@
   → Overview now says so, with both ways out: install FFmpeg, or name where it is under
   *Settings → Panel → Advanced*. An FFmpeg named there that is not there is said too, in its
   own words.
+- **Readings from more than one MQTT broker at once.** A panel can show machines on other
+  networks, each with a broker of its own: list the others under `[sensors.mqtt]`, each with
+  its host, its topics and the rest as there. Each broker has a connection of its own, so one
+  that is down takes nothing from the others. A broker's `prefix` keeps its readings apart
+  (`mqtt.office.` and the topic), for two that publish the same topics. With one broker,
+  nothing changes. Asked for in #54.
 
 **Changed**
 - The app's pictures of the turning fan weigh 2.8 MB instead of 3.8, with the same pixels
