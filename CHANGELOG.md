@@ -60,6 +60,15 @@
   should be ("widgets[0].font: expected a text, got a number"), as the theme's mistake. So do
   config.toml's refusals ("expected a whole number, got a text") and a widget that cannot be
   drawn ("color2: expected a colour, got nothing").
+- **Four controls that did nothing since 0.9.0 are gone.** Libre Panel's engine has encoded
+  and sent the video of every TURZX USB panel since 0.9.0, so these settings changed nothing:
+  *The engine sends the pictures* (the engine always sends them; *The engine composes the
+  frames* now shows always), *Videos straight to the panel* (a theme of one video is drawn
+  and encoded like any other), *Encoder* and the video experiment's step with the graphics
+  card's encoder (the engine encodes; on Windows *The engine's encoder* still picks x264 or
+  the card), and *Back to the automatic choice* under *Check the colours* (the engine converts
+  every picture's colours itself, on the processor; the card now says so, and keeps the
+  comparison of limited and full range). A config.toml that has these keys loads as before.
 
 **Fixed**
 - **One part the panel cannot draw no longer leaves the whole panel dark.** A moon larger
@@ -79,6 +88,16 @@
   `ffmpeg` is looked for on the PATH. A name that leads nowhere is passed over, so videos still
   play with the download's FFmpeg or the PATH's, and Settings → Overview says that it leads
   nowhere.
+- **The night from sunset to sunrise follows the sun again.** *Settings → Panel → At night →
+  From sunset to sunrise* dimmed the panel from 19:00 to 7:00 wherever you are since 0.9.0. It
+  now dims at the sunset and brightens at the sunrise of the weather's place, day by day (in a
+  polar night all day, under the midnight sun not at all), as the hint says; without a place
+  it is 19:00 to 7:00, as before.
+- **"Look as panel 1's" gives a panel beside the first that look.** The switch (*Settings →
+  Panel*, for a panel beside the first; on for a companion) was kept but did nothing since
+  0.9.0. With it on, the panel's theme takes the colours, background, fonts and module frames
+  of the theme panel 1 shows, and follows when panel 1 shows another theme or its theme is
+  saved anew in Design; what is where and the pictures stay its own.
 
 ## 0.9.7 — 2026-11-28
 

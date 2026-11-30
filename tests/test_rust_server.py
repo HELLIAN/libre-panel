@@ -3951,23 +3951,20 @@ def test_the_start_screen_is_written_to_the_panel_as_panel_files_py_writes_it(
 
 def test_the_colour_check_is_told_and_refused_as_colours_py_does(servers: Any) -> None:
     """Settings → Panel → Check the colours (/api/colour-check) of a server without the
-    running app: the state, what is no panel or no action, and the A/B refused (it needs the
-    app), in the same words. Who encodes differs by design: the Rust app's video is Libre
-    Panel's engine alone ("native"), which converts the colours as the processor does."""
+    running app: what the panel would start (Libre Panel's engine, "native", which converts
+    the colours itself on the processor), the range it gets its video in, the A/B that is not
+    running; what is no panel or no action refused (Python's A/B of a card's conversion,
+    "show", is no action any more, nor is its check of that conversion), and the range's A/B
+    refused (it needs the app)."""
     ask, _ = servers
     theirs, ours = ask(_get("/api/colour-check", WITH))
     assert ours[0] == theirs[0] == "HTTP/1.0 200 OK", ours[2][:300]
-    mine, python = json.loads(ours[2]), json.loads(theirs[2])
-    assert mine.pop("auto") == {"set": "auto", "picked": "native", "passed": []}
-    assert mine.pop("in_use") == {"encoder": "native", "feed": "rgb0", "card": False,
-                                  "running": False}  # fmt: skip
-    choice = mine.pop("choice")
-    assert (choice["encoder"], choice["why"], choice["way"]) == ("native", "x264", "processor")
-    python.pop("auto"), python.pop("in_use")
-    keys = ("pixels", "full", "range", "model_range", "verdict", "worst", "when", "by")
-    python_choice = python.pop("choice")
-    assert {k: choice[k] for k in keys} == {k: python_choice[k] for k in keys}
-    assert mine == python
+    mine = json.loads(ours[2])
+    assert mine == json.loads(theirs[2])
+    assert list(mine) == ["panel", "app", "video", "in_use", "range", "full", "show"]
+    assert mine["in_use"] == {"encoder": "native", "running": False}
+    assert (mine["app"], mine["video"], mine["range"]) == (False, False, "auto")
+    gone = {"error": 'expected {"action": "range" or "stop"}'}
     requests = (
         _get("/api/colour-check?panel=x", WITH),
         _get("/api/colour-check?panel=4", WITH),
@@ -3979,6 +3976,8 @@ def test_the_colour_check_is_told_and_refused_as_colours_py_does(servers: Any) -
     for request in requests:
         theirs, ours = ask(request)
         assert ours[0] == theirs[0] and json.loads(ours[2]) == json.loads(theirs[2]), request
+        if isinstance(request, bytes) and b'"show"' in request:
+            assert (ours[0], json.loads(ours[2])) == ("HTTP/1.0 400 Bad Request", gone), request
 
 
 def test_the_panel_compares_its_range_for_the_eye_and_shows_its_theme_again(
@@ -4017,17 +4016,13 @@ def test_the_panel_compares_its_range_for_the_eye_and_shows_its_theme_again(
                                30)  # fmt: skip
                 assert said, "the panel never showed video"
                 state = ask(_get("/api/colour-check", WITH))[1]
-                assert state["in_use"] == {"encoder": "native", "feed": "boxes", "card": False,
-                                           "running": True}  # fmt: skip
-                assert state["ab"] == "x264"
+                assert state["in_use"] == {"encoder": "native", "running": True}
+                # (no A/B of a card's conversion: the engine converts on the processor)
                 status, said = ask(_post("/api/colour-check", {"action": "show"}))
-                assert (status, said["error"]) == (
-                    "409",
-                    "panel 1 runs native: the processor converts",
-                )
+                assert (status, said["error"]) == ("400", 'expected {"action": "range" or "stop"}')
                 status, said = ask(_post("/api/colour-check", {"action": "range"}))
                 assert status == "200", said
-                assert said["show"]["running"] and said["show"]["kind"] == "range"
+                assert said["show"]["running"] and said["show"]["value"] == "limited"
                 assert said["show"]["panel"] == 1 and said["show"]["of"] == 1
                 seen = set()
 

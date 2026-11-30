@@ -1336,16 +1336,15 @@ def test_the_colour_check_shows_the_range_s_a_and_b_on_a_panel_showing_video(rig
         check = "/api/colour-check?panel=1"
         state = _until(lambda: (told := api("GET", check)[1])["video"] and told)
         assert state, said
-        assert (state["app"], state["ab"], state["in_use"]) == (True, "x264", {
-            "encoder": "native", "feed": "boxes", "card": False, "running": True})  # fmt: skip
+        assert (state["app"], state["in_use"]) == (True, {"encoder": "native", "running": True})
         status, told = api("POST", "/api/colour-check", {"action": "show", "panel": 1})
-        refused = {"error": "panel 1 runs native: the processor converts"}
-        assert (status, told) == ("HTTP/1.0 409 Conflict", refused)
+        refused = {"error": 'expected {"action": "range" or "stop"}'}
+        assert (status, told) == ("HTTP/1.0 400 Bad Request", refused)
         status, told = api("POST", "/api/colour-check", {"action": "range", "panel": 1})
         assert status == "HTTP/1.0 200 OK", told
         show = told["show"]
-        assert (show["running"], show["panel"], show["kind"], show["letter"], show["value"]) == (
-            True, 1, "range", "A", "limited")  # fmt: skip
+        assert (show["running"], show["panel"], show["letter"], show["value"]) == (
+            True, 1, "A", "limited")  # fmt: skip
         assert _until(lambda: api("GET", check)[1]["show"]["letter"] == "B", 10)
         assert api("GET", check)[1]["show"]["value"] == "full"
         status, told = api("POST", "/api/colour-check", {"action": "range", "panel": 1})
@@ -1377,14 +1376,14 @@ def test_the_colour_check_s_range_on_a_panel_beside_the_first_is_that_panel_s(ri
         check = "/api/colour-check?panel=2"
         state = _until(lambda: (told := api("GET", check)[1])["video"] and told)
         assert state, said
-        assert (state["panel"], state["ab"], state["in_use"]["running"]) == (2, "x264", True)
+        assert (state["panel"], state["in_use"]["running"]) == (2, True)
         first = api("GET", "/api/colour-check?panel=1")[1]
-        assert (first["panel"], first["video"], first["ab"]) == (1, False, "video")
+        assert (first["panel"], first["video"]) == (1, False)
         status, told = api("POST", "/api/colour-check", {"action": "range", "panel": 2})
         assert status == "HTTP/1.0 200 OK", told
         show = told["show"]
-        assert (show["panel"], show["of"], show["kind"], show["letter"], show["value"]) == (
-            2, 2, "range", "A", "limited")  # fmt: skip
+        assert (show["panel"], show["of"], show["letter"], show["value"]) == (
+            2, 2, "A", "limited")  # fmt: skip
         assert _until(lambda: api("GET", check)[1]["show"]["letter"] == "B", 10)
         assert _until(lambda: any("panel 2: video: encoding with the engine, profile high, "
                                   "limited range" in line for line in said), 20), said  # fmt: skip
@@ -1397,9 +1396,9 @@ def test_the_colour_check_s_range_on_a_panel_beside_the_first_is_that_panel_s(ri
         show = _until(lambda: (s := api("GET", check)[1]["show"])["ended"] and s, 10)
         assert (show["running"], show["ended"]) == (False, "stopped"), show
         state = _until(lambda: (told := api("GET", check)[1])["video"]
-                       and told["choice"]["range"] == "limited" and told, 30)  # fmt: skip
-        assert state and state["choice"]["full"] is False, state
-        assert api("GET", "/api/colour-check?panel=1")[1]["choice"]["range"] == "auto"
+                       and told["range"] == "limited" and told, 30)  # fmt: skip
+        assert state and state["full"] is False, state
+        assert api("GET", "/api/colour-check?panel=1")[1]["range"] == "auto"
     written = (rig.home / "config.toml").read_text(encoding="utf-8")
     device, panel = written.split("[[panels]]")
     assert "video_range" not in device and 'video_range = "limited"' in panel, written
@@ -1440,6 +1439,32 @@ def test_single_pictures_go_as_pngs_where_no_video_is_shown(rig: Rig) -> None:
     for frame in rig.fake.frames:
         assert frame.size == (480, 1920) and frame.getextrema()[3] == (255, 255)
         assert len(frame.convert("RGB").getcolors(1 << 24)) > 500
+
+
+@draws
+def test_the_night_from_sunset_to_sunrise_begins_at_the_weathers_place_s_sunset(rig: Rig) -> None:
+    """night_from = "sunset", night_to = "sunrise": the panel dims at the sunset of the
+    weather's place that day (Oslo in late November: about 14:15 UTC), not at 19:00; without a
+    place at 19:00, as the guide says."""
+    night = (
+        '[device]\nnight = true\nnight_from = "sunset"\nnight_to = "sunrise"\n'
+        "night_brightness = 20\n"
+    )
+    oslo = "[weather]\nlatitude = 59.91\nlongitude = 10.75\n"
+    config = VIDEO.replace('mode = "on"', 'mode = "off"').replace("[device]\n", night, 1)
+    day, dimmed = 71, 20  # (70 % and 20 % on the panel's scale of 0 to 102)
+    # 2026-11-23 at 16:00 and at 12:00 UTC, the computer's clock on UTC
+    for at, place, wanted in [
+        ("1795449600", oslo, dimmed),
+        ("1795435200", oslo, day),
+        ("1795449600", "", day),
+        ("1795464000", "", dimmed),  # (20:00)
+    ]:
+        rig.config(config + place)
+        rig.fake.brightness.clear()
+        done = rig.run("run", "--demo", "--frames", "3", LP_NOW=at, TZ="UTC")
+        assert done.returncode == 0, done.stderr
+        assert rig.fake.brightness and set(rig.fake.brightness) == {wanted}, (at, place)
 
 
 @draws
@@ -2949,6 +2974,94 @@ def test_a_panel_beside_the_first_shows_its_companion_on_the_first_panels_readin
     assert first[-1] == f"theme {alone}", said  # (the pair held a while, then whole again)
     assert second == [f"panel 2: theme {companion}"], said
     assert "panel 2: showing on PNG file" in said and "did not stop in time" not in said
+
+
+def _plain_theme(name: str, bg: str, fg: str, font: str) -> dict[str, Any]:
+    """A theme of a ground and a word, in colours of its palette and a font of its own."""
+    return {"format": "libre-panel-theme/1", "name": name,
+            "display": {"model": "turing-5", "orientation": "landscape", "width": 800,
+                        "height": 480},
+            "palette": {"bg": bg, "fg": fg}, "font": font,
+            "background": {"color": "@bg", "image": None}, "refresh_ms": 1000,
+            "widgets": [{"type": "text", "id": "word", "x": 40, "y": 160, "text": "Look",
+                         "font_size": 120, "color": "@fg"}]}  # fmt: skip
+
+
+@draws
+def test_a_panel_beside_the_first_in_its_look_takes_the_look_of_the_theme_the_first_shows(
+    tmp_path: Path,
+) -> None:
+    """`same_look` (Settings → Panel, "Look as panel 1's"): the second panel shows its own
+    theme in the look of the theme the first panel shows (versions.with_look: its colours,
+    its background, its font), frame for frame what lp-check's with_look makes of the two;
+    it follows when the first panel's theme changes and when that theme is saved anew
+    (Design); off, its own look."""
+    themes = tmp_path / "themes"
+    plain = {"red": ("#DC1E1E", "#FFFFFF", "builtin:Barlow-Bold"),
+             "green": ("#1EA03C", "#101010", "builtin:JetBrainsMono-Bold"),
+             "lime": ("#9BE01E", "#202020", "builtin:JetBrainsMono-Bold"),
+             "blue": ("#1E3CDC", "#FFD200", "builtin:Barlow-Regular")}  # fmt: skip
+    for name, (bg, fg, font) in plain.items():
+        (themes / name).mkdir(parents=True)
+        theme = _plain_theme(name.title(), bg, fg, font)
+        (themes / name / "theme.json").write_text(json.dumps(theme), encoding="utf-8")
+    # what with_look makes of Blue in each look, as themes of their own, drawn alone
+    case = {"op": "theme_versions", "user": str(themes), "builtin": str(BUILTIN_THEMES_DIR),
+            "fonts_dir": str(DATA / "fonts"), "names": [], "sizes": [],
+            "variants": [{"folder": str(themes / "blue"), "look": str(themes / look)}
+                         for look in ("red", "green", "lime")]}  # fmt: skip
+    [made] = run([case], checked=False)
+    env = {**os.environ, "LIBRE_PANEL_HOME": str(tmp_path), "LIBRE_PANEL_DATA": str(DATA),
+           **_libraries()}  # fmt: skip
+    expected = {}
+    for look, variant in zip(("red", "green", "lime"), made["variants"], strict=True):
+        (themes / f"blue-in-{look}").mkdir()
+        (themes / f"blue-in-{look}" / "theme.json").write_text(variant["dict"], encoding="utf-8")
+    for name in ("blue", "blue-in-red", "blue-in-green", "blue-in-lime"):
+        out = tmp_path / f"{name}.png"
+        done = _run(tmp_path, "render", "--theme", name, "--output", str(out))
+        assert done.returncode == 0, done.stderr
+        with Image.open(out) as frame:
+            expected[name] = frame.convert("RGB").tobytes()
+    assert len(set(expected.values())) == 4  # (four looks, told apart)
+
+    head = 'theme = "{}"\nfps = 4\n[device]\ndriver = "virtual"\noutput = "panel.png"\n'
+    head += 'model = "turing-5"\n[sensors]\nproviders = []\n'
+    beside = '[[panels]]\ntheme = "blue"\nsame_look = {}\ndriver = "virtual"\n'
+    beside += 'output = "beside.png"\nmodel = "turing-5"\n'
+    config = tmp_path / "config.toml"
+    config.write_text(head.format("red") + beside.format("true"), encoding="utf-8")
+
+    def shows(name: str, within: float = 15) -> bool:
+        until = time.monotonic() + within
+        while time.monotonic() < until:
+            try:
+                with Image.open(tmp_path / "beside.png") as frame:
+                    if frame.convert("RGB").tobytes() == expected[name]:
+                        return True
+            except (OSError, SyntaxError, ValueError):
+                pass  # (not there yet, or being put in its place)
+            time.sleep(0.1)
+        return False
+
+    with subprocess.Popen([str(_program()), "run"], env=env, stderr=subprocess.PIPE,
+                          encoding="utf-8") as program:  # fmt: skip
+        try:
+            assert shows("blue-in-red")
+            config.write_text(head.format("green") + beside.format("true"), encoding="utf-8")
+            assert shows("blue-in-green")  # (it follows the first panel's theme)
+            lime = (themes / "lime" / "theme.json").read_text(encoding="utf-8")
+            (themes / "green" / "theme.json").write_text(lime, encoding="utf-8")
+            assert shows("blue-in-lime")  # (and that theme saved anew)
+            config.write_text(head.format("green") + beside.format("false"), encoding="utf-8")
+            assert shows("blue")
+        finally:
+            if os.name == "nt":
+                program.terminate()
+            else:
+                program.send_signal(signal.SIGINT)
+            said = program.communicate(timeout=30)[1]
+    assert "panel 2: theme blue" in said and "own look" not in said, said
 
 
 def test_the_timer_runs_and_says_when_its_time_is_up(tmp_path: Path) -> None:

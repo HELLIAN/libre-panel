@@ -1,10 +1,11 @@
 //! The colour check on a panel, for the eye (colour_show.py): for SHOW_S the panel chosen
 //! shows the check's test picture instead of its theme, and every SWITCH_S it is made the
-//! other way, the letter large in a corner: "feed" (the card's conversion against the
-//! processor's) or "range" (limited against full range, *Is black too light on the panel?
-//! Compare*). Nothing is written into config.toml: each panel's loop asks here on every frame
-//! (`now`), so once it ends every panel shows its theme again. While it runs a marker lies
-//! beside config.toml; one found at the next start (`recover`) says the app ended during it.
+//! other way, the letter large in a corner: "range", limited against full range (*Is black
+//! too light on the panel? Compare*; Python's "feed", the card's conversion against the
+//! processor's, went with the graphics cards' conversion). Nothing is written into
+//! config.toml: each panel's loop asks here on every frame (`now`), so once it ends every
+//! panel shows its theme again. While it runs a marker lies beside config.toml; one found at
+//! the next start (`recover`) says the app ended during it.
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -14,10 +15,7 @@ use lp_pixels::{Draw, Image, Mode};
 pub const SHOW_S: f64 = 30.0;
 pub const SWITCH_S: f64 = 3.0;
 /// what each kind compares: the letter on the panel and the value for it
-pub const WAYS: [(&str, [(&str, &str); 2]); 2] = [
-    ("feed", [("A", "card"), ("B", "processor")]),
-    ("range", [("A", "limited"), ("B", "full")]),
-];
+pub const WAYS: [(&str, [(&str, &str); 2]); 1] = [("range", [("A", "limited"), ("B", "full")])];
 const MARKER: &str = "colour-check.json";
 const FONT: &str = "builtin:Barlow-Medium";
 
@@ -58,7 +56,7 @@ fn ways_of(kind: &str) -> Option<(&'static str, [(&'static str, &'static str); 2
 /// (SHOW_S), A and B of `kind` in turn.
 pub fn begin(number: i64, seconds: Option<f64>, kind: &str) -> Result<(), String> {
     let Some((kind, _)) = ways_of(kind) else {
-        return Err("kind: one of feed, range".into());
+        return Err("kind: range".into());
     };
     let seconds = seconds.unwrap_or(SHOW_S);
     let path = marker();
@@ -110,10 +108,9 @@ pub fn now(number: i64) -> Option<(&'static str, &'static str, &'static str)> {
     }
 }
 
-/// The check under way: its panel, kind, letter, value and the seconds left.
+/// The check under way: its panel, letter, value and the seconds left.
 pub struct Showing {
     pub panel: i64,
-    pub kind: &'static str,
     pub letter: &'static str,
     pub value: &'static str,
     pub left_s: f64,
@@ -129,7 +126,6 @@ pub fn state() -> Option<Showing> {
     let (letter, value) = phase(kind, since, moment);
     Some(Showing {
         panel,
-        kind,
         letter,
         value,
         left_s: until.duration_since(moment).as_secs_f64(),
@@ -234,7 +230,7 @@ pub fn recover() {
     };
     say(&format!(
         "colour check: the app ended while panel {panel} showed the test picture; it shows its \
-         theme and feeds ffmpeg as set"
+         theme in its own range again"
     ));
 }
 

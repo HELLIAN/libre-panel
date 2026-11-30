@@ -33,7 +33,7 @@ invalid is refused with the reason, and nothing is written.
 
 | Section | What it changes in `config.toml` |
 |---|---|
-| Panel | `accent`, `card_opacity`, `light_colours`, `graph_steps`, `[device]` (`model`, `brightness`, `orientation`, `rotate`, `motion`, `dark_on_quit`, `dark_on_sleep`, `night`, `night_from`, `night_to`, `night_brightness`, `dark_when_away`, `away_brightness`, `at` (*More panels*: where it stands); under *Advanced* `driver`, `output`, `still` (TURZX USB panels), `port`; `jpeg_quality` (a udisp USB display's *Picture quality*); `jpeg` is written by the panel test) and `[video]` (`mode`, `fps` (also for a udisp USB display), `direct`, `local_clip` while smooth motion lacks it; under *Advanced* `ffmpeg`, and `local_clip` once it is set) |
+| Panel | `accent`, `card_opacity`, `light_colours`, `graph_steps`, `[device]` (`model`, `brightness`, `orientation`, `rotate`, `motion`, `dark_on_quit`, `dark_on_sleep`, `night`, `night_from`, `night_to`, `night_brightness`, `dark_when_away`, `away_brightness`, `at` (*More panels*: where it stands); under *Advanced* `driver`, `output`, `still` (TURZX USB panels), `port`; `jpeg_quality` (a udisp USB display's *Picture quality*); `jpeg` is written by the panel test) and `[video]` (`mode`, `fps` (also for a udisp USB display), `local_clip` while smooth motion lacks it; under *Advanced* `ffmpeg`, and `local_clip` once it is set) |
 | Sensors | `[sensors] providers` (which sources, and their order; those not in use under *More sources*), the hardware's names, and under *Advanced* `refresh_ms` and `[sensors.librehardwaremonitor]` (`mode`, `url`) |
 | Game mode and more | `[services] enabled` and the options of each `[services.<name>]` table: switches, numbers, texts and lists of texts or numbers. The rules of the autopilot have their own page (*Edit*, under the autopilot), the warnings of `notices` and the limits of `cooling` are still written here |
 | Weather and place | `[weather]` (`enabled`, `latitude`, `longitude`, `place`, `units`, `update_minutes`) |
@@ -57,8 +57,13 @@ language = "auto"              # "auto" (system language), "en", "de", "fr", "es
 # allow_notify = false        # other programs may show a notice (see below)
 # tray_icon = false           # its icon in the notification area (the tray), with its menu
 fps = 10                       # 1-60; values glide between readings
-# [transitions]                # how the panel goes from one screen to the next
-# default = "fade"             # (see "Transitions"; Settings → Panel → Transitions)
+# symbols = "vivid"            # the look of the weather symbols and the moon where a theme
+                               # leaves it to you: "vivid" or "classic" (Settings → Weather
+                               # and place → Weather symbols and moon; THEMES.md, "Weather
+                               # symbols")
+# transition = "fade"          # the older name of [transitions] default: every switch
+                               # that has none of its own; where both are there, the
+                               # table's default wins
 # accent = "system"           # every theme in one accent colour: "system" (Windows'),
                                # "#E0457B" (your own); empty or left out: each theme's own
 # card_opacity = 80            # 40-100 %: how much of the background the cards cover,
@@ -88,6 +93,9 @@ fps = 10                       # 1-60; values glide between readings
                                # in cards (else 5 minutes), those with nothing passed over
 # card_transition = "fade"     # from one card to the next: "light" (the default, a line of
                                # light), "fade", "slide", "rise", "wipe", "cut", "random"
+
+# [transitions]                # how the panel goes from one screen to the next
+# default = "fade"             # (see "Transitions"; Settings → Panel → Transitions)
 
 # [shine]                      # the light that moves (Settings → Panel → Moving light),
 # rings = true                 # each kind on or off (left out: on): a ring's end breathes
@@ -207,7 +215,7 @@ update_minutes = 15
 [video]
 mode = "auto"                  # "auto": smooth video mode by itself where it is proven (9.2", 12.3");
                                # "on": on every TURZX USB panel; "off"
-fps = 50                       # frames per second in video mode
+fps = 25                       # frames per second in video mode
 local_clip = ""                # required for "auto" and "on", see below
 clip_asked = false             # true once the app has asked for local_clip (on Start)
 ```
@@ -413,6 +421,9 @@ port = "COM6"                  # serial panels: which of two of the same kind it
 # follow = true                # the companion of the first panel's theme, whichever that
                                # is; false: its own theme, whatever the first panel shows
 # video = { mode = "auto", local_clip = "..." }  # smooth motion on it too, its own clip
+                               # (and clip_asked = true, which Settings writes with the
+                               # clip's name, as [video] clip_asked: Start asks for the
+                               # first panel's clip alone)
 # follow_brightness = true     # its brightness as the first panel's, at night and while
 # brightness_offset = 10       # you are away too, with this added (-50 to 50: some panels
                                # look brighter than others at the same setting); false:
@@ -2090,64 +2101,37 @@ answer too.
   that does not help three times in a row, it asks you to replug the panel.
 - `video-state.json` beside `config.toml` keeps what `"auto"` found out for the next start:
   the bit rate each panel got to (the next start begins there, within the steps, instead of
-  climbing them again), whether ffmpeg can start the graphics card's encoder (asked again
-  after a week, as a new driver may change it; with the last line ffmpeg said, which
-  *Check the colours* shows for an encoder "auto" passed over), a card's encoder that ended
-  before its first picture converting the colours itself (for a week the processor converts
-  for it at once; then the card is tried again) and the colour check's verdict on each card's
-  encoder in each range (`pixels = "auto"`: whether the card converts; it holds for that
-  ffmpeg, its version and the graphics driver's, at most a week); delete the file to have all
-  of it found out anew.
+  climbing them again); delete the file to have it found out anew.
 
 | Setting | Default | |
 |---|---|---|
 | `mode` | `"auto"` | `"auto"`: on where proven (9.2", 12.3"), with ffmpeg and `local_clip`; `"on"`, `"off"` |
 | `fps` | 25 | frames per second (1–60). 25 looks smooth on the panels, and a graph moves a pixel a frame. Beside 25, 30 takes about a tenth more of the processor, 50 about 60 % more and 60 about 80 % more, 20 about a tenth less (Libre Panel and ffmpeg's x264 together, Lumen on the 12.3", where something moves in every frame; a screen that rests between its readings takes less at any rate); *Settings → Panel* says so under the choice. 60 is an experiment the panels do not keep up with |
 | `device_fps` | 60 | the rate reported to the panel; must be at least `fps`. The panel's player never catches up once behind, so it gets a little more than it needs |
-| `crf` | 20 | quality, 0–51; lower is sharper and needs more bits (20 was measured on the 12.3" and the 9.2" at about 3–4 Mbit/s at 50 fps on a screen that moves; 25 was the first measurement's). Libre Panel's engine gives x264 a constant quantizer two below it (18 at 20: on Lumen as many bits as x264's CRF 20 took, with a cleaner picture) and keeps `maxrate` itself, as a bucket of a second's bits; x264 through ffmpeg takes it as its CRF |
+| `crf` | 20 | quality, 0–51; lower is sharper and needs more bits (20 was measured on the 12.3" and the 9.2" at about 3–4 Mbit/s at 50 fps on a screen that moves; 25 was the first measurement's). Libre Panel's engine gives x264 a constant quantizer two below it (18 at 20: on Lumen as many bits as x264's CRF 20 took, with a cleaner picture) and keeps `maxrate` itself, as a bucket of a second's bits |
 | `preset` | `"superfast"` | x264 speed preset |
 | `keyframe_s` | 10 | seconds between keyframes; below 3 flat backgrounds visibly pulse |
 | `maxrate` | `"auto"` | highest bit rate: `"auto"` starts at 2 Mbit/s for the 9.2" (1920×480 at 50 fps) and proportionally more for a panel with more pixels or frames (the 12.3": 3 Mbit/s), then follows the panel up the steps 3 · 4 · 6 · 8 · 12 · 16 · 24 · 32 Mbit/s: a step down while the panel takes less than it is sent, never below the start (a panel that cannot keep up there cannot keep up with the pictures: fewer `fps` help), a step up after a calm minute; the *Data rate* tile under Live says the cap in force. Or a fixed rate such as `"1500k"` or `"4M"` |
 | `profile` | `"auto"` | (these and the rows below are also on the card *Video experiment* under Settings → Panel → *Fine-tuning for experiments*, with how the panel is doing underneath; *Run every step by itself* there tries them all in turn and judges each from the panels' numbers) the H.264 profile: `"auto"` is `"high"` on the 9.2" and the 12.3" (measured to show there; it compresses far better) and `"baseline"` elsewhere; `"main"` and `"high"` ask more of a panel's decoder (if the panel shows nothing, go back to `"baseline"`) |
-| `encoder` | `"auto"` | the encoder: `"auto"` is Libre Panel's own engine where the download carries it (the Windows setup and portable zip, the Linux AppImage and tarball; since 0.8.0), for the frames Libre Panel draws. Without it (installed with pip) `"auto"` is the graphics card's encoder where it was measured to show and ffmpeg can start it (AMD's `"h264_amf"`, probed once a week; one that stops before its first picture is left out), else `"libx264"` on the processor; `"h264_nvenc"` (NVIDIA) and `"h264_qsv"` (Intel) are an experiment to set by hand (`crf` and `preset` are x264's, a hardware encoder takes the quality from `maxrate`, NVIDIA's from `crf` too). An engine that stops before its first picture, or ends unasked three times within ten minutes (it crashed, or was ended from outside), is left out of `"auto"` until Libre Panel starts again, and x264 through ffmpeg encodes; the log says why. `"native"` is the engine always, also one built in a checkout, on PATH or named by `LIBRE_PANEL_ENGINE` (*Settings → Panel → Fine-tuning for experiments → Encoder*): x264 inside a program of Libre Panel's (`libre-panel-engine`, built from `engine/`), fed only the parts of each frame that may have changed; it makes the panel's YUV where they did (the same as the processor's way here), tells x264 which of its 16x16 blocks stayed the same, and takes a new bit rate in the running stream, without a second encoder and its handover. On the 12.3" at 50 frames a second: the encoder 24 % of a core instead of ffmpeg's 35, 0.8 ms of the panel's loop a frame instead of 2.6, 33 MB instead of 82. A video from its file and the screen as a monitor still go through ffmpeg, and without the engine x264 through ffmpeg encodes (the log says so once). What ffmpeg says about an encoder it cannot start is in the log |
-| `pixels` | `"auto"` | who turns the frames' colours into video (see below): `"auto"` the graphics card where the colour check found it converting exactly as ffmpeg does on the processor, else the processor. The default, because the card's conversion saves the processor a few milliseconds a frame but cannot be trusted unseen: the colour check measured AMD's encoder converting with BT.709 and a full-range tag when left to itself, while the panel's decoder applies BT.601 whatever the stream says. `"card"` the card always (AMD's, NVIDIA's and Intel's encoders; x264 has none); `"rgb"` the processor always, fed three bytes a pixel, the way of before. With x264 and `"auto"`, and with a card's encoder that the processor converts for, the processor's conversion is Libre Panel's own since 0.8 (for a card's encoder since 0.8.0: ffmpeg turned and converted each whole frame only to hand the card NV12, Arena on the 12.3" a quarter of a core at 24 frames a second, 3.5 % now): it keeps the panel's YUV and makes it anew only where a frame changed (the parts the renderer composed anew, of those the 16-pixel blocks that differ), turned into the panel's framebuffer already, so ffmpeg reads two megabytes a frame instead of five and a half and only encodes; where much of each frame changes for a while (a video, the screen as a monitor, the Player, a theme scaled to fit), a new ffmpeg beside the running one converts the frames itself again, and the YUV made here comes back after five calm seconds (`libx264, yuv420p` in the log). The log's line `video: encoding with ...` says which it is (`h264_amf, rgb0, card`, `h264_amf, yuv420p`, `h264_amf, rgb0`, `libx264, yuv420p` or `h264_amf, rgb24`). A card's encoder that ends before its first picture converting the colours itself is started again with the processor's conversion, by itself |
-| `engine_sends` | `true` | where the engine encodes (`encoder = "auto"` with the download's engine, or `"native"`): it also has the panel and sends it the pictures, each on its time (stage 1b of the engine): Libre Panel gives it the frames with the time each was drawn for and the commands of the video (its start and stop, the brightness), and the engine sends them to the panel exactly as Libre Panel does, from a thread of its own above the others in priority, every picture a fixed lead after its frame was drawn (two frames' time: 40 ms at 50 frames a second, 80 at 25). Frames that take longer to draw no longer shake the pictures' pace (measured with drawing times between 0 and 15 ms at 50 a second: the pictures 20 ms apart within half a millisecond, against six without). A frame drawn too late costs no beat either: the main loop draws the next ones for their own times and catches up within the lead (without the engine it takes a new beat once it is a frame behind). A video from its file and the screen are encoded by ffmpeg and sent by the engine too. The log says `video: the engine has the panel ...`; where the engine cannot open it (another USB driver on Windows than WinUSB, say), Libre Panel sends the pictures itself and says why. `false`: the engine only encodes and Libre Panel sends the pictures, as for the other encoders (*Settings → Panel → Video experiment*: *The engine sends the pictures*) |
-| `engine_layers` | `true` | with the engine sending (`engine_sends`): it also composes the frames (stage 2 of the engine). Libre Panel sends it each piece it draws (a card, a value, a ring, a graph) once, and with every frame only the order they lie in; the engine composes the frame where a piece came or went, pixel for pixel as Libre Panel does, keeping what lies under the pieces that change. A lit gauge's ring of one colour it makes itself for each value (to a level as Libre Panel makes it), from its groove and lit sweep sent once; a scrolling graph's window it cuts from the graph's strip, sent once while it stays the same; a turning globe it makes for each step of its turn, from its lit map (sent once a light) and its air. The app's main loop takes about half the time a frame (on the 12.3" with Lumen 6.1 ms instead of 10.9), the whole way to the panel a tenth less. A message in the built-in card or in one of the volume's looks goes to the engine as one more piece, laid as Libre Panel draws it, and so does a theme's grid. Where a transition, the alarm's edge, a colour check, the panels' numbers or a message of another style are drawn over the frame, Libre Panel composes that frame itself and sends it as before. The app's picture of the panel (Start, its large view, the Player) is the engine's own frame, whole, as the panel got it: the engine composes it once more only while the picture is on show, and the app's main process composes none of it. The log says `video: the engine composes the frames from their layers, and makes the lit gauges' rings`. `false`: Libre Panel composes every frame (*Settings → Panel → Video experiment*: *The engine composes the frames*) |
-| `engine_encoder` | `"auto"` | where the engine encodes (`encoder = "auto"` with the download's engine, or `"native"`): its own encoder. `"auto"` the graphics card's H.264 encoder where it is AMD's (`AMDh264Encoder`: its pictures on a 12.3" and a 9.2" at 25 frames a second were as x264's to the eye, with both engines' memory a quarter less, 68 MB instead of 90) or NVIDIA's (`NVIDIA H.264 Encoder MFT`), else x264: for Intel's x264 (the log says `the graphics card's encoder (...) is not one the default takes yet; x264 instead`), and elsewhere than on Windows x264. `"x264"` on the processor; `"card"` the graphics card's H.264 encoder whichever it is, an experiment (Windows: AMD's, NVIDIA's or Intel's, the one Windows lists first, through Media Foundation; elsewhere x264). The engine still makes the panel's YUV where the frame changed and hands the card the frame; the card encodes it with the bit rate as its cap (changed in the running stream too; a card that takes no new rate while it runs is opened anew with it, from a keyframe), no B-frames, a keyframe every `keyframe_s` and where one is asked for, and the engine says the colours in every picture's SPS as Libre Panel makes them (BT.601, the panel's range) and puts the SPS and PPS before every keyframe. `crf` and `preset` are x264's. Where the card's encoder cannot start (no hardware encoder, or a Windows without Media Foundation: an N edition without its Media Feature Pack) or stops in the stream, x264 encodes, from a keyframe; the log says which encoder runs (`engine: the stream's encoder: ...`) and why x264 where the card was asked for, and the engine's line of its time a frame names it (*Settings → Panel → Video experiment*: *The engine's encoder*, on Windows: *auto*, *x264 (processor)*, *Graphics card (experiment)*) |
-| `direct` | `false` | a theme that is one video alone across the panel (a picture widget edge to edge with an MP4, nothing else over it) goes to the panel from its file: ffmpeg reads and encodes it in one, with the same encoder and settings as the frames, instead of Libre Panel drawing its frames and ffmpeg encoding those; the app's picture of the panel shows it from its keyframes meanwhile, each until the next (decoded alone: a picture of every frame cost ffmpeg about what the stream from the file saved). Frames again at once when anything else shows (a notice, a transition, the alarm's edge), and for a video ffmpeg cannot play from its file. *Settings → Panel → Videos straight to the panel*; an experiment, off by default |
-| `rest` | `true` | while nothing on the panel moves (no value gliding, no graph scrolling, no notice, transition or video), the panel gets a frame when one is due: at the next reading, at the clock's next second, at least two a second, instead of the same picture at the frame rate. The panel's player shows the last picture meanwhile, as it does between the pictures it gets at 30 a second while it plays at 60 (`device_fps`). Almanac on the 12.3" rests nine frames in ten (8 to 14 % of a core instead of 72), Encore about half the time; on Lumen and Arena something nearly always moves (the fans, the rolling seconds, Arena's frame rate). Also for a udisp USB display. `false`: a frame at every step of `fps`, as before 0.8 |
+| `encoder` | `"auto"` | no longer used since 0.9.0: Libre Panel's engine encodes the video of every TURZX USB panel (its encoder is `engine_encoder`, below); a config.toml that has the key loads as before |
+| `pixels` | `"auto"` | no longer used since 0.9.0: Libre Panel's engine turns the frames' colours into the panel's YUV itself, on the processor, where a frame changed (see the colours below) |
+| `engine_sends` | `true` | no longer used since 0.9.0: the engine has every TURZX USB panel and sends it the pictures, each on its time |
+| `engine_layers` | `true` | the engine also composes the frames (stage 2 of the engine). Libre Panel sends it each piece it draws (a card, a value, a ring, a graph) once, and with every frame only the order they lie in; the engine composes the frame where a piece came or went, pixel for pixel as Libre Panel does, keeping what lies under the pieces that change. A lit gauge's ring of one colour it makes itself for each value (to a level as Libre Panel makes it), from its groove and lit sweep sent once; a scrolling graph's window it cuts from the graph's strip, sent once while it stays the same; a turning globe it makes for each step of its turn, from its lit map (sent once a light) and its air. The app's main loop takes about half the time a frame (on the 12.3" with Lumen 6.1 ms instead of 10.9), the whole way to the panel a tenth less. A message in the built-in card or in one of the volume's looks goes to the engine as one more piece, laid as Libre Panel draws it, and so does a theme's grid. Where a transition, the alarm's edge, a colour check, the panels' numbers or a message of another style are drawn over the frame, Libre Panel composes that frame itself and sends it as before. The app's picture of the panel (Start, its large view, the Player) is the engine's own frame, whole, as the panel got it: the engine composes it once more only while the picture is on show, and the app's main process composes none of it. The log says `video: the engine composes the frames from their layers, and makes the lit gauges' rings`. `false`: Libre Panel composes every frame (*Settings → Panel → Video experiment*: *The engine composes the frames*) |
+| `engine_encoder` | `"auto"` | the engine's own encoder. `"auto"` the graphics card's H.264 encoder where it is AMD's (`AMDh264Encoder`: its pictures on a 12.3" and a 9.2" at 25 frames a second were as x264's to the eye, with both engines' memory a quarter less, 68 MB instead of 90) or NVIDIA's (`NVIDIA H.264 Encoder MFT`), else x264: for Intel's x264 (the log says `the graphics card's encoder (...) is not one the default takes yet; x264 instead`), and elsewhere than on Windows x264. `"x264"` on the processor; `"card"` the graphics card's H.264 encoder whichever it is, an experiment (Windows: AMD's, NVIDIA's or Intel's, the one Windows lists first, through Media Foundation; elsewhere x264). The engine still makes the panel's YUV where the frame changed and hands the card the frame; the card encodes it with the bit rate as its cap (changed in the running stream too; a card that takes no new rate while it runs is opened anew with it, from a keyframe), no B-frames, a keyframe every `keyframe_s` and where one is asked for, and the engine says the colours in every picture's SPS as Libre Panel makes them (BT.601, the panel's range) and puts the SPS and PPS before every keyframe. `crf` and `preset` are x264's. Where the card's encoder cannot start (no hardware encoder, or a Windows without Media Foundation: an N edition without its Media Feature Pack) or stops in the stream, x264 encodes, from a keyframe; the log says which encoder runs (`engine: the stream's encoder: ...`) and why x264 where the card was asked for, and the engine's line of its time a frame names it (*Settings → Panel → Video experiment*: *The engine's encoder*, on Windows: *auto*, *x264 (processor)*, *Graphics card (experiment)*) |
+| `direct` | `false` | no longer used since 0.9.0: a theme that is one video alone across the panel is drawn like any other, frame by frame, and the engine encodes it |
+| `rest` | `true` | no longer used since 0.9.0: resting is always on. While nothing on the panel moves (no value gliding, no graph scrolling, no notice, transition or video), the panel gets a frame when one is due: at the next reading, at the clock's next second, at least two a second, instead of the same picture at the frame rate; the panel's player shows the last picture meanwhile. Also for a udisp USB display |
 | `ffmpeg` | `""` | the ffmpeg for videos in themes, the Player, the screen on the panel and the standby clip: a path (`~` is your own folder), or a program's bare name such as `ffmpeg`, looked for on the `PATH`; it comes before any other. Empty = the download's own, else look in `PATH`. One that is not there is passed over for those, so videos still play, and Settings → Overview says that the name leads nowhere; *Settings → Panel → Advanced → Video program* |
 | `local_clip` | `""` | see above |
 | `clip_asked` | `false` | `true` once the app has asked for `local_clip` (a name written there, or *Not now*); then it does not ask again |
 
-**The colours (`pixels`): the app checks it for you.** Every stream says of itself that it is
-BT.601 (its colour matrix, primaries and transfer) in the range the panel gets, on every path
-and every encoder, so that what plays it elsewhere shows it as the panel does. With
-`pixels = "auto"` the processor converts until a check has compared the graphics card's
-conversion with it: the first time the video mode starts one of the card's encoders with a new
-ffmpeg, ffmpeg version or graphics driver, a check runs once by itself in the background (five
-frames of a test picture each way, a few seconds, never on the panel and never while another
-check runs). Where every patch comes out within ±2 code values the card converts from then on
-(the panel switches at its next frame); else the processor goes on. The card's conversion is
-told to convert as ffmpeg does: AMD's through its own scaler (`vpp_amf`, BT.601 in the panel's
-range), Intel's through `vpp_qsv` with the matrix and the range set; NVIDIA's encoder converts
-by itself, in limited range only, and on a panel that gets full range the processor converts
-for it.
-
-Settings → Panel → *Fine-tuning for experiments* → *Check the colours* says who converts for the
-panel chosen at the top and why: *The graphics card converts the colours: checked identical on
-...*, or *The processor converts the colours: the card's differ (matrix shift, ...)*, the card
-gives no picture converting them itself, it makes limited range only, or the check is still to
-come; *Check again* runs the check again, with *Back to the automatic choice* where `pixels`
-forces a way. The check sends the test picture through every encoder this PC can start, the
-card's way and the processor's, away from the panel, in the range the panel gets, and measures
-the colours that come out: per encoder two rows of swatches, the largest difference and the
-verdict (identical, a level shift, a matrix shift or other); it also says which encoder the
-panel runs, which one `encoder = "auto"` picks and, for a graphics card's encoder it passed
-over, the last line ffmpeg said when it was tried. *Show it on the panel* shows the test
-picture on that panel for 30 seconds, A (the card's conversion) and B (the processor's) every
-3 seconds, then its theme again. How the check measures is in
-[the protocol notes](protocol/turzx-usb.md#encoder).
+**The colours.** Every stream says of itself that it is BT.601 (its colour matrix, primaries
+and transfer) in the range the panel gets, so that what plays it elsewhere shows it as the
+panel does. Libre Panel's engine makes the panel's YUV itself, on the processor, only where a
+frame changed, also where its encoder is the graphics card's (`engine_encoder`: the card is
+handed the frame in YUV); no graphics card converts the colours since 0.9.0, so there is no
+conversion of a card's to check or choose. Settings → Panel → *Fine-tuning for experiments* →
+*Check the colours* says so for the panel chosen at the top (*Panel 1 now: Libre Panel's
+engine, its colours converted on the processor*) and holds the comparison of its range below.
 
 **Black too light (`video_range`).** The panel's decoder shows the video's values either in
 limited range (16 is black, 235 white: what video usually is) or as full range (0 to 255). A
@@ -2155,9 +2139,8 @@ panel that shows a limited-range video as full range shows black as dark grey an
 paler, in video mode only; its stills are right. `[device] video_range` (and each `[[panels]]`
 table's own) says which the panel gets: `"auto"` as its model is known to show video (full on
 the 9.2" and the 12.3", whose video looked washed out in limited range; limited on the others),
-`"limited"` or `"full"`. Full range is made by ffmpeg on the processor (BT.601 in full
-range), or by AMD's and Intel's card where the check found it right; the stream says so of
-itself. *Is black too
+`"limited"` or `"full"`. Full range is made by the engine on the processor (BT.601 in full
+range); the stream says so of itself. *Is black too
 light on the panel? Compare* under *Check the colours* shows the test picture on that panel in
 limited (A) and full range (B) every 3 seconds; *A looks right* or *B looks right* writes that
 panel's `video_range`, and the panel follows at once. Where smooth motion runs on a model that

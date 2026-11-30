@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import dataclasses
 import random
+import re
 import struct
 import sys
 import tomllib
@@ -504,3 +505,52 @@ def test_config_toml_is_changed_as_config_py_changes_it(tmp_path: Path) -> None:
             seen["changed"] += after != before
             before = after
     assert all(count >= 10 for count in seen.values()), seen
+
+
+GUIDE = Path(__file__).resolve().parents[1] / "docs" / "CONFIGURATION.md"
+
+
+def _guide_reference(text: str) -> tuple[str, str]:
+    """The reference block of the guide's ``text``: as it stands (its settings that are not
+    commented out), and with every setting and table header in it that is commented out
+    taken in too (a line of prose that only looks like one is left a comment)."""
+    block = text.split("## Reference", 1)[1].split("```toml\n", 1)[1].split("```", 1)[0]
+    taken = []
+    for line in block.splitlines():
+        if not line.startswith("#"):
+            taken.append(line)
+            continue
+        inside = line[1:].strip()
+        header = inside.split("#", 1)[0].strip()
+        if re.fullmatch(r"\[\[?[\w.]+\]\]?", header):
+            line = header  # (a table's header)
+        elif "=" in inside:
+            try:
+                tomllib.loads(inside)
+                line = inside
+            except tomllib.TOMLDecodeError:
+                pass  # (prose)
+        taken.append(line)
+    return block, "\n".join(taken)
+
+
+def test_the_guides_reference_block_holds_what_the_app_reads_with_its_defaults() -> None:
+    """docs/CONFIGURATION.md's reference block: every key in it, also those commented out, is
+    one the app's config knows, under the table it belongs to (taken in as a whole, the block
+    is read without an error); and what it sets without a comment is the app's default (read
+    alone, it makes the config an empty file makes)."""
+    block, every = _guide_reference(GUIDE.read_text(encoding="utf-8"))
+    assert "fps = 25" in block.split("[video]", 1)[1]
+    got = run([_case("linux", "en", texts=[every, block, ""], frame=1)], checked=False)
+    whole, as_it_stands, empty = got[0]["results"]
+    assert "ok" in whole, whole
+
+    def but_the_sources_options(read: dict[str, Any]) -> dict[str, Any]:
+        # (a source's own table is kept as it is written, for the source to read: the url of
+        # [sensors.librehardwaremonitor] is that source's default, not the config's)
+        fields = dict(read["ok"][1])
+        kind, sensors = fields["sensors"]
+        fields["sensors"] = [kind, [field for field in sensors if field[0] != "options"]]
+        return fields
+
+    assert but_the_sources_options(as_it_stands) == but_the_sources_options(empty)

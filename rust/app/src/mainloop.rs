@@ -168,6 +168,16 @@ pub struct Beside {
     pub first: Arc<Mutex<RunStatus>>,
 }
 
+/// _look: the theme whose look a panel beside the first takes (`same_look`): the one the
+/// first panel shows, its folder (looked for once per theme; none where it is not found) and
+/// when its theme.json last changed (a change saved in Design follows).
+#[derive(Clone, Debug, PartialEq)]
+struct Look {
+    name: String,
+    folder: Option<PathBuf>,
+    stamp: Option<std::time::SystemTime>,
+}
+
 /// _Versions: the version of a theme a panel shows (versions::theme_for, pair_version,
 /// unpaired_version: they look into the theme folders), looked up again after [`LOOK_S`]: a
 /// panel's loop asks for it every frame, and each lookup asks the disk. A version installed
@@ -269,12 +279,17 @@ pub struct MainLoop {
     /// was made with it, and when that was last looked at
     across: Option<crate::arrangement::Across>,
     across_watched: f64,
+    /// a panel beside the first in its look (`same_look`): the theme the first panel shows
+    look: Option<Look>,
+    look_watched: f64,
     rotation: Rotation,
     /// the versions of themes looked up a moment ago (theme_name, every frame)
     versions: Versions,
     snapshot: Option<Snapshot>,
     next_sample: f64,
     brightness: Option<i64>,
+    /// the day's sun at the weather's place, for a night from sunset to sunrise
+    sun: crate::night::Kept,
     began: Instant,
     pub frames: u64,
     /// the services' host, and the services that run (the loop's own: stopped with it)
@@ -625,11 +640,14 @@ impl MainLoop {
             relook: false,
             across: None,
             across_watched: f64::NEG_INFINITY,
+            look: None,
+            look_watched: f64::NEG_INFINITY,
             rotation: Rotation::default(),
             versions: Versions::default(),
             snapshot: None,
             next_sample: 0.0,
             brightness: None,
+            sun: crate::night::Kept::default(),
             began,
             frames: 0,
             host,
@@ -1009,6 +1027,7 @@ impl MainLoop {
                 self.scene_before = std::mem::take(&mut self.config.scene);
                 self.config = fresh;
                 self.relook = true;
+                self.look_watched = f64::NEG_INFINITY; // (same_look may have changed)
                 self.refused = None;
                 self.dark = false;
                 if self.beside.is_none() {
@@ -1071,7 +1090,8 @@ impl MainLoop {
         };
         let (moment, _) = moment();
         let away = crate::presence::away();
-        let level = lp_config::night::brightness_now(device, &moment, away, None);
+        let sun = self.sun.sun(device, &self.config.weather, &moment);
+        let level = lp_config::night::brightness_now(device, &moment, away, sun.as_ref());
         let opened = match &self.asked.output {
             Some(path) => Ok(Display::file(device, path.clone())),
             None => Display::open(device, &self.home.settings, level, self.had_panel, now),
@@ -1316,12 +1336,14 @@ impl MainLoop {
         self.company.host.mode()
     }
 
-    /// _dressed: the theme as it is drawn: in the accent, in light colours where asked, its
-    /// cards as see-through as asked, with the person's cards in its card slots.
-    fn dressed(&self, theme: &Theme) -> Result<Theme, String> {
+    /// _dressed: the theme as it is drawn: in the first panel's look (`source`, for a panel
+    /// beside it with `same_look`), in the accent, in light colours where asked, its cards as
+    /// see-through as asked, with the person's cards in its card slots.
+    fn dressed(&self, theme: &Theme, source: Option<&Theme>) -> Result<Theme, String> {
         let config = &self.config;
         let accent = crate::accent::accent_of(&config.accent);
-        let dressed = versions::with_accent(theme, accent.as_deref());
+        let dressed = versions::with_look(theme, source);
+        let dressed = versions::with_accent(&dressed, accent.as_deref());
         let dressed =
             versions::with_light_colours(&dressed, config.light_colours).map_err(|e| e.msg)?;
         let dressed = versions::with_card_opacity(&dressed, config.card_opacity);
@@ -1471,6 +1493,57 @@ impl MainLoop {
         }
     }
 
+    /// The first panel's look followed, for a panel beside it in that look: another theme
+    /// there, or its theme.json saved anew, makes the renderer again (looked at every
+    /// [`WATCH_S`], as config.toml is).
+    fn follow_look(&mut self, now: f64) {
+        if now - self.look_watched < WATCH_S {
+            return;
+        }
+        self.look_watched = now;
+        let look = self.look_now();
+        if look != self.look {
+            self.look = look;
+            self.relook = true;
+        }
+    }
+
+    /// _look: for a panel beside the first in its look, the theme the first panel shows now;
+    /// None for any other panel, or while the first shows none.
+    fn look_now(&self) -> Option<Look> {
+        let beside = self.beside.as_ref().filter(|_| self.config.same_look)?;
+        let name = beside.first.lock().ok()?.theme.clone();
+        if name.is_empty() {
+            return None;
+        }
+        let folder = match &self.look {
+            Some(look) if look.name == name => look.folder.clone(),
+            _ => versions::find_theme(&name, &self.places).ok(),
+        };
+        let stamp = (folder.as_ref())
+            .and_then(|folder| {
+                std::fs::metadata(folder.join(lp_theme::tables::THEME_FILENAME)).ok()
+            })
+            .and_then(|meta| meta.modified().ok());
+        Some(Look {
+            name,
+            folder,
+            stamp,
+        })
+    }
+
+    /// The theme whose look this panel takes ([`Self::look_now`]), loaded; None: its own.
+    fn look_source(&self) -> Option<Theme> {
+        let folder = self.look.as_ref()?.folder.as_ref()?;
+        match lp_theme::load_theme(folder, &self.env) {
+            Ok(theme) => Some(theme),
+            Err(why) => {
+                say(&format!("keeps its own look: {}", why.msg));
+                None
+            }
+        }
+    }
+
     /// _renderer: the renderer of the theme `name`, laid out on the panel's frames and dressed.
     fn renderer_of(&self, name: &str) -> Result<Renderer, String> {
         let folder = versions::find_theme(name, &self.places).map_err(|e| e.msg)?;
@@ -1498,7 +1571,18 @@ impl MainLoop {
                 (theme.clone(), Value::Dict(table))
             })
             .collect();
-        let switches: IndexMap<String, bool> = versions::switches_for(&theme, &chosen)
+        let source = self.look_source();
+        let mut switched = versions::switches_for(&theme, &chosen);
+        if let Some(source) = &source {
+            // in the first panel's look, the switches both themes have (its module frames)
+            // as they are chosen for the first panel's
+            for (name, on) in versions::switches_for(source, &chosen) {
+                if theme.switches.contains_key(&name) {
+                    switched.insert(name, on);
+                }
+            }
+        }
+        let switches: IndexMap<String, bool> = switched
             .into_iter()
             .filter_map(|(name, on)| match on {
                 Value::Bool(on) => Some((name, on)),
@@ -1511,7 +1595,8 @@ impl MainLoop {
             dither: false,
         };
         let mut renderer =
-            Renderer::new(self.dressed(&theme)?, &self.env, options).map_err(|e| e.0)?;
+            Renderer::new(self.dressed(&theme, source.as_ref())?, &self.env, options)
+                .map_err(|e| e.0)?;
         crate::plugins::attach(&mut renderer);
         // under the theme: this panel's part of the picture across the panels
         if let Some(backdrop) = crate::arrangement::backdrop(self.across.as_ref()) {
@@ -1940,6 +2025,7 @@ impl MainLoop {
         let following = lp_render::prof::Span::new("head follow");
         self.follow_config(started);
         self.follow_across(started);
+        self.follow_look(started);
         for note in self.host.notes() {
             say(&note);
         }
@@ -2190,7 +2276,10 @@ impl MainLoop {
 
         let away = crate::presence::away();
         let level = lp_render::prof::part("brightness", || {
-            lp_config::night::brightness_now(&self.config.device, &now, away, None)
+            // (the sun: computed anew only on a new day or at a new place)
+            let device = &self.config.device;
+            let sun = self.sun.sun(device, &self.config.weather, &now);
+            lp_config::night::brightness_now(device, &now, away, sun.as_ref())
         });
         if self.brightness != Some(level) {
             if let Some(panel) = &mut self.panel {

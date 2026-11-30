@@ -2850,8 +2850,8 @@ fn py_int(text: &str) -> Option<num_bigint::BigInt> {
     plain.then(|| text.replace('_', "").parse().ok()).flatten()
 }
 
-/// `GET /api/colour-check?panel=1`: the colour check as it stands, what panel `n` (1 the
-/// first) runs and feeds, what to do about it, and the A/B (colours.rs).
+/// `GET /api/colour-check?panel=1`: what panel `n` (1 the first) runs, the range it gets its
+/// video in, and the range's A/B (colours.rs).
 fn colour_check(state: &State, exchange: &mut Exchange, query: &str) {
     let asked = crate::http::parse_qs(query);
     let raw = asked
@@ -2867,9 +2867,9 @@ fn colour_check(state: &State, exchange: &mut Exchange, query: &str) {
     }
 }
 
-/// `POST /api/colour-check {"action": "check" | "show" | "range" | "stop", "panel": n}`: the
-/// check begun with panel `n`'s settings, its picture shown on that panel for the eye (the
-/// running app only), or that ended.
+/// `POST /api/colour-check {"action": "range" | "stop", "panel": n}`: the test picture shown
+/// on panel `n` in limited and in full range in turn, for the eye (the running app only), or
+/// that ended.
 fn colour_check_action(state: &State, exchange: &mut Exchange) {
     let Some(payload) = exchange.read_json(MAX_JSON) else {
         return;
@@ -2886,20 +2886,12 @@ fn colour_check_action(state: &State, exchange: &mut Exchange) {
     };
     let runner = &state.colours;
     let done = match &action {
-        Some(Value::Str(a)) if a == "check" => runner.start_check(&number),
-        Some(Value::Str(a)) if a == "show" => runner.start_show(&number, "feed"),
-        Some(Value::Str(a)) if a == "range" => runner.start_show(&number, "range"),
+        Some(Value::Str(a)) if a == "range" => runner.start_range(&number),
         Some(Value::Str(a)) if a == "stop" => {
             runner.stop_show();
             Ok(())
         }
-        _ => {
-            return exchange.error(
-                "expected {\"action\": \"check\", \"show\", \"range\" or \"stop\"}",
-                400,
-                "",
-            )
-        }
+        _ => return exchange.error("expected {\"action\": \"range\" or \"stop\"}", 400, ""),
     };
     // (a panel that is no whole number: the first's state)
     let shown = match number {

@@ -2356,8 +2356,9 @@ Each stage ends with its pieces checked against the Python app as above, pushed 
       ("native, boxes"); editor/colours.py now takes that feed too (it took the engine's video
       for none, and the range compare said the panel showed no video). By design the Rust
       app's video is the engine's alone, which converts as the processor does: the check of
-      the graphics card's own conversion through ffmpeg (devices/colour_check.py) ends at once
-      there, saying so. The tests: the state and what is refused as Python's; on the running
+      the graphics card's own conversion through ffmpeg (devices/colour_check.py) could never
+      run there, and it is gone with the parts of the page that waited for it; the range's
+      A/B is what the check is. The tests: the state and what is refused as Python's; on the running
       app with a simulated panel the A/B begun, the stream in both ranges, stopped and back
 - [x] a picture across the panels (arrangement.py, `/api/across`, `/api/across/picture`):
       the panels' places in millimetres (their models' diagonals, as mounted, as the panel

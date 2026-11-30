@@ -194,42 +194,18 @@ x264, Constrained Baseline, yuv420p, Annex B:
   stdin as raw video of the theme's size, packed into the pipe by Pillow from
   ffmpeg's writer thread (no copy of the frame as bytes, the render loop free
   meanwhile), as `-pix_fmt rgb0`: the four bytes a pixel Pillow keeps, the
-  fourth (the canvas's alpha) left aside, as RGB never showed it
-  (`[device.video] pixels = "rgb"`: `rgb24`, three bytes, the feed of before).
-- **Who converts the colours.** The processor by default: after `transpose`,
-  swscale turns RGB into BT.601 in limited range and the encoder gets NV12
-  (`-pix_fmt nv12`; x264 `yuv420p`). For full range (`[device] video_range`,
-  below) the filter graph ends in
-  `scale=out_range=full:out_color_matrix=bt601,format=nv12` (red 255,0,0 comes
-  out as Y 76, U 85, V 255; black as 0). The YUV from rgb0 is the same, byte for
-  byte, as from rgb24 (FFmpeg 6.1 and 8.1). The graphics card's way, where it
-  converts (`pixels = "card"`, or `"auto"` once the check below found it right),
-  told the matrix and the range explicitly in each case:
-  - **AMD** (`h264_amf`): `-init_hw_device amf=amf -filter_hw_device amf`, then
-    `transpose=1,format=rgba,hwupload,vpp_amf=format=nv12:color_profile=bt601:color_range=studio:primaries=smpte170m:trc=smpte170m`
-    (`color_range=full` for full range). AMF's scaler converts on the card and
-    the encoder takes its surfaces as they are. `format=rgba` because the AMF
-    frames take RGBA, BGRA or BGR0 but not RGB0 (`hwcontext_amf.c`), and
-    `vf_amf_common.c` takes the same formats in as it puts out. Left to itself
-    (rgb0 straight into `h264_amf`, as this path was before) the colour check
-    measured AMD's encoder converting with BT.709 and a full-range tag: the
-    stream decoded as `yuvj420p (pc, bt709)`, a **matrix shift** of 27 in Y of
-    green against the processor's.
-  - **Intel** (`h264_qsv`): `-init_hw_device qsv=qsv -filter_hw_device qsv`, then
-    `transpose=1,format=bgra,setrange=full,vpp_qsv=format=nv12:out_range=tv:out_color_matrix=smpte170m:out_color_primaries=smpte170m:out_color_transfer=smpte170m`
-    (`out_range=pc` for full range; `setrange=full` tells VPP its RGB input is
-    0-255, `vf_vpp_qsv.c` reads it from the frame).
-  - **NVIDIA** (`h264_nvenc`) has no filter that converts with a chosen matrix
-    (`scale_cuda` keeps the matrix, `colorspace_cuda` changes only the range),
-    so the encoder's own converter takes rgb0 (`NV_ENC_BUFFER_FORMAT_ABGR`),
-    which FFmpeg's `nvenc.c` marks as BT.601 in limited range; on a panel in full
-    range the processor converts for it.
-  The filter graphs and options are as FFmpeg 8.1 (the downloads' build) takes
-  them; whether they run on the card only that card shows (**unverified** on
-  AMD, Intel and NVIDIA). A card's encoder that ends before its first picture
-  converting itself is started again with the processor's conversion, by
-  itself, before "auto" leaves it out for x264; `video-state.json` keeps that
-  for a week per encoder and ffmpeg.
+  fourth (the canvas's alpha) left aside, as RGB never showed it.
+- **Who converts the colours.** Since 0.9.0 Libre Panel's engine, on the
+  processor: it turns the parts of a frame that changed into the panel's YUV,
+  BT.601 in limited range, or in full range where `[device] video_range` says so
+  (red 255,0,0 comes out as Y 76, U 85, V 255; black as 0), and hands that YUV
+  to x264 or to the graphics card's encoder (`[video] engine_encoder`). No
+  graphics card converts the colours. The Python app's ffmpeg path could have
+  the card convert (AMD's through `vpp_amf`, Intel's through `vpp_qsv`,
+  NVIDIA's encoder by itself), chosen by a check of its conversion against the
+  processor's (`[video] pixels`); that went with it (the check measured AMD's
+  encoder, left to itself, converting with BT.709 and a full-range tag: a
+  matrix shift of 27 in Y of green).
 - **Every stream says what it is.** Each encoder is told
   `-colorspace smpte170m -color_primaries smpte170m -color_trc smpte170m -color_range tv`
   (`pc` for full range), and on every path, x264 too, the bitstream filter
@@ -239,61 +215,31 @@ x264, Constrained Baseline, yuv420p, Annex B:
   the panel does. It changes the VUI only: the same NAL units in the same
   order (SPS, PPS, SEI, IDR), one slice per picture, SPS and PPS before every
   keyframe (checked with ffprobe: `color_range tv`/`pc`, `color_space
-  smpte170m`).
+  smpte170m`). The engine writes the same into every SPS itself.
 - **The range (`[device] video_range`).** The decoder of a panel shows the
   values either as limited range (16-235) or as full range (0-255), whatever
   the stream says. The 12.3" shows them as full range: its video looked washed
   out (black grey) in limited range with the processor's and the card's
   conversion alike, while its stills were right, so its model says
   `video_range = "full"` and "auto" makes full range for it; the others get
-  limited range. *Is black too light on the panel? Compare* shows a panel the
-  test picture in both, A and B, and writes the answer.
-- **Checking the colours** (Settings → Panel → *Check the colours*,
-  `devices/colour_check.py`). The panel's decoder applies one fixed matrix to
-  every stream, BT.601, whatever the stream says of its colours: equal YUV in the
-  stream is equal colours on the panel. So the check compares YUV, measured on
-  the PC and away from the panel: a test picture at the size of the panel's
-  frames, of large flat patches (black, five greys, white, pure red, green and
-  blue, the themes' accent `#2EE6D6` and violet `#A78BFA`, an orange, a skin
-  tone), goes ten times through the very command the display builds (its
-  encoder settings, its `transpose`, its range), for a card's encoder once the
-  card's way and once the processor's, for x264 fed rgb0 and rgb24, for every
-  encoder of the card ffmpeg can start here (the probe "auto" goes by: the video
-  mode's own command, whose last line from ffmpeg the card shows for an encoder
-  passed over) and for x264, one run after the other, each with a time limit.
-  ffmpeg decodes each stream to raw video in the decoder's own pixel format,
-  converting nothing (the result names it: yuv420p, or yuvj420p for a stream
-  that says it is full range, read the same); the turn is undone and the mean
-  Y, U and V of the middle of every patch (half its width and height, at least
-  8 pixels from its edges, where chroma and blocks blur) are taken over all
-  pictures. The two ways are **identical** when every patch is within ±2 code
-  values; a **level shift** when the greys stay grey (U and V at 128) in both but
-  black and white differ in Y (full against limited range: 0/255 against
-  16/235); a **matrix shift** when black, the greys and white agree and the
-  saturated colours differ (BT.709 against BT.601); else **other**. The swatches
-  the app shows are the measured YUV turned into RGB with BT.601 in the panel's
-  range. Measured here with x264, both feeds give the same YUV to the code value;
-  ffmpeg's `scale=out_range=full` gives a level shift (black 0 against 16) and
-  `scale=out_color_matrix=bt709` a matrix shift (green's Y 173 against 145).
-  *Show it on the panel* shows the test picture on a panel for 30 s, made every
-  3 s the other way (a new ffmpeg each time, the panel stays open; a large A or
-  B in a corner), written nowhere: the panel's loop asks for it on each frame,
-  so its theme and feed come back when it ends, when it is stopped, or with the
-  app (a marker beside `config.toml` tells the next start that the app ended
-  during one; nothing else is left to undo).
-- **The automatic choice** (`pixels = "auto"`, `devices/card_choice.py`). The
-  card converts where the check found its conversion identical to the
-  processor's, else the processor. The verdict is kept in `video-state.json` per
-  encoder, range and ffmpeg, with ffmpeg's version line and the graphics
-  driver's version (Windows: the display adapters' `DriverVersion` in the
-  registry; Linux: NVIDIA's module and the kernel), for a week. Without one, the
-  first start of a card's encoder runs the check once in the background: five
-  frames each way, ten seconds at most per ffmpeg, one check at a time across
-  the app's processes (a file beside `config.toml` names the one checking),
-  never on the panel; the processor converts meanwhile, and the panel goes over
-  to the card at its next frame once it is found right. A check that fails says
-  nothing and is tried at the next start; the person's check (*Check again*)
-  keeps its verdict the same way.
+  limited range.
+- **Comparing the range on the panel** (Settings → Panel → *Check the colours*,
+  *Is black too light on the panel? Compare*, also from Start's question). The
+  panel's decoder applies one fixed matrix to every stream, BT.601, whatever
+  the stream says of its colours; only the range is the panel's own. The panel
+  chosen shows a test picture at the size of its frames, of large flat patches
+  (black, five greys, white, pure red, green and blue, the themes' accent
+  `#2EE6D6` and violet `#A78BFA`, an orange, a skin tone), for 30 s, every 3 s
+  the other way: A in limited range, B in full range, the engine's stream made
+  anew in that range (the panel stays open; a large A or B in a corner). It is
+  written nowhere: the panel's loop asks for it on each frame, so its theme and
+  its own range come back when it ends, when it is stopped, or with the app (a
+  marker beside `config.toml` tells the next start that the app ended during
+  one; nothing else is left to undo). *A looks right* or *B looks right* writes
+  that panel's `video_range`. (The Python app also measured each encoder's
+  colours away from the panel, the card's way against the processor's, and
+  showed that A/B on the panel; with no card converting there is nothing of
+  the kind left to measure.)
 - Measured with Arena on the 12.3" (1920×720, 50 fps) and FFmpeg 8.1 on a
   4-core PC, the CPU time of Libre Panel and ffmpeg together per frame, before
   and after, in paired runs on a busy machine (its absolute numbers are about

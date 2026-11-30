@@ -47,6 +47,7 @@ mod meter;
 mod mirror;
 mod modes;
 mod news;
+mod night;
 mod notify;
 mod osinfo;
 mod pages;

@@ -143,7 +143,8 @@ dark_on_quit = false
 # keeps the last picture through the night where its USB port stays powered.
 dark_on_sleep = true
 # true: a brightness of its own at night (0: dark), from night_from to night_to (over
-# midnight too); the brightness above holds the rest of the day.
+# midnight too; "sunset" and "sunrise" go by the sun at the weather's place); the
+# brightness above holds the rest of the day.
 night = false
 night_from = "22:00"
 night_to = "07:00"
@@ -156,21 +157,14 @@ port = ""
 
 [video]
 # TURZX USB panels: the whole picture as H.264 video, up to 50 frames a second
-# instead of about 9. "auto" turns it on where it is proven (the 9.2") once ffmpeg
-# is found and local_clip names the panel's standby clip (see the configuration
-# guide, Video); "on" and "off" decide by themselves.
+# instead of about 9. "auto" turns it on where it is proven (the 9.2" and the 12.3")
+# once local_clip names the panel's standby clip (see the configuration guide,
+# Video); "on" and "off" decide by themselves.
 # mode = "auto"
 # local_clip = ""
 # The app asks for that name once, on Start (the tray points to it), and sets this to true when
 # it was answered, whichever way. Put false to be asked again.
 # clip_asked = false
-# Who turns the frames' colours into video: "auto" the graphics card where a colour check found
-# it converting exactly as the processor does (it runs once by itself in the background, again
-# for a new ffmpeg or graphics driver), else ffmpeg on the processor (BT.601: the colours as
-# drawn); "card" the card always (AMD's, NVIDIA's and Intel's encoders; an AMD card was
-# measured shifting the colours); "rgb" the processor always, the way of before (three bytes a
-# pixel). Settings → Panel → Check the colours says who converts and why.
-# pixels = "auto"
 
 [sensors]
 # Sensor sources, queried in this order: for each reading the first source that

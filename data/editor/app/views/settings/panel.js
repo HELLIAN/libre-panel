@@ -287,13 +287,6 @@ function VideoCard() {
         <//>`
       : null}
     ${applies && video.gaps.includes("clip") ? html`<${ClipRow} value=${clip} />` : null}
-    ${applies
-      ? html`<${SettingRow} title=${t("Videos straight to the panel")}
-          hint=${t("A theme that is one video across the panel goes to it from its file, not drawn picture by picture: less of the processor. Pictures again as soon as anything else shows, a notice or a transition. An experiment.")}>
-          <${Toggle} label=${t("Videos straight to the panel")} checked=${Boolean(config.video.direct)}
-            onChange=${(on) => change({ "video.direct": on })} />
-        <//>`
-      : null}
     <${MotionRow} motion=${config.device.motion} serial=${info.model?.connection === "serial"} />
   <//>
   ${applies ? html`<${Tinkering} video=${config.video} />` : null}`;
@@ -322,8 +315,8 @@ function Tinkering({ video }) {
 
 // The video mode's defaults (config.py); the experiment's "Back to the defaults" writes them.
 const MEASURED = { "video.maxrate": "auto", "video.crf": 20, "video.preset": "superfast", "video.profile": "auto",
-                   "video.encoder": "auto", "video.keyframe_s": 10, "video.fps": 25, "video.device_fps": 60,
-                   "video.engine_sends": true, "video.engine_layers": true, "video.engine_encoder": "auto" };  // fmt: skip
+                   "video.keyframe_s": 10, "video.fps": 25, "video.device_fps": 60,
+                   "video.engine_layers": true, "video.engine_encoder": "auto" };  // fmt: skip
 const RATES = ["auto", "4M", "8M", "16M", "24M", "32M"];
 const QUALITIES = [16, 18, 20, 22, 25];
 const PRESETS = ["ultrafast", "superfast", "veryfast"];
@@ -341,9 +334,6 @@ const STEP_LABELS = () => ({
   main: t("profile main"),
   high: t("profile high"),
   "keyframe-2": t("keyframe every 2 s"),
-  h264_amf: t("AMD's encoder"),
-  h264_nvenc: t("NVIDIA's encoder"),
-  h264_qsv: t("Intel's encoder"),
   "fps-50": t("50 frames a second"),
   "fps-60": t("60 frames a second"),
   flood: t("flood: 24 Mbit/s at quality 16"),
@@ -412,7 +402,8 @@ function ExperimentRun() {
 
 /**
  * Settings → Panel → Video experiment: what the panels take beyond what was measured on the 9.2"
- * (the bit rate's cap, the quality, x264's speed, the profile, the encoder, the keyframes), each
+ * (the bit rate's cap, the quality, x264's speed, the profile, the keyframes; what the engine
+ * encodes with and whether it composes the frames: it encodes and sends always), each
  * written at once (the panel's video starts anew), with how the panel is doing underneath (the
  * tiles of Status, every second) and the log's lines about the video (every three seconds), so
  * that a try and its outcome are on one page.
@@ -424,8 +415,6 @@ function ExperimentCard({ video }) {
   const stats = panel.data?.panel?.stats;
   const lines = (log.data?.lines || []).filter((line) => EXPERIMENT_LINE.test(line)).slice(-8);
   const measured = Object.entries(MEASURED).every(([key, value]) => video[key.slice(6)] === value);
-  // the engine encodes: chosen, or "auto" where the download carries it (h264.auto_engine)
-  const engine = video.encoder === "native" || (video.encoder === "auto" && Boolean(catalog?.engine));
   const row = (title, hint, key, choices, label = String) => html`<${SettingRow} title=${title} hint=${hint}>
     <${Segmented}
       label=${title}
@@ -444,34 +433,12 @@ function ExperimentCard({ video }) {
     ${row(t("Quality"), t("x264's crf: lower is sharper and needs more bits. 20 is the default, 18 near lossless to the eye, 25 the first measurement's. (NVIDIA's encoder takes it too; AMD's and Intel's take their quality from the cap.)"), "crf", QUALITIES)}
     ${row(t("Encoder speed"), t("x264's preset: ultrafast asks the least of the processor, veryfast compresses best."), "preset", PRESETS)}
     ${row(t("Profile"), t("auto is high on the 9.2\" and the 12.3\" (measured to show there; it compresses far better) and baseline elsewhere; main and high ask more of the panel's decoder."), "profile", ["auto", "baseline", "main", "high"], (value) => (value === "auto" ? t("auto") : value))}
-    <${SettingRow} title=${t("Encoder")} hint=${t("auto is Libre Panel's engine where the download carries it: x264 inside it, each picture sent on its time. Else the graphics card's encoder where it was measured to show and ffmpeg can start it (AMD's), else x264 on the processor. NVIDIA's and Intel's are an experiment. An encoder that cannot start says why in the log.")}>
-      <${Select}
-        label=${t("Encoder")}
-        value=${video.encoder}
-        onChange=${(value) => change({ "video.encoder": value })}
-        options=${[
-          { value: "auto", label: t("auto") },
-          { value: "libx264", label: t("x264 (processor)") },
-          { value: "native", label: t("Libre Panel's engine") },
-          { value: "h264_amf", label: t("AMD (h264_amf)") },
-          { value: "h264_nvenc", label: t("NVIDIA (h264_nvenc)") },
-          { value: "h264_qsv", label: t("Intel (h264_qsv)") },
-        ]}
-      />
-    <//>
-    ${engine && (catalog?.platform === "win32" || video.engine_encoder === "card")
+    ${catalog?.platform === "win32" || video.engine_encoder === "card"
       ? row(t("The engine's encoder"), t("auto: with AMD's and NVIDIA's cards the graphics card's own encoder, else x264 on the processor. Or always x264, or always the graphics card's (AMD's, NVIDIA's or Intel's, through Windows' Media Foundation): the processor then only makes the frames' colours. Where the card's cannot start, x264 encodes, and the log says why."), "engine_encoder", ["auto", "x264", "card"], (value) => (value === "card" ? t("Graphics card (experiment)") : value === "auto" ? t("auto") : t("x264 (processor)")))
       : null}
-    ${engine
-      ? html`<${SettingRow} title=${t("The engine sends the pictures")} hint=${t("On: Libre Panel's engine has the panel and sends it each picture on its time. Off: Libre Panel sends them, the engine only encodes.")}>
-          <${Toggle} label=${t("The engine sends the pictures")} checked=${video.engine_sends !== false} onChange=${(on) => change({ "video.engine_sends": on })} />
-        <//>
-        ${video.engine_sends !== false
-          ? html`<${SettingRow} title=${t("The engine composes the frames")} hint=${t("On: it composes each frame from the layers Libre Panel draws, and makes the lit gauges' rings. Off: Libre Panel composes every frame, to compare.")}>
-              <${Toggle} label=${t("The engine composes the frames")} checked=${video.engine_layers !== false} onChange=${(on) => change({ "video.engine_layers": on })} />
-            <//>`
-          : null}`
-      : null}
+    <${SettingRow} title=${t("The engine composes the frames")} hint=${t("On: it composes each frame from the layers Libre Panel draws, and makes the lit gauges' rings. Off: Libre Panel composes every frame, to compare.")}>
+      <${Toggle} label=${t("The engine composes the frames")} checked=${video.engine_layers !== false} onChange=${(on) => change({ "video.engine_layers": on })} />
+    <//>
     ${row(t("Keyframe every"), t("Seconds between keyframes. 10 was measured; at a high bit rate a short spacing no longer makes flat areas pulse, and a glitch heals sooner."), "keyframe_s", KEYFRAMES, (value) => t("{n} s", { n: value }))}
     <${ExperimentRun} />
     <div class="live-tiles experiment-tiles" role="list" aria-label=${t("How the panel is doing")}>

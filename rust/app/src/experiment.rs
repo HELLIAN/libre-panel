@@ -2,8 +2,9 @@
 //!
 //! The steps try what a panel takes beyond what was measured on the 9.2": the bit rate's cap
 //! left to "auto" for minutes (its ladder climbs), a lower crf, x264's fastest preset, the
-//! profiles main and high, short keyframe spacing, the graphics card's encoder where the PC
-//! has one, 60 frames a second, and a flood (a high cap at a low crf). Each step writes its
+//! profiles main and high, short keyframe spacing, 50 and 60 frames a second, and a flood (a
+//! high cap at a low crf). (Python's run tried the graphics card's encoder through ffmpeg too,
+//! `video.encoder`; Libre Panel's engine encodes every panel's video, so that step is gone.) Each step writes its
 //! settings (every panel's loop opens its panel again with them), lets the panel settle, then
 //! samples the numbers the meter makes (`RunStatus::stats`) for every panel for a while, and
 //! judges them. The settings from before the run come back at the end, or when it is stopped.
@@ -47,7 +48,6 @@ fn measured() -> Vec<(&'static str, Value)> {
         ("video.crf", Value::int(20)),
         ("video.preset", Value::Str("superfast".into())),
         ("video.profile", Value::Str("auto".into())),
-        ("video.encoder", Value::Str("auto".into())),
         ("video.keyframe_s", Value::Float(10.0)),
         ("video.fps", Value::int(25)),
         ("video.device_fps", Value::int(60)),
@@ -63,23 +63,8 @@ struct Step {
     seconds: f64,
 }
 
-/// gpu_vendor: "amd", "nvidia", "intel" or "" from the graphics card's name.
-fn gpu_vendor(name: &str) -> &'static str {
-    let lower = name.to_lowercase();
-    let any = |words: &[&str]| words.iter().any(|word| lower.contains(word));
-    if any(&["nvidia", "geforce", "rtx", "gtx", "quadro"]) {
-        "nvidia"
-    } else if any(&["amd", "radeon", "ati "]) {
-        "amd"
-    } else if any(&["intel", "arc ", "iris"]) {
-        "intel"
-    } else {
-        ""
-    }
-}
-
-/// steps: the steps in their order; the graphics card's encoder only where `vendor` has one.
-fn steps(vendor: &str) -> Vec<Step> {
+/// steps: the steps in their order.
+fn steps() -> Vec<Step> {
     let step = |id: &str, changes: Vec<(&'static str, Value)>, seconds: f64| Step {
         id: id.to_string(),
         changes,
@@ -110,19 +95,6 @@ fn steps(vendor: &str) -> Vec<Step> {
             20.0,
         ),
     ];
-    let encoder = match vendor {
-        "amd" => Some("h264_amf"),
-        "nvidia" => Some("h264_nvenc"),
-        "intel" => Some("h264_qsv"),
-        _ => None,
-    };
-    if let Some(encoder) = encoder {
-        found.push(step(
-            encoder,
-            vec![("video.encoder", Value::Str(encoder.into()))],
-            30.0,
-        ));
-    }
     let fps = |fps: i64, device: i64| {
         vec![
             ("video.fps", Value::int(fps)),
@@ -350,19 +322,6 @@ impl Context {
         }
         found
     }
-
-    /// The graphics card's name (a nice-to-have: without it the card's step is left out).
-    fn gpu(&self) -> String {
-        let app = self.controls.upgrade();
-        match app
-            .and_then(|app| app.latest())
-            .map(|s| s.value("gpu.name"))
-        {
-            Some(Value::Str(name)) => name,
-            Some(Value::None) | None => String::new(),
-            Some(other) => lp_py::format::str_of(&other),
-        }
-    }
 }
 
 #[derive(Default)]
@@ -420,7 +379,7 @@ impl Experiment {
                     .map(|value| (key.to_string(), value.clone()))
             })
             .collect();
-        run.steps = steps(gpu_vendor(&self.context.gpu()));
+        run.steps = steps();
         (run.results, run.error, run.ended, run.step) =
             (Vec::new(), String::new(), String::new(), -1);
         self.stop.store(false, Ordering::Relaxed);

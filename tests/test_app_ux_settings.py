@@ -863,9 +863,10 @@ def test_the_video_experiment_writes_each_choice_at_once_and_leads_back(
     isolated_home,
     monkeypatch,
 ):
-    """Settings → Panel → Video experiment: the cap, the quality, the speed, the profile, the
-    encoder and the keyframes, each written on the click; Status's tiles and the log's lines
-    about the video under them; and a way back to what was measured, greyed while it holds."""
+    """Settings → Panel → Video experiment: the cap, the quality, the speed, the profile and
+    the keyframes, each written on the click (no encoder to choose: the engine encodes);
+    Status's tiles and the log's lines about the video under them; and a way back to what was
+    measured, greyed while it holds."""
     from test_app_browser import panel_on_the_bus, radio
 
     panel_on_the_bus(monkeypatch, "turing-9.2-usb")
@@ -880,8 +881,7 @@ def test_the_video_experiment_writes_each_choice_at_once_and_leads_back(
         waits_for(page, lambda: settings_config().device.video.maxrate == "16M")
         radio(page, "Profile", "high").click()
         waits_for(page, lambda: settings_config().device.video.profile == "high")
-        page.get_by_label("Encoder", exact=True).select_option("h264_amf")
-        waits_for(page, lambda: settings_config().device.video.encoder == "h264_amf")
+        expect(page.get_by_label("Encoder", exact=True)).to_have_count(0)
         radio(page, "Frames per second", "60").click()  # the panel is told 70 with it
         waits_for(page, lambda: settings_config().device.video.device_fps == 70)
         assert settings_config().device.video.fps == 60
@@ -891,61 +891,35 @@ def test_the_video_experiment_writes_each_choice_at_once_and_leads_back(
         back.click()
         waits_for(page, lambda: settings_config().device.video.crf == 20)
         video = settings_config().device.video
-        assert (video.maxrate, video.profile, video.encoder) == ("auto", "auto", "auto")
+        assert (video.maxrate, video.profile) == ("auto", "auto")
         assert (video.fps, video.device_fps) == (25, 60)
         expect(back).to_be_disabled()
 
 
-def test_the_video_experiment_switches_what_the_engine_does(
+def test_the_video_experiment_switches_whether_the_engine_composes_the_frames(
     app_url,  # noqa: F811
     isolated_home,
     monkeypatch,
 ):
-    """With Libre Panel's engine as the encoder: whether it sends the pictures and whether it
-    composes the frames too, each a switch (composing only while it sends), written on the
-    click; back to the defaults turns both on again. Other encoders show neither."""
+    """Libre Panel's engine encodes and sends every TURZX panel's video: whether it composes
+    the frames too is a switch, always there, written on the click; back to the defaults turns
+    it on again. There is no switch for whether it sends, nor for videos straight to the
+    panel: neither did anything since 0.9.0."""
     from test_app_browser import panel_on_the_bus
 
     panel_on_the_bus(monkeypatch, "turing-9.2-usb")
     with browser_page(app_url, "settings/panel/panel-video-experiment") as page:
         card = page.locator("#panel-video-experiment")
-        sends = card.get_by_role("switch", name="The engine sends the pictures")
         composes = card.get_by_role("switch", name="The engine composes the frames")
-        expect(sends).to_have_count(0)  # (the encoder is auto)
-        page.get_by_label("Encoder", exact=True).select_option("native")
-        waits_for(page, lambda: settings_config().device.video.encoder == "native")
-        expect(sends).to_be_checked()
         expect(composes).to_be_checked()
+        expect(card.get_by_role("switch", name="The engine sends the pictures")).to_have_count(0)
+        expect(page.get_by_role("switch", name="Videos straight to the panel")).to_have_count(0)
         composes.click()
         waits_for(page, lambda: settings_config().device.video.engine_layers is False)
         expect(composes).not_to_be_checked()
-        sends.click()
-        waits_for(page, lambda: settings_config().device.video.engine_sends is False)
-        expect(composes).to_have_count(0)  # (composing needs the engine sending)
         card.get_by_role("button", name="Back to the defaults").click()
-        waits_for(page, lambda: settings_config().device.video.encoder == "auto")
-        video = settings_config().device.video
-        assert (video.engine_sends, video.engine_layers) == (True, True)
-
-
-def test_auto_shows_what_the_engine_does_where_the_download_carries_it(
-    app_url,  # noqa: F811
-    isolated_home,
-    monkeypatch,
-    tmp_path,
-):
-    """Where the download carries Libre Panel's engine, "auto" (the default) encodes with it:
-    its switches show with "auto" as with "native"."""
-    from test_app_browser import as_download, panel_on_the_bus
-
-    panel_on_the_bus(monkeypatch, "turing-9.2-usb")
-    # (the Rust app's server started as a download has it)
-    as_download(app_url, tmp_path / "download")
-    with browser_page(app_url, "settings/panel/panel-video-experiment") as page:
-        card = page.locator("#panel-video-experiment")
-        expect(card.get_by_role("switch", name="The engine sends the pictures")).to_be_checked()
-        expect(card.get_by_role("switch", name="The engine composes the frames")).to_be_checked()
-        assert settings_config().device.video.encoder == "auto"
+        waits_for(page, lambda: settings_config().device.video.engine_layers is True)
+        expect(composes).to_be_checked()
 
 
 def test_the_video_experiment_chooses_the_engines_own_encoder(
@@ -962,7 +936,6 @@ def test_the_video_experiment_chooses_the_engines_own_encoder(
     from libre_panel.config import set_config_value
 
     panel_on_the_bus(monkeypatch, "turing-9.2-usb")
-    set_config_value("video.encoder", "native")
     set_config_value("video.engine_encoder", "card")
     with browser_page(app_url, "settings/panel/panel-video-experiment") as page:
         group = page.locator("[role='radiogroup'][aria-label=\"The engine's encoder\"]")
@@ -979,7 +952,6 @@ def test_the_video_experiment_chooses_the_engines_own_encoder(
             ["auto", "x264 (processor)", "Graphics card (experiment)"])  # fmt: skip
         page.get_by_role("button", name="Back to the defaults").click()
         waits_for(page, lambda: settings_config().device.video.engine_encoder == "auto")
-        assert settings_config().device.video.encoder == "auto"
 
 
 def test_the_video_experiment_runs_every_step_by_itself_on_the_running_app(
@@ -1039,20 +1011,25 @@ def panel_showing_video(home, config, panel=1):
         rig.close()
 
 
-def test_the_colour_check_measures_each_encoder_and_says_who_converts(
+def test_the_colour_check_says_the_engine_converts_and_offers_no_choice_of_a_card(
     app_url,  # noqa: F811
     monkeypatch,
 ):
-    """One click: the engine converts every video's colours itself (colours.rs), so there is no
-    graphics card's conversion to compare, and the card says so."""
+    """Libre Panel's engine converts every video's colours itself, on the processor
+    (colours.rs): the card says so, and offers neither a check of a graphics card's conversion
+    nor a way back to an automatic choice of who converts, also where config.toml still names
+    one (video.pixels)."""
+    from libre_panel.config import set_config_value
+
     colour_check_on(monkeypatch)
+    set_config_value("video.pixels", "card")
     with browser_page(app_url, "settings/panel/panel-colour-check") as page:
         card = page.locator("#panel-colour-check")
         expect(card.locator("h2")).to_have_text("Check the colours")
-        expect(card.get_by_role("button", name="Copy as text")).to_have_count(0)  # nothing yet
-        card.get_by_role("button", name="Check the colours").click()
-        expect(card).to_contain_text("there is no graphics card's conversion to compare",
-                                     timeout=30000)  # fmt: skip
+        expect(card).to_contain_text("the panel's colours into video itself, on the processor")
+        expect(card.locator(".colour-range")).to_be_visible()
+        for gone in ("Check the colours", "Back to the automatic choice", "Show it on the panel"):
+            expect(card.get_by_role("button", name=gone)).to_have_count(0)
 
 
 def test_the_range_s_a_and_b_on_a_panel_showing_video_and_its_answer(isolated_home):
@@ -1068,10 +1045,7 @@ def test_the_range_s_a_and_b_on_a_panel_showing_video_and_its_answer(isolated_ho
             expect(card.locator(".colour-now")).to_have_text(
                 "Panel 1 now: Libre Panel's engine, its colours converted on the processor"
             )
-            expect(card.get_by_role("button", name="Show it on the panel")).to_be_disabled()
-            expect(card.locator(".colour-ab").first).to_contain_text(
-                "the processor converts for it either way, so A and B would be the same"
-            )
+            expect(card.get_by_role("button", name="Show it on the panel")).to_have_count(0)
             range_ = card.locator(".colour-range")
             expect(range_).to_have_attribute("data-range", "full")  # (as a 9.2" shows video)
             expect(range_.locator(".colour-range-now")).to_have_text(
@@ -1081,7 +1055,7 @@ def test_the_range_s_a_and_b_on_a_panel_showing_video_and_its_answer(isolated_ho
             range_.get_by_role("button", name="Is black too light on the panel? Compare").click()
             expect(range_).to_contain_text("On panel 1: A: limited range (16-235)")
             show = api("GET", "/api/colour-check?panel=1")[1]["show"]
-            assert (show["running"], show["panel"], show["kind"]) == (True, 1, "range")
+            assert (show["running"], show["panel"], show["value"]) == (True, 1, "limited")
             range_.get_by_role("button", name="B looks right").click()
             written = isolated_home / "config.toml"
             waits_for(page, lambda: 'video_range = "full"' in written.read_text(encoding="utf-8"))
@@ -1113,7 +1087,6 @@ def test_the_range_s_answer_for_a_panel_beside_the_first_is_its_own(isolated_hom
             expect(card.locator(".colour-now")).to_have_text(
                 "Panel 2 now: Libre Panel's engine, its colours converted on the processor"
             )
-            expect(card.get_by_role("button", name="Show it on the panel")).to_be_disabled()
             range_ = card.locator(".colour-range")
             range_.get_by_role("button", name="Is black too light on the panel? Compare").click()
             expect(range_).to_contain_text("On panel 2: A: limited range (16-235)")
