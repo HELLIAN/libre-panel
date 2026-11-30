@@ -745,11 +745,18 @@ fn run(shared: &Shared) {
         } else if now.duration_since(looked).as_secs_f64() > IDLE_SECONDS {
             break;
         }
+        // (one sampler made a round: the graphics card's counters can take seconds to open on
+        // Windows, and what is open already gives its readings before such a one holds the
+        // thread; the processor's load came only after them)
+        let mut made = false;
         for key in &shown {
             if retry_at.get(key).is_some_and(|at| now < *at) {
                 continue;
             }
             let Some(sampler) = samplers.get_mut(key) else {
+                if std::mem::replace(&mut made, true) {
+                    continue;
+                }
                 match (shared.opener)(key, &shared.prefer) {
                     // (it has nothing to compare with yet)
                     Ok(Some(sampler)) => {
@@ -983,6 +990,28 @@ mod tests {
         seen.dedup();
         assert_eq!(seen, [0.0, 50.0, 100.0]);
         assert_eq!(source.read()["gpu.load"].label, "GPU load");
+        source.close();
+    }
+
+    #[test]
+    fn a_sampler_slow_to_make_holds_back_no_reading_of_the_others() {
+        // (the graphics card's counters, which can take seconds to open on Windows)
+        fn slow_card(key: &str, _: &str) -> Result<Option<Box<dyn Sampler>>, String> {
+            if key == "gpu.load" {
+                std::thread::sleep(Duration::from_millis(1500));
+            }
+            Ok(Some(Box::new(Unruly(2))))
+        }
+        let wanted = Wanted::default();
+        wanted.set(["cpu.load".to_string(), "gpu.load".to_string()]);
+        let mut source = LoadSource::opened_by(wanted, "", slow_card);
+        let began = Instant::now();
+        let readings = until(&mut source, |readings| readings.contains_key("cpu.load"));
+        let waited = began.elapsed();
+        assert!(readings.contains_key("cpu.load"), "{readings:?}");
+        assert!(waited < Duration::from_millis(1000), "{waited:?}");
+        let readings = until(&mut source, |readings| readings.contains_key("gpu.load"));
+        assert!(readings.contains_key("gpu.load"), "{readings:?}");
         source.close();
     }
 
