@@ -74,9 +74,8 @@ wide, not 480: its decoder works in blocks of 16 and only 462 columns show, and 
 wraps round. Libre Panel leaves out the 16 columns beyond, all behind the bezel, and never
 stretches the picture ([JPEG stills](protocol/turzx-usb.md#jpeg-stills-101)).
 
-Their video mode (up to 50 frames a second) encodes with ffmpeg, which the Windows and Linux
-downloads carry; nothing else is to be installed. With a pip install, install ffmpeg yourself
-([Video](CONFIGURATION.md#video)).
+Their video mode (up to 50 frames a second) is encoded by Libre Panel's engine: it needs no
+ffmpeg, and nothing else is to be installed ([Video](CONFIGURATION.md#video)).
 
 The video decoders of the 9.2" and the 12.3" show the video's values as full range (0-255)
 whatever the stream says: in limited range, as video usually is, black looked dark grey and the

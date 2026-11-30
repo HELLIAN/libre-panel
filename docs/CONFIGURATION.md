@@ -1013,10 +1013,10 @@ Windows:
 Add-LocalGroupMember -SID S-1-5-32-559 -Member "$env:USERDOMAIN\$env:USERNAME"
 ```
 
-Uninstalling Libre Panel leaves your account in the group. With a pip install there is no
-PresentMon: download its console version (`PresentMon-…-x64.exe`, MIT license) from the
-[releases page](https://github.com/GameTechDev/PresentMon/releases) and name it, or put it
-on the `PATH`:
+Uninstalling Libre Panel leaves your account in the group. A pip install carries PresentMon too,
+in its `tools`. For another one, download its console version (`PresentMon-…-x64.exe`, MIT
+license) from the [releases page](https://github.com/GameTechDev/PresentMon/releases) and name
+it, or put it on the `PATH`:
 
 ```toml
 [sensors.presentmon]
@@ -2132,7 +2132,7 @@ answer too.
 
 | Setting | Default | |
 |---|---|---|
-| `mode` | `"auto"` | `"auto"`: on where proven (9.2", 12.3"), with ffmpeg and `local_clip`; `"on"`, `"off"` |
+| `mode` | `"auto"` | `"auto"`: on where proven (9.2", 12.3"), with `local_clip`; `"on"`, `"off"` |
 | `fps` | 25 | frames per second (1–60). 25 looks smooth on the panels, and a graph moves a pixel a frame. Beside 25, 30 takes about a tenth more of the processor, 50 about 60 % more and 60 about 80 % more, 20 about a tenth less (Libre Panel and ffmpeg's x264 together, Lumen on the 12.3", where something moves in every frame; a screen that rests between its readings takes less at any rate); *Settings → Panel* says so under the choice. 60 is an experiment the panels do not keep up with |
 | `device_fps` | 60 | the rate reported to the panel; must be at least `fps`. The panel's player never catches up once behind, so it gets a little more than it needs |
 | `crf` | 20 | quality, 0–51; lower is sharper and needs more bits (20 was measured on the 12.3" and the 9.2" at about 3–4 Mbit/s at 50 fps on a screen that moves; 25 was the first measurement's). Libre Panel's engine gives x264 a constant quantizer two below it (18 at 20: on Lumen as many bits as x264's CRF 20 took, with a cleaner picture) and keeps `maxrate` itself, as a bucket of a second's bits |
@@ -2203,8 +2203,8 @@ and Settings → Overview says that the name leads nowhere. Only while Libre Pan
 programs without those rights may change it (outside Program Files and Windows): it then
 takes the one in this folder or on the `PATH` that is safe, and Settings → Overview says so.
 Without them Libre Panel looks in this folder first, then on the `PATH`. It never looks in
-your Downloads folder. A pip install's `tools` holds Libre Panel's engine alone: install
-ffmpeg yourself, and PresentMon if you want game frame rates.
+your Downloads folder. A pip install's `tools` holds Libre Panel's engine and, on Windows,
+PresentMon and PawnIO's installer, but no ffmpeg: install ffmpeg yourself.
 
 ## Windows sensors (GPU, power, fans)
 
@@ -2264,15 +2264,15 @@ your language, for as long as it is the case.
 
 The processor's temperature, power and clock, the memory's temperature and the mainboard's
 fans need the **PawnIO** driver, the small signed driver through which LibreHardwareMonitor
-talks to those chips. The Windows downloads carry its installer (`--pawnio` above); a pip
-install does not: install it from [pawnio.eu](https://pawnio.eu) (version 2 or newer).
+talks to those chips. The Windows downloads and the release's wheel for Windows carry its
+installer (`--pawnio` above); otherwise install it from [pawnio.eu](https://pawnio.eu) (version
+2 or newer).
 
 ### With pip
 
-The release's wheel for Windows carries the sensor service as the downloads do: set it up
-once with `libre-panel system-setup --service --pawnio` in a terminal opened as
-administrator (PawnIO from [pawnio.eu](https://pawnio.eu) first: a pip install has no
-installer of it).
+The release's wheel for Windows carries the sensor service and PawnIO's installer as the
+downloads do: set both up once with `libre-panel system-setup --service --pawnio` in a
+terminal opened as administrator.
 
 ### Through the web server of LibreHardwareMonitor
 

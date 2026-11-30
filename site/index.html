@@ -228,7 +228,7 @@
               <p>TURZX USB panels have a video decoder, and Libre Panel feeds it up to 50 frames a second (25 by default, which looks smooth and asks far less of the PC): numbers count to each new reading, rings and bars glide, graphs scroll a little on every frame, and fans turn at their real speed.</p>
               <details class="more">
                 <summary>More<svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
-                <p>The downloads carry the ffmpeg it needs, and it turns itself on on the 9.2". Panels without a decoder get still frames, sent where something changed.</p>
+                <p>It needs no ffmpeg: Libre Panel's engine encodes it, and it turns itself on on the 9.2" and the 12.3". Panels without a decoder get still frames, sent where something changed.</p>
                 <figure class="media">
                   <img src="images/hero.png" width="2000" height="628" loading="lazy" decoding="async" alt="Lumen on a 9.2-inch panel: what is playing with its cover, the time with the load as light, the fans, and lit rings for CPU, GPU and RAM">
                 </figure>
@@ -447,7 +447,7 @@
                   <li><b>Scenes</b>A theme on every panel with one click, on Start, in the tray or with a keyboard shortcut.</li>
                   <li><b>Panel 1 | 2 | 3</b>The app's header picks the panel Start and Status show and Design edits; a module moves from one panel to another.</li>
                   <li><b>Each its own</b>Brightness (or the first panel's, with an offset), the way it is mounted, its start screen, and a process of its own, so two panels in video mode wait for nothing.</li>
-                  <li><b>In their real sizes</b>Settings → Panels places them beside your monitor, and Add a panel asks step by step which panel it is, how it is mounted and what it shows.</li>
+                  <li><b>In their real sizes</b>Settings → More panels places them beside your monitor, and Add a panel asks step by step which panel it is, how it is mounted and what it shows.</li>
                 </ul>
               </details>
             </div>
@@ -590,7 +590,7 @@
               <noscript><img src="media/app-look.gif" width="960" height="540" loading="lazy" alt="Look: a colour world for the whole theme"></noscript>
               <button class="toggle" type="button" data-playing="false" data-pause="Pause the clip" data-play="Play the clip" aria-label="Play the clip"><svg class="icon i-pause" aria-hidden="true"><use href="#i-pause"/></svg><svg class="icon i-play" aria-hidden="true"><use href="#i-play"/></svg></button>
             </div>
-            <figcaption><strong>Look</strong>Six colour worlds, how each part is drawn, a grid behind it all, and how notices look, tried with a test notice.</figcaption>
+            <figcaption><strong>Look</strong>Eight colour worlds, how each part is drawn, a grid behind it all, and how notices look, tried with a test notice.</figcaption>
           </figure>
           <figure class="feature shot" id="app-3" role="tabpanel" aria-labelledby="tab-app-3">
             <div class="media">
@@ -750,7 +750,7 @@
       <div class="themes themes-own reveal">
         <figure class="theme theme-own">
           <div class="theme-shot"><img src="images/looks.png" width="2042" height="1345" loading="lazy" decoding="async" alt="The same layout in eight looks: Arctic, Libre, Neon, Graphite, Paper, Sunset, Mono and High Contrast"></div>
-          <figcaption><span class="theme-name">Your own <span class="chip chip-quiet">35 modules · 6 looks</span></span>
+          <figcaption><span class="theme-name">Your own <span class="chip chip-quiet">35 modules · 8 looks</span></span>
             <p>Start from a layout or any theme. Themes are plain JSON with their pictures and fonts, cannot run code, and are easy to share.</p></figcaption>
         </figure>
       </div>
@@ -881,7 +881,7 @@
           <h3>Linux</h3>
           <p>An AppImage for x86-64: make it executable and start it, no installation. Start offers to let your user use the panel and to load the driver of the mainboard's fan chip, with one click and one password. A tarball too.</p>
           <a class="btn btn-primary" data-asset="appimage" href="https://github.com/syntensa/libre-panel/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Download the AppImage</a>
-          <p class="legacy">The AppImage opens the app in the browser for now. <a href="https://github.com/syntensa/libre-panel/blob/main/docs/HARDWARE.md#setup-per-operating-system">Setup per system</a></p>
+          <p class="legacy"><a href="https://github.com/syntensa/libre-panel/blob/main/docs/HARDWARE.md#setup-per-operating-system">Setup per system</a></p>
         </div>
       </div>
       <ol class="steps reveal">
@@ -915,7 +915,7 @@ libre-panel doctor             <span class="c"># check your panel, write a repor
         <details class="fold" id="inside">
           <summary><span class="fold-mark"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg></span><span><h3>Everything it needs comes with it</h3><small>Sensors, fans, graphics card, frame rates and video mode need no other program</small></span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
           <div class="fold-body">
-            <p>Sensors, fans, graphics card, game frame rates (Windows) and the video mode need no other program. The downloads carry what the features run, in a <code>tools</code> folder: ffmpeg for the video mode, and on Windows PresentMon and the installer of the PawnIO driver. One setup step does the rest.</p>
+            <p>Sensors, fans, graphics card, game frame rates (Windows) and the video mode need no other program. The downloads carry what the features run, in a <code>tools</code> folder: ffmpeg for videos, the Player, the screen on the panel and the standby clip, and on Windows PresentMon and the installer of the PawnIO driver. One setup step does the rest.</p>
             <div class="callout">
               <svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>
               <p><strong>Asked once, then it runs.</strong> Windows asks for administrator rights once, for the
@@ -938,14 +938,14 @@ libre-panel doctor             <span class="c"># check your panel, write a repor
                     <td data-label="Portable zip">The same</td>
                     <td data-label="Linux">A switch in that card, off until you turn it on</td></tr>
                   <tr><th scope="row">Graphics card</th>
-                    <td data-label="Windows setup">Built in (LibreHardwareMonitor)</td>
-                    <td data-label="Portable zip">Built in</td>
+                    <td data-label="Windows setup">Read by the sensor service</td>
+                    <td data-label="Portable zip">The same, after <em>Unlock all sensors</em></td>
                     <td data-label="Linux">AMD, Intel and NVIDIA, read without rights</td></tr>
                   <tr><th scope="row">Game frame rates</th>
                     <td data-label="Windows setup">PresentMon is in the download; the third box adds you to <em>Performance Log Users</em></td>
                     <td data-label="Portable zip">PresentMon is in the download; <em>Unlock all sensors</em> adds you</td>
                     <td data-label="Linux">Windows only</td></tr>
-                  <tr><th scope="row">Video mode</th>
+                  <tr><th scope="row">Videos, the Player, the screen on the panel</th>
                     <td data-label="Windows setup">ffmpeg is in the download</td>
                     <td data-label="Portable zip">ffmpeg is in the download</td>
                     <td data-label="Linux">ffmpeg is in the download</td></tr>
@@ -963,7 +963,7 @@ libre-panel doctor             <span class="c"># check your panel, write a repor
           <div class="fold-body">
             <p>Read only while a theme or a service shows them.</p>
             <ul class="makers">
-              <li><b>LibreHardwareMonitor, built in</b><span class="chip chip-quiet">Windows</span> <span class="desc">GPU, temperatures, power and fans, the CPU's temperature, power and clock, the mainboard's fans, the memory and the drives: Libre Panel's sensor service reads them with the LibreHardwareMonitor the downloads carry. The setup installs it; with the portable zip one click on <i>Unlock all sensors</i> does.</span></li>
+              <li><b>LibreHardwareMonitor, in the sensor service</b><span class="chip chip-quiet">Windows</span> <span class="desc">GPU, temperatures, power and fans, the CPU's temperature, power and clock, the mainboard's fans, the memory and the drives: Libre Panel's sensor service reads them with the LibreHardwareMonitor the downloads carry. The setup installs it; with the portable zip one click on <i>Unlock all sensors</i> does.</span></li>
               <li><b>The kernel's own sensors</b><span class="chip chip-quiet">Linux</span> <span class="desc">Processor, graphics card (AMD, Intel, NVIDIA) and NVMe drives, read from the kernel and NVIDIA's driver: no extra program, no lm-sensors. The mainboard's fans need one click.</span></li>
               <li><b>Load ten times a second</b> <span class="desc">CPU and GPU load as it happens, the GPU as Task Manager shows it, and the volume on every frame.</span></li>
               <li><b>What is playing</b> <span class="desc">Title, cover and the player's icon, from Windows' media controls or any MPRIS player on Linux.</span></li>
@@ -1043,7 +1043,7 @@ libre-panel doctor             <span class="c"># check your panel, write a repor
               </table>
             </div>
             <p class="legacy">The 12.3" at 25 fps, Libre Panel's app and engine together, through the engine to the panel: processor in % of one core, private memory; the demo's readings, a minute each, in turn on the same Linux machine. The first picture is on the panel 0.4 to 1.0 s after the start, instead of 0.7 to 2.0 s.</p>
-            <div class="callout"> <svg class="icon" aria-hidden="true"><use href="#i-info"/></svg> <p><strong>Proven, not promised.</strong> The Python app stays in the repository as the reference: more than 500 comparison tests hold the new program against it with every change, and every built-in theme, still and moving, matches it pixel for pixel. <a href="https://github.com/syntensa/libre-panel/releases/latest">All of 0.9.0</a></p> </div>
+            <div class="callout"> <svg class="icon" aria-hidden="true"><use href="#i-info"/></svg> <p><strong>Proven, not promised.</strong> Up to 0.9.4 the Python app was the reference, and every built-in theme, still and moving, matched it pixel for pixel. Since then the comparison tests hold every change to the recorded answers, which change only where a change is meant to be seen. <a href="https://github.com/syntensa/libre-panel/releases/latest">All of 0.9.0</a></p> </div>
           </div>
         </details>
         <details class="fold" id="origin">
@@ -1072,14 +1072,14 @@ libre-panel doctor             <span class="c"># check your panel, write a repor
         <details class="fold fold-plain">
           <summary><span class="q">Why do the CPU temperature and power show <code>--</code> on Windows?</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
           <div class="fold-body">
-            <p>The Windows downloads read the graphics card, power and fans with the LibreHardwareMonitor library built in. The processor's temperature, power and clock, the temperatures of memory and drives and the mainboard's fans also need administrator rights and the PawnIO driver, which the download carries. Libre Panel's sensor service has both, and the setup installs the two (the checked boxes <em>Sensor service</em> and <em>PawnIO driver</em>), so after the setup nothing is left to do.</p>
-            <p>You see <code>--</code> only where that part was not set up: after <em>Install for me only</em>, or with the portable zip. <em>Unlock all sensors</em> on Start, or in Settings → Sensors, sets it up with one question of Windows, and Libre Panel itself goes on without administrator rights (<a href="https://github.com/syntensa/libre-panel/blob/main/docs/BACKGROUND.md#the-sensor-service">how it is kept safe</a>). With a pip install there is no service: install <a href="https://pawnio.eu">PawnIO</a> and run <code>libre-panel autostart enable --elevated</code> in a terminal opened as administrator, but only where only administrators can change Libre Panel's files (<a href="https://github.com/syntensa/libre-panel/blob/main/docs/BACKGROUND.md#windows-starting-with-the-highest-rights">why</a>). A LibreHardwareMonitor you run yourself with its web server works too.</p>
+            <p>The Windows downloads carry LibreHardwareMonitor's library, and Libre Panel's sensor service reads the hardware with it: the graphics card and its fans, and what needs administrator rights and the PawnIO driver, the processor's temperature, power and clock, the temperatures of memory and drives and the mainboard's fans. The service has the rights, the download carries the driver's installer, and the setup installs the two (the checked boxes <em>Sensor service</em> and <em>PawnIO driver</em>), so after the setup nothing is left to do.</p>
+            <p>You see <code>--</code> only where that part was not set up: after <em>Install for me only</em>, or with the portable zip. <em>Unlock all sensors</em> on Start, or in Settings → Sensors, sets it up with one question of Windows, and Libre Panel itself goes on without administrator rights (<a href="https://github.com/syntensa/libre-panel/blob/main/docs/BACKGROUND.md#the-sensor-service">how it is kept safe</a>). A pip install carries the service and PawnIO's installer too: set both up once with <code>libre-panel system-setup --service --pawnio</code> in a terminal opened as administrator. A LibreHardwareMonitor you run yourself with its web server works too.</p>
           </div>
         </details>
         <details class="fold fold-plain">
           <summary><span class="q">How do I get the smooth video mode? Do I need ffmpeg?</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
           <div class="fold-body">
-            <p>Video mode is for the TURZX USB panels, which have a video decoder. The Windows and Linux downloads carry the <a href="https://ffmpeg.org">ffmpeg</a> it needs, so you only name the panel's standby clip, as the vendor app shows it, in Settings → Panel. On the 9.2" it then turns itself on; on the other TURZX USB panels, set it to on to try it. With a pip install, install ffmpeg yourself (Windows: <code>winget install ffmpeg</code>; Linux: your distribution's package). Nothing is saved on the panel (<a href="https://github.com/syntensa/libre-panel/blob/main/docs/CONFIGURATION.md#video">details</a>).</p>
+            <p>Video mode is for the TURZX USB panels, which have a video decoder. It needs no <a href="https://ffmpeg.org">ffmpeg</a>: Libre Panel's engine encodes it, so you only name the panel's standby clip, as the vendor app shows it, in Settings → Panel. On the 9.2" and the 12.3" it then turns itself on; on the other TURZX USB panels, set it to on to try it. ffmpeg is for videos in themes, the Player, the screen on the panel and the standby clip; the downloads carry it, and with a pip install you install it yourself (Windows: <code>winget install ffmpeg</code>; Linux: your distribution's package). Nothing is saved on the panel (<a href="https://github.com/syntensa/libre-panel/blob/main/docs/CONFIGURATION.md#video">details</a>).</p>
           </div>
         </details>
         <details class="fold fold-plain">
@@ -1091,7 +1091,7 @@ libre-panel doctor             <span class="c"># check your panel, write a repor
         <details class="fold fold-plain">
           <summary><span class="q">Can it harm my panel?</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
           <div class="fold-body">
-            <p>Showing themes uses display commands only: pictures, brightness, video. Libre Panel never touches the firmware. The one thing it ever stores on a panel is a start screen, on a click, and that did harm once: a 9.2" has kept restarting since its start screen was written with 0.9.1, which forced a file onto a panel that had no room left. Since 0.9.4 it writes to the 9.2" and the 12.3" alone, files made for a room that is known to be there, and checks every write before and after (<a href="#start-screen">more</a>). Firmware updates stay the vendor app's job.</p>
+            <p>Showing themes uses display commands only: pictures, brightness, video. Libre Panel never touches the firmware. The one thing it ever stores on a panel is a start screen, on a click, and that did harm once: a 9.2" has kept restarting since its start screen was written with 0.9.1, which forced a file onto a panel that had no room left. Since 0.9.4 it writes only files made for a room that is known to be there (on the 9.2" and the 12.3" their own, on the 8.8" the 9.2"'s; on other models only where you agree to try it), and checks every write before and after (<a href="#start-screen">more</a>). Firmware updates stay the vendor app's job.</p>
           </div>
         </details>
         <details class="fold fold-plain">
@@ -1109,7 +1109,7 @@ libre-panel doctor             <span class="c"># check your panel, write a repor
   <div class="wrap foot-in">
     <div>
       <a class="brand" href="#top" aria-label="Libre Panel, to the top"><svg class="icon" aria-hidden="true"><use href="#i-logo"/></svg><span>Libre Panel</span></a>
-      <p>Libre Panel is free software under the GPL-3.0. It stands on the shoulders of <a href="https://github.com/mathoudebine/turing-smart-screen-python">turing-smart-screen-python</a>, whose reverse-engineering documents these panels. The downloads carry <a href="https://ffmpeg.org">ffmpeg</a> (GPL-3.0-or-later), the Windows ones also <a href="https://github.com/LibreHardwareMonitor/LibreHardwareMonitor">LibreHardwareMonitor</a> (MPL-2.0), <a href="https://github.com/GameTechDev/PresentMon">PresentMon</a> (MIT) and the installer of the <a href="https://pawnio.eu">PawnIO</a> driver; sources and licences are in <a href="https://github.com/syntensa/libre-panel/blob/main/NOTICE.md">NOTICE.md</a>. Fonts: Barlow and JetBrains Mono (SIL OFL). Weather data by <a href="https://open-meteo.com">Open-Meteo.com</a>.</p>
+      <p>Libre Panel is free software under the GPL-3.0. It stands on the shoulders of <a href="https://github.com/mathoudebine/turing-smart-screen-python">turing-smart-screen-python</a>, whose reverse-engineering documents these panels. The downloads carry <a href="https://ffmpeg.org">ffmpeg</a> (GPL-3.0-or-later), the Windows ones also <a href="https://github.com/LibreHardwareMonitor/LibreHardwareMonitor">LibreHardwareMonitor</a> (MPL-2.0), <a href="https://github.com/GameTechDev/PresentMon">PresentMon</a> (MIT) and the installer of the <a href="https://pawnio.eu">PawnIO</a> driver; sources and licences are in <a href="https://github.com/syntensa/libre-panel/blob/main/NOTICE.md">NOTICE.md</a>. Fonts: Barlow, JetBrains Mono and Liberation Sans (SIL OFL). Weather data by <a href="https://open-meteo.com">Open-Meteo.com</a>.</p>
       <p>"TURZX", "Turing Smart Screen" and other product names are trademarks of their owners. Libre Panel is an independent project and not affiliated with them.</p>
     </div>
     <div>

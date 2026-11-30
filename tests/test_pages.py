@@ -700,6 +700,28 @@ def test_the_numbers_the_pages_state_are_those_of_the_files():
         assert page.count(f"({sizes[1]})") == 2  # (the words of loading and of waiting)
 
 
+def test_the_panel_models_and_the_looks_the_readmes_and_the_site_state_are_those_of_the_files():
+    """The panel models are the catalog's (site/live/panels.json, held to it above), and the
+    colour worlds are the looks the Look view lists: every one in rust/theme's LOOKS_JSON."""
+    models = len(json.loads((LIVE / "panels.json").read_text(encoding="utf-8")))
+    design = (ROOT / "rust" / "theme" / "src" / "design.rs").read_text(encoding="utf-8")
+    table = re.search(r'LOOKS_JSON: &str = r###"(.*?)"###', design).group(1)
+    looks = len(json.loads(table))
+    words = {6: ("six", "sechs"), 7: ("seven", "sieben"), 8: ("eight", "acht"), 9: ("nine", "neun")}
+    english, german = words[looks]
+    readme, readme_de = (
+        (ROOT / name).read_text(encoding="utf-8") for name in ("README.md", "README.de.md")
+    )
+    assert f"the drivers of all {models} panel models" in readme
+    assert f"die Treiber aller {models} Panel-Modelle" in readme_de
+    assert f"<b>Look</b>: {english} colour worlds" in readme
+    assert f"<b>Look</b>: {german} Farbwelten" in readme_de
+    site, site_de = pages_of()
+    assert f"<strong>Look</strong>{english.capitalize()} colour worlds" in site
+    assert f"<strong>Look</strong>{german.capitalize()} Farbwelten" in site_de
+    assert f" · {looks} looks</span>" in site and f" · {looks} Looks</span>" in site_de
+
+
 def test_the_panel_finder_lists_the_catalog_as_it_is():
     """site/live/panels.json is what the website says of every panel; when a model is added
     or confirmed, `python tools/web_panel.py --only catalog` writes it anew."""

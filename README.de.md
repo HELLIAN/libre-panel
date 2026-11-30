@@ -323,7 +323,7 @@ hochkant montierten Leiste wird jeder Bildschirm neu angeordnet statt gedreht.
 <table>
 <tr>
 <td width="50%" valign="top"><img src="docs/media/app-look.png" width="100%" alt="Look: ein Klick auf die Farbwelt Neon färbt ganz Lumen um, und ein Testhinweis zeigt, wie Hinweise aussehen werden"><br>
-<b>Look</b>: sechs Farbwelten und wie Ringe, Balken, Verläufe und Schrift gezeichnet werden: als
+<b>Look</b>: acht Farbwelten und wie Ringe, Balken, Verläufe und Schrift gezeichnet werden: als
 Licht, Facette, Acryl oder flach.</td>
 <td width="50%" valign="top"><img src="docs/media/app-command-palette.png" width="100%" alt="Strg+K: die Eingabe neon findet den Look Neon zwischen Themes, Panels und Bausteinen, und Enter setzt ihn für das ganze Panel"><br>
 <b>Strg+K</b> findet jeden Befehl, jedes Theme, Modul, jeden Sensor und jede Einstellung mit ein
@@ -360,6 +360,7 @@ paar Buchstaben.</td>
 | **Encore** | 8,8"- und 9,2"-Leisten | für Musik: das Cover groß, seine Farben hinter dem ganzen Bildschirm |
 | **Nimbus** | 8,8"- und 9,2"-Leisten | fürs Wetter: jetzt, die nächsten Stunden und Tage, der Mond |
 | **Almanac** | 8,8"- und 9,2"-Leisten | eine Uhr mit dem Monat; **Almanac Analog** auf einem Zifferblatt |
+| **Terra** | 8,8"- und 9,2"-Leisten, 12,3" | die Erde, wie sie gerade ist, und sie dreht sich: Tag und Nacht, die Lichter der Städte, dein Ort |
 | **Arena** | 8,8"- und 9,2"-Leisten, 12,3" | für den Spielmodus: die FPS groß, CPU und GPU, jeder Kern |
 | **Agents** | 8,8"- und 9,2"-Leisten, 12,3" | was Claude Code und Codex tun; **Agents Claude** für Claude Code allein |
 | **Libre Default** | 3,5", der Standard auf allen anderen Panels | zwei leuchtende Ringe, ein scrollender Verlauf, eine Karte in der Ecke |
@@ -509,11 +510,11 @@ sonst im Browser; [Einzelheiten](docs/BACKGROUND.md#the-apps-window)).
 
 Sensoren, Lüfter, Grafikkarte, Bildraten in Spielen (Windows) und der Videomodus brauchen kein
 weiteres Programm, und es muss nichts weiter heruntergeladen werden. Die Downloads bringen mit,
-was die Funktionen ausführen, in einem Ordner `tools` neben dem Programm: ffmpeg für den
-Videomodus und unter Windows PresentMon für die Bildraten in Spielen sowie den Installer des
-PawnIO-Treibers. Den Rest richtet ein einziger Schritt ein und fragt dabei einmal: unter Windows
-nach Administratorrechten, unter Linux nach deinem Passwort. Libre Panel selbst läuft ohne
-Administratorrechte.
+was die Funktionen ausführen, in einem Ordner `tools` neben dem Programm: ffmpeg für Videos,
+den Player, das Panel als Monitor und den Standby-Clip, und unter Windows PresentMon für die
+Bildraten in Spielen sowie den Installer des PawnIO-Treibers. Den Rest richtet ein einziger
+Schritt ein und fragt dabei einmal: unter Windows nach Administratorrechten, unter Linux nach
+deinem Passwort. Libre Panel selbst läuft ohne Administratorrechte.
 
 <details>
 <summary><b>Was jeder Download einrichtet, und warum</b></summary>
@@ -523,9 +524,9 @@ Administratorrechte.
 |---|---|---|---|
 | **Sensoren von Prozessor, Mainboard, Arbeitsspeicher und Laufwerken** | der Sensordienst und der PawnIO-Treiber, zwei angehakte Kästchen | *Alle Sensoren freischalten* auf Start und unter *Einstellungen → Sensoren* richtet dasselbe ein | Prozessor und NVMe-Laufwerke werden ohne Rechte gelesen; *Sensoren und Panel-Zugriff einrichten* lädt die Kerneltreiber für den Lüfterchip des Boards und für SATA-Laufwerke |
 | **Leistung des Prozessors** | liest der Sensordienst | ebenso | ein Schalter in dieser Karte, aus, bis du ihn einschaltest |
-| **Grafikkarte** | eingebaut (LibreHardwareMonitor) | eingebaut | AMD, Intel und NVIDIA, ohne Rechte gelesen |
-| **Bildraten in Spielen** | PresentMon steckt im Download, mit eigenem Kästchen (abgewählt sagt das Setup vorher, was dann nicht geht); das dritte Kästchen der Sensoren nimmt dich in die Gruppe *Leistungsprotokollbenutzer* auf | PresentMon steckt im Download; *Alle Sensoren freischalten* nimmt dich auf | nur unter Windows |
-| **Videomodus** | ffmpeg steckt im Download | ffmpeg steckt im Download | ffmpeg steckt im Download |
+| **Grafikkarte** | liest der Sensordienst | ebenso, nach *Alle Sensoren freischalten* | AMD, Intel und NVIDIA, ohne Rechte gelesen |
+| **Bildraten in Spielen** | PresentMon steckt im Download, mit eigenem Kästchen (angehakt; abgewählt sagt das Setup vorher, was dann nicht geht); das dritte Kästchen der Sensoren nimmt dich in die Gruppe *Leistungsprotokollbenutzer* auf | PresentMon steckt im Download; *Alle Sensoren freischalten* nimmt dich auf | nur unter Windows |
+| **Videos, Player, Panel als Monitor** | ffmpeg steckt im Download | ffmpeg steckt im Download | ffmpeg steckt im Download |
 | **USB-Zugriff aufs Panel** | nichts zu tun | nichts zu tun | dieselbe Karte schreibt die udev-Regel |
 | **Einstellungen** | in deinem eigenen Ordner | im Ordner `data` neben dem Programm: Sie ziehen mit um | in deinem eigenen Ordner |
 
@@ -543,8 +544,9 @@ Administratorrechte.
   zurück. Bei jedem Release installiert der Build das Windows-Setup auf einem Windows-Testrechner,
   prüft, dass der Dienst läuft und Libre Panel durch ihn liest, und deinstalliert es wieder; das
   Setup des AppImage läuft als Probelauf in der schmalen Umgebung, die `pkexec` ihm mitgibt.
-- **Der Videomodus** schaltet sich auf dem 9,2" von selbst ein, sobald der Standby-Clip des
-  Panels benannt ist; *Start* fragt einmal danach ([was er braucht](#faq)).
+- **Der Videomodus** braucht kein ffmpeg: Die Engine von Libre Panel kodiert ihn. Er schaltet
+  sich auf dem 9,2" und dem 12,3" von selbst ein, sobald der Standby-Clip des Panels benannt
+  ist; *Start* fragt einmal danach ([was er braucht](#faq)).
 - **Die Programme** sind genau die Dateien, die ihre Projekte veröffentlichen. Beim Bau des
   Downloads wird jede gegen eine festgeschriebene SHA-256-Prüfsumme geprüft. ffmpeg steht unter
   der GPL-3.0, PresentMon unter MIT, der Treiber PawnIO unter der GPL-2.0-or-later mit Ausnahme
@@ -566,7 +568,7 @@ libre-panel autostart enable        # bei jeder Anmeldung starten
 
 ```bash
 libre-panel                         # Panel und App im Terminal (Strg+C beendet)
-libre-panel editor                  # nur die App, ohne Panel (--browser: im Browser)
+libre-panel editor                  # nur der Server der App, ohne Panel (gibt seine Adresse aus)
 libre-panel run                     # nur das Panel ansteuern
 libre-panel preview lumen -o lumen.png    # ein Theme als Bild rendern
 libre-panel models                  # alle bekannten Panels mit Auflösung
@@ -625,7 +627,7 @@ Anfragen mit einem geheimen Token, der bei jedem Start neu ist.
 > *„Schreib's doch einfach in Rust neu!“* – der älteste Witz des Internets. Nur ist es keiner
 > mehr: Seit 0.9 ist **Libre Panel in Rust geschrieben**.
 
-Das Zeichnen, die Treiber aller 54 Panel-Modelle, die Sensoren, die Dienste, der Server der App,
+Das Zeichnen, die Treiber aller 57 Panel-Modelle, die Sensoren, die Dienste, der Server der App,
 ihr Fenster und Tray: rund 200.000 Zeilen Rust. Dein Panel zeigt dieselben Bilder, Pixel für
 Pixel; dein PC tut viel weniger dafür. Einstellungen und Themes bleiben, wie sie sind.
 
@@ -640,10 +642,10 @@ Kerns, privater Speicher; die Demo-Werte, je eine Minute, abwechselnd auf demsel
 Linux-Rechner. Das erste Bild steht 0,4 bis 1,0 s nach dem Start auf dem Panel statt nach 0,7 bis
 2,0 s.</sub>
 
-**Belegt, nicht versprochen.** Die Python-App bleibt als Referenz im Repository: 525
-Vergleichstests prüfen das neue Programm bei jeder Änderung gegen sie, und jedes der 99
-eingebauten Themes, stehend und bewegt, stimmt Pixel für Pixel mit ihr überein
-([alles zu 0.9.0](CHANGELOG.md), englisch).
+**Belegt, nicht versprochen.** Bis 0.9.4 war die Python-App die Referenz, und jedes eingebaute
+Theme, stehend und bewegt, stimmte Pixel für Pixel mit ihr überein
+([alles zu 0.9.0](CHANGELOG.md), englisch). Seitdem prüfen die Vergleichstests jede Änderung
+gegen die festgehaltenen Antworten, und die ändern sich nur dort, wo eine Änderung gewollt ist.
 
 ## FAQ
 
@@ -674,11 +676,10 @@ beim portablen Zip. Dann richtet *Alle Sensoren freischalten* auf Start oder
 unter *Einstellungen → Sensoren* ihn mit einer Frage von Windows ein, und Libre Panel selbst
 läuft weiter ohne Administratorrechte
 ([wie das sicher bleibt](docs/BACKGROUND.md#the-sensor-service)). *Einstellungen → Sensoren*
-sagt, ob der Dienst läuft. Eine pip-Installation bringt den Dienst auch mit, aber nicht den
-Installer von PawnIO: Installiere PawnIO von [pawnio.eu](https://pawnio.eu) und richte den
-Dienst einmal mit `libre-panel system-setup --service --pawnio` in einem als Administrator
-geöffneten Terminal ein, oder nimm ein LibreHardwareMonitor, den du selbst mit Webserver
-laufen lässt ([Einzelheiten](docs/CONFIGURATION.md#windows-sensors-gpu-power-fans)).
+sagt, ob der Dienst läuft. Eine pip-Installation bringt den Dienst und den Installer von
+PawnIO auch mit: Richte beide einmal mit `libre-panel system-setup --service --pawnio` in einem
+als Administrator geöffneten Terminal ein, oder nimm ein LibreHardwareMonitor, den du selbst mit
+Webserver laufen lässt ([Einzelheiten](docs/CONFIGURATION.md#windows-sensors-gpu-power-fans)).
 </details>
 
 <details>
@@ -702,16 +703,17 @@ den Libre Panel nicht installiert. Mehr:
 <summary><b>Wie bekomme ich den flüssigen Videomodus? Brauche ich ffmpeg?</b></summary>
 <br>
 
-Den Videomodus gibt es für die TURZX-USB-Panels, die einen Videodecoder haben. Die Windows-
-und Linux-Downloads bringen das [ffmpeg](https://ffmpeg.org) mit, das er braucht; du gibst nur
-unter *Einstellungen → Panel* den Namen des Standby-Clips des Panels an, so wie ihn die
-Hersteller-App zeigt. Auf dem 9,2" schaltet er sich dann von selbst ein; auf den anderen
-TURZX-USB-Panels stellst du ihn zum Ausprobieren auf *an*. Mit einer Python-Installation
-installierst du ffmpeg selbst (Windows: `winget install ffmpeg`; Linux: das Paket deiner
-Distribution) oder nennst es an derselben Stelle. Der Videomodus speichert nichts auf dem
-Panel: Das Einzige, was Libre Panel dort je speichert, ist ein Startbildschirm, auf deinen
-Klick ([mehr](docs/CONFIGURATION.md#the-panels-start-screen)). Die seriellen Panels bekommen
-Standbilder, von denen nur die geänderten Teile gesendet werden
+Den Videomodus gibt es für die TURZX-USB-Panels, die einen Videodecoder haben. Er braucht kein
+[ffmpeg](https://ffmpeg.org): Die Engine von Libre Panel kodiert ihn, du gibst also nur unter
+*Einstellungen → Panel* den Namen des Standby-Clips des Panels an, so wie ihn die Hersteller-App
+zeigt. Auf dem 9,2" und dem 12,3" schaltet er sich dann von selbst ein; auf den anderen
+TURZX-USB-Panels stellst du ihn zum Ausprobieren auf *an*. ffmpeg ist für Videos in Themes, den
+Player, das Panel als Monitor und den Standby-Clip da; die Downloads bringen es mit, und mit einer
+Python-Installation installierst du es selbst (Windows: `winget install ffmpeg`; Linux: das
+Paket deiner Distribution) oder nennst es an derselben Stelle. Der Videomodus speichert nichts
+auf dem Panel: Das Einzige, was Libre Panel dort je speichert, ist ein Startbildschirm, auf
+deinen Klick ([mehr](docs/CONFIGURATION.md#the-panels-start-screen)). Die seriellen Panels
+bekommen Standbilder, von denen nur die geänderten Teile gesendet werden
 ([Einzelheiten](docs/CONFIGURATION.md#video)).
 </details>
 
@@ -764,8 +766,9 @@ Für Themes sendet Libre Panel nur Anzeigebefehle: Bilder, Helligkeit, Video. Di
 fasst es nie an. Das Einzige, was es je auf einem Panel speichert, ist ein Startbildschirm,
 auf einen Klick, und das hat einmal geschadet: Ein 9,2"-Panel startet immer wieder neu, seit
 sein Startbildschirm mit 0.9.1 geschrieben wurde, das eine Datei auf ein Panel zwang, auf dem
-kein Platz mehr war. Seit 0.9.4 schreibt Libre Panel nur auf das 9,2" und das 12,3", Dateien
-für einen Platz, der sicher da ist, und prüft jedes Schreiben davor und danach
+kein Platz mehr war. Seit 0.9.4 schreibt Libre Panel nur Dateien für einen Platz, der sicher da
+ist (den des 9,2", den des 12,3" und auf dem 8,8" den des 9,2"; auf anderen Modellen nur, wo du
+zustimmst, es zu versuchen), und prüft jedes Schreiben davor und danach
 ([mehr](docs/CONFIGURATION.md#the-panels-start-screen)). Firmware-Updates bleiben Sache der
 Hersteller-App.
 </details>

@@ -79,7 +79,7 @@ download's folder checks it. Installed with pip or pipx: the update card shows t
 | status line | what the panel shows, or why it waits (e.g. "waiting for the panel") |
 | hint line | only on Windows, only while temperatures and power show "--": the one thing to do about it, e.g. "CPU temperature and power need administrator rights: run Libre Panel as administrator." The tooltip of the icon says it too |
 | **Open Libre Panel** | the app's window on *Start*; also a click on the icon |
-| **Smooth motion: confirm the clip name…** | only until it is answered: on a panel the video mode is proven on (the 9.2" and the 12.3"), with ffmpeg found and no `local_clip` yet, *Start* asks for the name of the panel's standby clip, and this line opens it there |
+| **Smooth motion: confirm the clip name…** | only until it is answered: on a panel the video mode is proven on (the 9.2" and the 12.3"), with no `local_clip` yet, *Start* asks for the name of the panel's standby clip, and this line opens it there |
 | **Theme** | switch the theme on the panel: the themes made for it by name, the others under *More themes*, a collection a theme names in its own |
 | **Brightness** | Off, 10–100 %; written to `config.toml` |
 | **Pause panel** | stops sending frames and releases the USB device, e.g. for the vendor app |
@@ -427,7 +427,7 @@ by default): with the highest rights Libre Panel runs what is in this folder.
   controls.
   With PyGObject and AppIndicator installed you get the full menu.
 - No tray at all (a server, a minimal window manager): Libre Panel runs
-  without an icon; open the app with `libre-panel editor`.
+  without an icon; open the app with `libre-panel start`.
 
 ### Headless (no desktop session)
 
@@ -454,6 +454,6 @@ loginctl enable-linger "$USER"      # keep it running without a login
 
 The editor is then at <http://127.0.0.1:8765/> on that machine (reach it
 through an SSH tunnel: `ssh -L 8765:127.0.0.1:8765 host`). It answers only with its
-token ([above](#who-can-talk-to-the-app)): `libre-panel editor --no-browser` on that machine prints
+token ([above](#who-can-talk-to-the-app)): `libre-panel start --no-browser` on that machine prints
 the running Libre Panel's address with it (`http://127.0.0.1:8765/#token=…`), which is what you
 open in the browser once the tunnel stands.

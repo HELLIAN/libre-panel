@@ -314,7 +314,7 @@ upright gets every screen laid out anew, not turned on its side.
 <table>
 <tr>
 <td width="50%" valign="top"><img src="docs/media/app-look.png" width="100%" alt="Look: a click on the colour world Neon recolours the whole of Lumen, and a test notice shows how notices will look"><br>
-<b>Look</b>: six colour worlds, and how rings, bars, graphs and lettering are drawn: as light,
+<b>Look</b>: eight colour worlds, and how rings, bars, graphs and lettering are drawn: as light,
 facets, acrylic or flat.</td>
 <td width="50%" valign="top"><img src="docs/media/app-command-palette.png" width="100%" alt="Ctrl+K: typing neon finds the look Neon among themes, panels and building blocks, and Enter applies it to the whole panel"><br>
 <b>Ctrl+K</b> finds every command, theme, module, sensor and setting by a few letters.</td>
@@ -495,10 +495,10 @@ The app opens in a window of its own (WebView2 on Windows, WebKitGTK on Linux, e
 
 Sensors, fans, graphics card, game frame rates (Windows) and the video mode need no other
 program, and nothing else is to be downloaded. The downloads carry what the features run, in a
-`tools` folder next to the program: ffmpeg for the video mode, and on Windows PresentMon for game
-frame rates and the installer of the PawnIO driver. One setup step does the rest and asks once:
-for administrator rights on Windows, for your password on Linux. Libre Panel itself runs without
-administrator rights.
+`tools` folder next to the program: ffmpeg for videos, the Player, the screen on the panel and
+the standby clip, and on Windows PresentMon for game frame rates and the installer of the PawnIO
+driver. One setup step does the rest and asks once: for administrator rights on Windows, for
+your password on Linux. Libre Panel itself runs without administrator rights.
 
 <details>
 <summary><b>What each download sets up, and why</b></summary>
@@ -508,9 +508,9 @@ administrator rights.
 |---|---|---|---|
 | **Processor, mainboard, memory and drive sensors** | the sensor service and the PawnIO driver, two checked boxes | *Unlock all sensors* on Start and in *Settings → Sensors* sets up the same | the processor and NVMe drives are read without rights; *Set up sensors and panel access* loads the kernel's drivers for the board's fan chip and for SATA drives |
 | **Processor power** | read by the sensor service | the same | a switch in that card, off until you turn it on |
-| **Graphics card** | built in (LibreHardwareMonitor) | built in | AMD, Intel and NVIDIA, read without rights |
-| **Game frame rates** | PresentMon is in the download, a box of its own (unchecked, the setup says first what will not work); the third box of the sensors adds you to *Performance Log Users* | PresentMon is in the download; *Unlock all sensors* adds you | Windows only |
-| **Video mode** | ffmpeg is in the download | ffmpeg is in the download | ffmpeg is in the download |
+| **Graphics card** | read by the sensor service | the same, after *Unlock all sensors* | AMD, Intel and NVIDIA, read without rights |
+| **Game frame rates** | PresentMon is in the download, a box of its own (checked; left unchecked, the setup says first what will not work); the third box of the sensors adds you to *Performance Log Users* | PresentMon is in the download; *Unlock all sensors* adds you | Windows only |
+| **Videos, the Player, the screen on the panel** | ffmpeg is in the download | ffmpeg is in the download | ffmpeg is in the download |
 | **The panel's USB access** | nothing to do | nothing to do | the same card writes the udev rule |
 | **Settings** | in your own folder | in the folder `data` beside the program: it moves with it | in your own folder |
 
@@ -526,8 +526,9 @@ administrator rights.
   release build installs the Windows setup on a Windows test machine, checks that the service
   runs and that Libre Panel reads through it, and uninstalls it again; the AppImage's setup is
   run as a dry run in the bare environment `pkexec` makes.
-- **Video mode** turns itself on on the 9.2" once the panel's standby clip is named; *Start*
-  asks for the name once ([what it needs](#faq)).
+- **Video mode** needs no ffmpeg: Libre Panel's engine encodes it. It turns itself on on the
+  9.2" and the 12.3" once the panel's standby clip is named; *Start* asks for the name once
+  ([what it needs](#faq)).
 - **The programs** are the files their projects publish, unchanged, each checked against a
   SHA-256 when the download is built. ffmpeg is GPL-3.0, PresentMon MIT, PawnIO's driver
   GPL-2.0-or-later with an exception
@@ -549,7 +550,7 @@ libre-panel autostart enable        # start it whenever you log in
 
 ```bash
 libre-panel                         # panel and app in a terminal (Ctrl+C stops)
-libre-panel editor                  # only the app, without the panel (--browser: in the browser)
+libre-panel editor                  # only the app's server, without the panel (prints its address)
 libre-panel run                     # only drive the panel
 libre-panel preview lumen -o lumen.png    # render a theme to an image
 libre-panel models                  # every known panel and its resolution
@@ -604,7 +605,7 @@ every start.
 > *"Just rewrite it in Rust!"* — the internet's oldest joke. Well, we're not joking: since 0.9,
 > **Libre Panel is written in Rust**.
 
-The drawing, the drivers of all 54 panel models, the sensors, the services, the app's server,
+The drawing, the drivers of all 57 panel models, the sensors, the services, the app's server,
 its window and tray: some 200,000 lines of Rust. Your panel shows the same pictures, pixel for
 pixel; your PC does a lot less for them. Settings and themes carry over as they are.
 
@@ -618,9 +619,10 @@ pixel; your PC does a lot less for them. Settings and themes carry over as they 
 one core, private memory; the demo's readings, a minute each, in turn on the same Linux machine.
 The first picture is on the panel 0.4 to 1.0 s after the start, instead of 0.7 to 2.0 s.</sub>
 
-**Proven, not promised.** The Python app stays in the repository as the reference: 525
-comparison tests hold the new program against it with every change, and each of the 99 built-in
-themes, still and moving, matches it pixel for pixel ([all of 0.9.0](CHANGELOG.md)).
+**Proven, not promised.** Up to 0.9.4 the Python app was the reference, and each built-in
+theme, still and moving, matched it pixel for pixel ([all of 0.9.0](CHANGELOG.md)). Since then
+the comparison tests hold every change to the recorded answers, which change only where a
+change is meant to be seen.
 
 ## FAQ
 
@@ -650,10 +652,9 @@ setup nothing is left to do. You see "--" there only where that part was not set
 Start, or in *Settings → Sensors*, sets it up with one question of Windows, and Libre Panel
 itself goes on without administrator rights
 ([how it is kept safe](docs/BACKGROUND.md#the-sensor-service)). *Settings → Sensors* says
-whether the service runs. A pip install carries the service too, without PawnIO's
-installer: install PawnIO from [pawnio.eu](https://pawnio.eu) and set the service up once
-with `libre-panel system-setup --service --pawnio` in a terminal opened as administrator,
-or use a LibreHardwareMonitor that you run yourself with its web server
+whether the service runs. A pip install carries the service and PawnIO's installer too: set both
+up once with `libre-panel system-setup --service --pawnio` in a terminal opened as
+administrator, or use a LibreHardwareMonitor that you run yourself with its web server
 ([details](docs/CONFIGURATION.md#windows-sensors-gpu-power-fans)).
 </details>
 
@@ -677,13 +678,15 @@ from outside the kernel, which Libre Panel does not install. More:
 <summary><b>How do I get the smooth video mode? Do I need ffmpeg?</b></summary>
 <br>
 
-Video mode is for the TURZX USB panels, which have a video decoder. The Windows and Linux
-downloads carry the [ffmpeg](https://ffmpeg.org) it needs, so you only name the panel's
-standby clip, as the vendor app shows it, in *Settings → Panel*. On the 9.2" it then turns
-itself on; on the other TURZX USB panels set it to *on* to try it. With a pip install, install
-ffmpeg yourself (Windows: `winget install ffmpeg`; Linux: your distribution's package) or name
-it in the same place. Video mode saves nothing on the panel: the one thing Libre Panel ever
-stores there is a start screen, on your click ([more](docs/CONFIGURATION.md#the-panels-start-screen)). The
+Video mode is for the TURZX USB panels, which have a video decoder. It needs no
+[ffmpeg](https://ffmpeg.org): Libre Panel's engine encodes it, so you only name the panel's
+standby clip, as the vendor app shows it, in *Settings → Panel*. On the 9.2" and the 12.3" it
+then turns itself on; on the other TURZX USB panels set it to *on* to try it. ffmpeg is for
+videos in themes, the Player, the screen on the panel and the standby clip; the downloads carry
+it, and with a pip install you install it yourself (Windows: `winget install ffmpeg`; Linux:
+your distribution's package) or name it in the same place. Video mode saves nothing on the
+panel: the one thing Libre Panel ever stores there is a start screen, on your click
+([more](docs/CONFIGURATION.md#the-panels-start-screen)). The
 serial panels get still frames, with only the changed parts sent
 ([details](docs/CONFIGURATION.md#video)).
 </details>
@@ -736,8 +739,9 @@ Showing themes uses display commands only: pictures, brightness, video. Libre Pa
 touches the firmware. The one thing it ever stores on a panel is a start screen, on a click,
 and that did harm once: a 9.2" has kept restarting since its start screen was written with
 0.9.1, which forced a file onto a panel that had no room left. Since 0.9.4 Libre Panel writes
-to the 9.2" and the 12.3" alone, files made for a room that is known to be there, and checks
-every write before and after ([more](docs/CONFIGURATION.md#the-panels-start-screen)). Firmware updates stay the
+only files made for a room that is known to be there (on the 9.2" and the 12.3" their own,
+on the 8.8" the 9.2"'s; on other models only where you agree to try it), and checks every
+write before and after ([more](docs/CONFIGURATION.md#the-panels-start-screen)). Firmware updates stay the
 vendor app's job.
 </details>
 

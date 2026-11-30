@@ -228,7 +228,7 @@
               <p>TURZX-USB-Panels haben einen Videodecoder, und Libre Panel schickt ihm bis zu 50 Bilder pro Sekunde (Standard sind 25, die flüssig aussehen und den PC deutlich weniger fordern): Zahlen zählen zum nächsten Messwert, Ringe und Balken gleiten, Verläufe scrollen mit jedem Bild ein Stück weiter, und Lüfter drehen mit ihrer echten Drehzahl.</p>
               <details class="more">
                 <summary>Mehr<svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
-                <p>Die Downloads bringen das ffmpeg mit, das er braucht, und er schaltet sich auf dem 9,2" von selbst ein. Panels ohne Decoder bekommen Standbilder, gesendet nur dort, wo sich etwas ändert.</p>
+                <p>Er braucht kein ffmpeg: Die Engine von Libre Panel kodiert ihn, und er schaltet sich auf dem 9,2" und dem 12,3" von selbst ein. Panels ohne Decoder bekommen Standbilder, gesendet nur dort, wo sich etwas ändert.</p>
                 <figure class="media">
                   <img src="../images/hero.png" width="2000" height="628" loading="lazy" decoding="async" alt="Lumen auf einem 9,2-Zoll-Panel: was läuft, mit Cover, die Uhrzeit mit der Last als Licht, die Lüfter und leuchtende Ringe für CPU, GPU und RAM">
                 </figure>
@@ -447,7 +447,7 @@
                   <li><b>Szenen</b>Ein Theme auf jedem Panel mit einem Klick, auf Start, im Tray oder mit einem Tastenkürzel.</li>
                   <li><b>Panel 1 | 2 | 3</b>Der Kopf der App wählt das Panel, das Start und Zustand zeigen und Gestalten bearbeitet; ein Modul zieht von einem Panel aufs andere.</li>
                   <li><b>Jedes für sich</b>Die Helligkeit (oder die des ersten Panels, mit einem Versatz), wie es montiert ist, sein Startbildschirm und ein eigener Prozess, sodass zwei Panels im Videomodus auf nichts warten.</li>
-                  <li><b>In echter Größe</b>Einstellungen → Panels stellt sie neben deinen Monitor, und Panel hinzufügen fragt Schritt für Schritt, welches Panel es ist, wie es montiert ist und was es zeigt.</li>
+                  <li><b>In echter Größe</b>Einstellungen → Weitere Panels stellt sie neben deinen Monitor, und Panel hinzufügen fragt Schritt für Schritt, welches Panel es ist, wie es montiert ist und was es zeigt.</li>
                 </ul>
               </details>
             </div>
@@ -590,7 +590,7 @@
               <noscript><img src="../media/app-look.gif" width="960" height="540" loading="lazy" alt="Look: eine Farbwelt für das ganze Theme"></noscript>
               <button class="toggle" type="button" data-playing="false" data-pause="Clip anhalten" data-play="Clip abspielen" aria-label="Clip abspielen"><svg class="icon i-pause" aria-hidden="true"><use href="#i-pause"/></svg><svg class="icon i-play" aria-hidden="true"><use href="#i-play"/></svg></button>
             </div>
-            <figcaption><strong>Look</strong>Sechs Farbwelten, wie jeder Teil gezeichnet wird, ein Raster dahinter und wie Hinweise aussehen, ausprobiert mit einem Testhinweis.</figcaption>
+            <figcaption><strong>Look</strong>Acht Farbwelten, wie jeder Teil gezeichnet wird, ein Raster dahinter und wie Hinweise aussehen, ausprobiert mit einem Testhinweis.</figcaption>
           </figure>
           <figure class="feature shot" id="app-3" role="tabpanel" aria-labelledby="tab-app-3">
             <div class="media">
@@ -750,7 +750,7 @@
       <div class="themes themes-own reveal">
         <figure class="theme theme-own">
           <div class="theme-shot"><img src="../images/looks.png" width="2042" height="1345" loading="lazy" decoding="async" alt="Dasselbe Layout in acht Looks: Arctic, Libre, Neon, Graphite, Paper, Sunset, Mono und High Contrast"></div>
-          <figcaption><span class="theme-name">Dein eigenes <span class="chip chip-quiet">35 Module · 6 Looks</span></span>
+          <figcaption><span class="theme-name">Dein eigenes <span class="chip chip-quiet">35 Module · 8 Looks</span></span>
             <p>Beginn mit einem Layout oder einem beliebigen Theme. Themes sind schlichtes JSON mit ihren Bildern und Schriften, können keinen Code ausführen und lassen sich leicht teilen.</p></figcaption>
         </figure>
       </div>
@@ -883,7 +883,7 @@
           <h3>Linux</h3>
           <p>Ein AppImage für x86-64: ausführbar machen und starten, ohne Installation. Start bietet an, deinem Benutzer die Nutzung des Panels zu erlauben und den Treiber für den Lüfterchip des Mainboards zu laden, mit einem Klick und einem Passwort. Ein Tarball gibt es auch.</p>
           <a class="btn btn-primary" data-asset="appimage" href="https://github.com/syntensa/libre-panel/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>AppImage herunterladen</a>
-          <p class="legacy">Das AppImage öffnet die App vorerst im Browser. <a href="https://github.com/syntensa/libre-panel/blob/main/docs/HARDWARE.md#setup-per-operating-system">Einrichtung je System</a> (englisch)</p>
+          <p class="legacy"><a href="https://github.com/syntensa/libre-panel/blob/main/docs/HARDWARE.md#setup-per-operating-system">Einrichtung je System</a> (englisch)</p>
         </div>
       </div>
       <ol class="steps reveal">
@@ -918,7 +918,7 @@ libre-panel doctor             <span class="c"># das Panel prüfen, Bericht schr
         <details class="fold" id="inside">
           <summary><span class="fold-mark"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg></span><span><h3>Alles Nötige ist dabei</h3><small>Sensoren, Lüfter, Grafikkarte, Bildraten und Videomodus brauchen kein anderes Programm</small></span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
           <div class="fold-body">
-            <p>Sensoren, Lüfter, Grafikkarte, Bildraten in Spielen (Windows) und der Videomodus brauchen kein weiteres Programm. Die Downloads bringen mit, was die Funktionen ausführen, in einem Ordner <code>tools</code>: ffmpeg für den Videomodus, unter Windows außerdem PresentMon und den Installer des PawnIO-Treibers. Den Rest richtet ein einziger Schritt ein.</p>
+            <p>Sensoren, Lüfter, Grafikkarte, Bildraten in Spielen (Windows) und der Videomodus brauchen kein weiteres Programm. Die Downloads bringen mit, was die Funktionen ausführen, in einem Ordner <code>tools</code>: ffmpeg für Videos, den Player, das Panel als Monitor und den Standby-Clip, unter Windows außerdem PresentMon und den Installer des PawnIO-Treibers. Den Rest richtet ein einziger Schritt ein.</p>
             <div class="callout">
               <svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>
               <p><strong>Einmal gefragt, dann läuft es.</strong> Windows fragt einmal nach Administratorrechten,
@@ -943,14 +943,14 @@ libre-panel doctor             <span class="c"># das Panel prüfen, Bericht schr
                     <td data-label="Portables Zip">Ebenso</td>
                     <td data-label="Linux">Ein Schalter in dieser Karte, aus, bis du ihn einschaltest</td></tr>
                   <tr><th scope="row">Grafikkarte</th>
-                    <td data-label="Windows-Setup">Eingebaut (LibreHardwareMonitor)</td>
-                    <td data-label="Portables Zip">Eingebaut</td>
+                    <td data-label="Windows-Setup">Liest der Sensordienst</td>
+                    <td data-label="Portables Zip">Ebenso, nach <em>Alle Sensoren freischalten</em></td>
                     <td data-label="Linux">AMD, Intel und NVIDIA, ohne Rechte gelesen</td></tr>
                   <tr><th scope="row">Bildraten in Spielen</th>
                     <td data-label="Windows-Setup">PresentMon steckt im Download; das dritte Kästchen nimmt dich in die Gruppe <em>Leistungsprotokollbenutzer</em> auf</td>
                     <td data-label="Portables Zip">PresentMon steckt im Download; <em>Alle Sensoren freischalten</em> nimmt dich auf</td>
                     <td data-label="Linux">Nur unter Windows</td></tr>
-                  <tr><th scope="row">Videomodus</th>
+                  <tr><th scope="row">Videos, Player, Panel als Monitor</th>
                     <td data-label="Windows-Setup">ffmpeg steckt im Download</td>
                     <td data-label="Portables Zip">ffmpeg steckt im Download</td>
                     <td data-label="Linux">ffmpeg steckt im Download</td></tr>
@@ -968,7 +968,7 @@ libre-panel doctor             <span class="c"># das Panel prüfen, Bericht schr
           <div class="fold-body">
             <p>Gelesen nur, solange ein Theme oder ein Dienst sie zeigt.</p>
             <ul class="makers">
-              <li><b>LibreHardwareMonitor, eingebaut</b><span class="chip chip-quiet">Windows</span> <span class="desc">GPU, Temperaturen, Leistung und Lüfter, Temperatur, Leistung und Takt der CPU, die Mainboard-Lüfter, Arbeitsspeicher und Laufwerke: Der Sensordienst von Libre Panel liest sie mit dem LibreHardwareMonitor, den die Downloads mitbringen. Das Setup richtet ihn ein; beim portablen Zip genügt ein Klick auf <i>Alle Sensoren freischalten</i>.</span></li>
+              <li><b>LibreHardwareMonitor, im Sensordienst</b><span class="chip chip-quiet">Windows</span> <span class="desc">GPU, Temperaturen, Leistung und Lüfter, Temperatur, Leistung und Takt der CPU, die Mainboard-Lüfter, Arbeitsspeicher und Laufwerke: Der Sensordienst von Libre Panel liest sie mit dem LibreHardwareMonitor, den die Downloads mitbringen. Das Setup richtet ihn ein; beim portablen Zip genügt ein Klick auf <i>Alle Sensoren freischalten</i>.</span></li>
               <li><b>Die Sensoren des Kernels</b><span class="chip chip-quiet">Linux</span> <span class="desc">Prozessor, Grafikkarte (AMD, Intel, NVIDIA) und NVMe-Laufwerke, gelesen aus dem Kernel und dem NVIDIA-Treiber: kein zusätzliches Programm, kein lm-sensors. Die Mainboard-Lüfter brauchen einen Klick.</span></li>
               <li><b>Last zehnmal pro Sekunde</b> <span class="desc">CPU- und GPU-Last, wie sie gerade ist, die GPU so, wie der Task-Manager sie zeigt, und die Lautstärke mit jedem Bild.</span></li>
               <li><b>Was gerade läuft</b> <span class="desc">Titel, Cover und das Symbol des Players, aus den Mediensteuerelementen von Windows oder von jedem MPRIS-Player unter Linux.</span></li>
@@ -1050,7 +1050,7 @@ libre-panel doctor             <span class="c"># das Panel prüfen, Bericht schr
               </table>
             </div>
             <p class="legacy">Das 12,3" mit 25 fps, App und Engine von Libre Panel zusammen, durch die Engine bis zum Panel: Prozessor in % eines Kerns, privater Speicher; die Demo-Werte, je eine Minute, abwechselnd auf demselben Linux-Rechner. Das erste Bild steht 0,4 bis 1,0 s nach dem Start auf dem Panel statt nach 0,7 bis 2,0 s.</p>
-            <div class="callout"> <svg class="icon" aria-hidden="true"><use href="#i-info"/></svg> <p><strong>Belegt, nicht versprochen.</strong> Die Python-App bleibt als Referenz im Repository: über 500 Vergleichstests prüfen das neue Programm bei jeder Änderung gegen sie, und jedes eingebaute Theme, stehend und bewegt, stimmt Pixel für Pixel mit ihr überein. <a href="https://github.com/syntensa/libre-panel/releases/latest">Alles zu 0.9.0</a> (englisch)</p> </div>
+            <div class="callout"> <svg class="icon" aria-hidden="true"><use href="#i-info"/></svg> <p><strong>Belegt, nicht versprochen.</strong> Bis 0.9.4 war die Python-App die Referenz, und jedes eingebaute Theme, stehend und bewegt, stimmte Pixel für Pixel mit ihr überein. Seitdem prüfen die Vergleichstests jede Änderung gegen die festgehaltenen Antworten, und die ändern sich nur dort, wo eine Änderung gewollt ist. <a href="https://github.com/syntensa/libre-panel/releases/latest">Alles zu 0.9.0</a> (englisch)</p> </div>
           </div>
         </details>
         <details class="fold" id="origin">
@@ -1079,14 +1079,14 @@ libre-panel doctor             <span class="c"># das Panel prüfen, Bericht schr
         <details class="fold fold-plain">
           <summary><span class="q">Warum zeigen CPU-Temperatur und -Leistung unter Windows <code>--</code>?</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
           <div class="fold-body">
-            <p>Die Windows-Downloads lesen Grafikkarte, Leistung und Lüfter mit der eingebauten Bibliothek von LibreHardwareMonitor. Temperatur, Leistung und Takt des Prozessors, die Temperaturen von Arbeitsspeicher und Laufwerken und die Mainboard-Lüfter brauchen zusätzlich Administratorrechte und den Treiber PawnIO, den der Download mitbringt. Der Sensordienst von Libre Panel hat beides, und das Setup richtet die beiden ein (die angehakten Kästchen <em>Sensordienst</em> und <em>PawnIO-Treiber</em>): Nach dem Setup ist nichts mehr zu tun.</p>
-            <p><code>--</code> siehst du nur, wo dieser Teil nicht eingerichtet wurde, also nach <em>Nur für mich installieren</em> oder beim portablen Zip. Dann richtet <em>Alle Sensoren freischalten</em> auf Start oder unter Einstellungen → Sensoren ihn mit einer Frage von Windows ein, und Libre Panel selbst läuft weiter ohne Administratorrechte (<a href="https://github.com/syntensa/libre-panel/blob/main/docs/BACKGROUND.md#the-sensor-service">wie das sicher bleibt</a>). Bei einer Python-Installation gibt es keinen Dienst: Installiere <a href="https://pawnio.eu">PawnIO</a> und führ <code>libre-panel autostart enable --elevated</code> in einem Terminal als Administrator aus, aber nur, wo allein Administratoren die Dateien von Libre Panel ändern können (<a href="https://github.com/syntensa/libre-panel/blob/main/docs/BACKGROUND.md#windows-starting-with-the-highest-rights">warum</a>). Ein LibreHardwareMonitor, den du selbst mit Webserver laufen lässt, geht auch.</p>
+            <p>Die Windows-Downloads bringen die Bibliothek von LibreHardwareMonitor mit, und der Sensordienst von Libre Panel liest damit die Hardware: die Grafikkarte und ihre Lüfter, dazu das, was Administratorrechte und den Treiber PawnIO braucht, nämlich Temperatur, Leistung und Takt des Prozessors, die Temperaturen von Arbeitsspeicher und Laufwerken und die Mainboard-Lüfter. Der Dienst hat die Rechte, der Installer des Treibers steckt im Download, und das Setup richtet die beiden ein (die angehakten Kästchen <em>Sensordienst</em> und <em>PawnIO-Treiber</em>): Nach dem Setup ist nichts mehr zu tun.</p>
+            <p><code>--</code> siehst du nur, wo dieser Teil nicht eingerichtet wurde, also nach <em>Nur für mich installieren</em> oder beim portablen Zip. Dann richtet <em>Alle Sensoren freischalten</em> auf Start oder unter Einstellungen → Sensoren ihn mit einer Frage von Windows ein, und Libre Panel selbst läuft weiter ohne Administratorrechte (<a href="https://github.com/syntensa/libre-panel/blob/main/docs/BACKGROUND.md#the-sensor-service">wie das sicher bleibt</a>). Eine Python-Installation bringt den Dienst und den Installer von PawnIO auch mit: Richte beide einmal mit <code>libre-panel system-setup --service --pawnio</code> in einem als Administrator geöffneten Terminal ein. Ein LibreHardwareMonitor, den du selbst mit Webserver laufen lässt, geht auch.</p>
           </div>
         </details>
         <details class="fold fold-plain">
           <summary><span class="q">Wie bekomme ich den flüssigen Videomodus? Brauche ich ffmpeg?</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
           <div class="fold-body">
-            <p>Den Videomodus gibt es für die TURZX-USB-Panels, die einen Videodecoder haben. Die Windows- und Linux-Downloads bringen das <a href="https://ffmpeg.org">ffmpeg</a> mit, das er braucht; du gibst nur unter Einstellungen → Panel den Namen des Standby-Clips des Panels an, so wie ihn die Hersteller-App zeigt. Auf dem 9,2" schaltet er sich dann von selbst ein; auf den anderen TURZX-USB-Panels stellst du ihn zum Ausprobieren auf an. Mit einer Python-Installation installierst du ffmpeg selbst (Windows: <code>winget install ffmpeg</code>; Linux: das Paket deiner Distribution). Auf dem Panel wird nichts gespeichert (<a href="https://github.com/syntensa/libre-panel/blob/main/docs/CONFIGURATION.md#video">Einzelheiten</a>).</p>
+            <p>Den Videomodus gibt es für die TURZX-USB-Panels, die einen Videodecoder haben. Er braucht kein <a href="https://ffmpeg.org">ffmpeg</a>: Die Engine von Libre Panel kodiert ihn, du gibst also nur unter Einstellungen → Panel den Namen des Standby-Clips des Panels an, so wie ihn die Hersteller-App zeigt. Auf dem 9,2" und dem 12,3" schaltet er sich dann von selbst ein; auf den anderen TURZX-USB-Panels stellst du ihn zum Ausprobieren auf an. ffmpeg ist für Videos in Themes, den Player, das Panel als Monitor und den Standby-Clip da; die Downloads bringen es mit, und mit einer Python-Installation installierst du es selbst (Windows: <code>winget install ffmpeg</code>; Linux: das Paket deiner Distribution). Auf dem Panel wird nichts gespeichert (<a href="https://github.com/syntensa/libre-panel/blob/main/docs/CONFIGURATION.md#video">Einzelheiten</a>).</p>
           </div>
         </details>
         <details class="fold fold-plain">
@@ -1098,7 +1098,7 @@ libre-panel doctor             <span class="c"># das Panel prüfen, Bericht schr
         <details class="fold fold-plain">
           <summary><span class="q">Kann es meinem Panel schaden?</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
           <div class="fold-body">
-            <p>Für Themes sendet Libre Panel nur Anzeigebefehle: Bilder, Helligkeit, Video. Die Firmware fasst es nie an. Das Einzige, was es je auf einem Panel speichert, ist ein Startbildschirm, auf einen Klick, und das hat einmal geschadet: Ein 9,2"-Panel startet immer wieder neu, seit sein Startbildschirm mit 0.9.1 geschrieben wurde, das eine Datei auf ein Panel zwang, auf dem kein Platz mehr war. Seit 0.9.4 schreibt Libre Panel nur auf das 9,2" und das 12,3", Dateien für einen Platz, der sicher da ist, und prüft jedes Schreiben davor und danach (<a href="#start-screen">mehr</a>). Firmware-Updates bleiben Sache der Hersteller-App.</p>
+            <p>Für Themes sendet Libre Panel nur Anzeigebefehle: Bilder, Helligkeit, Video. Die Firmware fasst es nie an. Das Einzige, was es je auf einem Panel speichert, ist ein Startbildschirm, auf einen Klick, und das hat einmal geschadet: Ein 9,2"-Panel startet immer wieder neu, seit sein Startbildschirm mit 0.9.1 geschrieben wurde, das eine Datei auf ein Panel zwang, auf dem kein Platz mehr war. Seit 0.9.4 schreibt Libre Panel nur Dateien für einen Platz, der sicher da ist (den des 9,2", den des 12,3" und auf dem 8,8" den des 9,2"; auf anderen Modellen nur, wo du zustimmst, es zu versuchen), und prüft jedes Schreiben davor und danach (<a href="#start-screen">mehr</a>). Firmware-Updates bleiben Sache der Hersteller-App.</p>
           </div>
         </details>
         <details class="fold fold-plain">
@@ -1116,7 +1116,7 @@ libre-panel doctor             <span class="c"># das Panel prüfen, Bericht schr
   <div class="wrap foot-in">
     <div>
       <a class="brand" href="#top" aria-label="Libre Panel, nach oben"><svg class="icon" aria-hidden="true"><use href="#i-logo"/></svg><span>Libre Panel</span></a>
-      <p>Libre Panel ist freie Software unter der GPL-3.0. Es steht auf den Schultern von <a href="https://github.com/mathoudebine/turing-smart-screen-python">turing-smart-screen-python</a>, dessen Reverse Engineering diese Panels dokumentiert. Die Downloads bringen <a href="https://ffmpeg.org">ffmpeg</a> (GPL-3.0-or-later) mit, die für Windows außerdem <a href="https://github.com/LibreHardwareMonitor/LibreHardwareMonitor">LibreHardwareMonitor</a> (MPL-2.0), <a href="https://github.com/GameTechDev/PresentMon">PresentMon</a> (MIT) und den Installer des Treibers <a href="https://pawnio.eu">PawnIO</a>; Quellen und Lizenzen stehen in <a href="https://github.com/syntensa/libre-panel/blob/main/NOTICE.md">NOTICE.md</a>. Schriften: Barlow und JetBrains Mono (SIL OFL). Wetterdaten von <a href="https://open-meteo.com">Open-Meteo.com</a>.</p>
+      <p>Libre Panel ist freie Software unter der GPL-3.0. Es steht auf den Schultern von <a href="https://github.com/mathoudebine/turing-smart-screen-python">turing-smart-screen-python</a>, dessen Reverse Engineering diese Panels dokumentiert. Die Downloads bringen <a href="https://ffmpeg.org">ffmpeg</a> (GPL-3.0-or-later) mit, die für Windows außerdem <a href="https://github.com/LibreHardwareMonitor/LibreHardwareMonitor">LibreHardwareMonitor</a> (MPL-2.0), <a href="https://github.com/GameTechDev/PresentMon">PresentMon</a> (MIT) und den Installer des Treibers <a href="https://pawnio.eu">PawnIO</a>; Quellen und Lizenzen stehen in <a href="https://github.com/syntensa/libre-panel/blob/main/NOTICE.md">NOTICE.md</a>. Schriften: Barlow, JetBrains Mono und Liberation Sans (SIL OFL). Wetterdaten von <a href="https://open-meteo.com">Open-Meteo.com</a>.</p>
       <p>„TURZX“, „Turing Smart Screen“ und andere Produktnamen sind Marken ihrer Inhaber. Libre Panel ist ein unabhängiges Projekt und mit ihnen nicht verbunden.</p>
     </div>
     <div>

@@ -227,7 +227,8 @@ To move to other versions:
 
 ## ffmpeg, PresentMon and PawnIO's installer
 
-Every download carries ffmpeg, which the video mode encodes with; the Windows ones also
+Every download carries ffmpeg (videos in themes, the Player, the screen on the panel, the
+standby clip); the Windows ones also
 PresentMon (game frame rates) and the installer of the PawnIO driver (the CPU's sensors). They
 are in a `tools` folder next to the program, and not in the repository: the jobs that put the
 downloads together (`try`, `appimage`) run `packaging/fetch_tools.py` first. It downloads the pinned files from their
