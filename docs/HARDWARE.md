@@ -668,7 +668,9 @@ needs the panel to itself.
 frames). It shows test cards in both orientations and asks what you see,
 dims and brightens the panel (then sets your configured brightness again),
 measures the frame rate, reconnects once and
-writes `libre-panel-doctor-<model>.txt`. The report contains no serial numbers
+writes `libre-panel-doctor-<model>.txt` into the folder it was started in, or into
+the settings folder where that folder takes no file (Libre Panel's own in Program
+Files, for one); its last lines say where. The report contains no serial numbers
 or personal paths.
 
 Some panels hide a few pixels behind the bezel. `doctor` measures that with a

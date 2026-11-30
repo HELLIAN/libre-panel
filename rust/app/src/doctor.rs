@@ -1361,7 +1361,8 @@ impl Questions for Terminal {
 }
 
 /// `libre-panel doctor`: the test in a terminal, its report written to `report` (else
-/// libre-panel-doctor-<model>.txt here). Whether a problem was found.
+/// libre-panel-doctor-<model>.txt here, or in the settings folder where here takes no file).
+/// Whether a problem was found.
 pub fn run_doctor(
     report: Option<PathBuf>,
     ask_questions: bool,
@@ -1384,7 +1385,7 @@ pub fn run_doctor(
     let options = Options {
         brightness: device.as_ref().map_or(60, |device| device.brightness),
         device,
-        settings,
+        settings: settings.clone(),
         config_file: config_file.to_path_buf(),
         frames,
         seconds_per_card: 6.0,
@@ -1401,18 +1402,50 @@ pub fn run_doctor(
     let found = Doctor::new(questions, options)
         .run()
         .map_err(|_| "the panel test ended before its end".to_string())?;
-    let name = found.model.map_or("no-panel", |model| model.id);
-    let path = report.unwrap_or_else(|| PathBuf::from(format!("libre-panel-doctor-{name}.txt")));
-    std::fs::write(&path, found.text()).map_err(|why| format!("{}: {why}", path.display()))?;
     println!();
     println!("Result: {}.", found.summary());
     if !found.passed() && !found.failed() {
         println!("Run `libre-panel doctor` in a terminal to answer the visual checks.");
     }
+    let name = found.model.map_or("no-panel", |model| model.id);
+    let path = match report {
+        Some(path) => write_report(&path, &found.text()).map(|()| path),
+        None => report_here_or(
+            &format!("libre-panel-doctor-{name}.txt"),
+            Path::new(""),
+            &settings,
+            &found.text(),
+        ),
+    }?;
     let shown = std::fs::canonicalize(&path).unwrap_or(path);
     println!("Report: {}", shown.display());
     println!("Please attach it to a hardware report: {ISSUE_URL}");
     Ok(found.failed())
+}
+
+/// The doctor's report as `file` in the folder `here` (the empty path: the one the doctor was
+/// started in), else in `settings`: the folder it was started in may be one a user may not
+/// write to, as the program's own in Program Files. Where it went, or why neither took it.
+fn report_here_or(file: &str, here: &Path, settings: &Path, text: &str) -> Result<PathBuf, String> {
+    let first = here.join(file);
+    write_report(&first, text).map(|()| first).or_else(|why| {
+        let second = settings.join(file);
+        write_report(&second, text)
+            .map(|()| second)
+            .map_err(|other| format!("{why}; {other}"))
+    })
+}
+
+/// The doctor's report into `path`, through no link at its name (lp_rights::not_followed); why
+/// not, with the path.
+fn write_report(path: &Path, text: &str) -> Result<(), String> {
+    use std::io::Write;
+    let mut open = std::fs::OpenOptions::new();
+    open.write(true).create(true).truncate(true);
+    lp_devices::rights::not_followed(&mut open)
+        .open(path)
+        .and_then(|mut file| file.write_all(text.as_bytes()))
+        .map_err(|why| format!("{}: {why}", path.display()))
 }
 
 #[cfg(test)]
@@ -1616,6 +1649,27 @@ mod tests {
             (shown.len(), layout.as_str(), report.steps.len()),
             (1, "4:4:4", 1)
         );
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn the_report_goes_to_the_settings_folder_where_the_folder_it_was_started_in_takes_none() {
+        let folder = std::env::temp_dir().join(format!("lp-doctor-report-{}", std::process::id()));
+        let settings = folder.join("settings");
+        std::fs::create_dir_all(&settings).unwrap();
+        // (a file where the folder should be: nothing can be written "in" it)
+        let blocked = folder.join("blocked");
+        std::fs::write(&blocked, "").unwrap();
+        let open = folder.join("open");
+        std::fs::create_dir_all(&open).unwrap();
+        let went = report_here_or("r.txt", &open, &settings, "report").unwrap();
+        assert_eq!(went, open.join("r.txt"));
+        let went = report_here_or("r.txt", &blocked, &settings, "report").unwrap();
+        assert_eq!(went, settings.join("r.txt"));
+        assert_eq!(std::fs::read_to_string(&went).unwrap(), "report");
+        let why = report_here_or("r.txt", &blocked, &blocked, "report").unwrap_err();
+        assert_eq!(why.matches("r.txt").count(), 2, "{why}");
+        assert_eq!(Path::new("").join("r.txt"), Path::new("r.txt"));
         std::fs::remove_dir_all(&folder).unwrap();
     }
 

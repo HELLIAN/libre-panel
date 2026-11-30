@@ -104,6 +104,11 @@
   a panel that is simply not plugged in is one line, as before.
 
 **Fixed**
+- **`libre-panel doctor` started in Libre Panel's own folder writes its report.** On
+  Windows that folder lies in Program Files, where a user may not write: the doctor ran its
+  test and then stopped with "Access is denied", without its result or a report. Where the
+  folder it is started in takes no file, the report now goes to the settings folder, and the
+  doctor says where; the result shows either way.
 - **A config.toml that still asks for LibreHardwareMonitor inside Libre Panel has its
   readings again.** `mode = "inprocess"`, written by 0.9.4 and before, gave no GPU,
   temperature, power or fan readings at all since 0.9.5. It is now read as *Automatic*: the
