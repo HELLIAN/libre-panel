@@ -73,15 +73,21 @@ def ask(program: subprocess.Popen, ident: int, op: str, blob: bytes = b"",
             return message
 
 
+def _administrator() -> bool:
+    """Whether the check runs with administrator rights on Windows (a runner of CI does)."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+
+    return bool(ctypes.windll.shell32.IsUserAnAdmin())
+
+
 def _home() -> tempfile.TemporaryDirectory[str]:
     """A settings folder for the check. With administrator rights (Windows runners have them)
     plugin folders load only from where nobody without them can change them
-    (libre_panel.rights): one in Program Files then."""
-    if sys.platform == "win32":
-        import ctypes
-
-        if ctypes.windll.shell32.IsUserAnAdmin():
-            return tempfile.TemporaryDirectory(dir=os.environ["ProgramFiles"])
+    (libre_panel.rights): one in Program Files then, made so by plugin_in (admin_only.py)."""
+    if _administrator():
+        return tempfile.TemporaryDirectory(dir=os.environ["ProgramFiles"])
     return tempfile.TemporaryDirectory()
 
 
@@ -97,6 +103,13 @@ def plugin_in(home: str) -> Path:
         '[entry-points."libre_panel.transitions"]\n"check.lettered" = "check_plugin:Lettered"\n',
         encoding="utf-8",
     )
+    if _administrator():
+        # (the folder the runner's account made, and what is in it, changeable by
+        # administrators alone, as Libre Panel judges a place with those rights)
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from admin_only import admin_only
+
+        admin_only(Path(home))
     return folder
 
 

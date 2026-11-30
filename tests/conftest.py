@@ -144,6 +144,30 @@ def bus(monkeypatch):
 _plugin_names = itertools.count()
 
 
+def _admin_only_where_needed(home):
+    """With administrator rights on Windows (a runner of CI), a settings folder that a test made
+    in Program Files (test_rust_plugins.py's isolated_home) made changeable by administrators
+    alone, the folder in Program Files and all in it, once its plugin folders are laid: Libre
+    Panel judges a place with those rights by its owner and DACL, and the runner's account owns
+    what it made (packaging/admin_only.py)."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+    import importlib.util
+
+    if not ctypes.windll.shell32.IsUserAnAdmin():
+        return
+    programs = Path(os.environ["ProgramFiles"]).resolve()
+    top = next((part for part in Path(home).resolve().parents if part.parent == programs), None)
+    if top is None:
+        return
+    path = Path(__file__).resolve().parent.parent / "packaging" / "admin_only.py"
+    spec = importlib.util.spec_from_file_location("admin_only", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.admin_only(top)
+
+
 @pytest.fixture
 def plugin_folder(isolated_home):
     """A plugin installed as a folder, as in the Windows setup."""
@@ -169,6 +193,7 @@ def plugin_folder(isolated_home):
             f'name = "{package}"\napi = {api}\n{tables}', encoding="utf-8"
         )
         created.append((package, folder))
+        _admin_only_where_needed(isolated_home)
         _reset_registry()
         return package
 
