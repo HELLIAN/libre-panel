@@ -282,7 +282,9 @@ fn run(case: &Value) -> Result<Value, String> {
                     match lp_py::strftime::strftime(c["token"].as_str().unwrap_or(""), &at) {
                         Ok(text) => json!(text),
                         Err(lp_py::strftime::Refused::ValueError(msg)) => json!({"error": msg}),
-                        Err(lp_py::strftime::Refused::Unported(what)) => json!({"unported": what}),
+                        Err(lp_py::strftime::Refused::Unsupported(what)) => {
+                            json!({"unported": what})
+                        }
                     }
                 })
                 .collect();
@@ -301,7 +303,7 @@ fn run(case: &Value) -> Result<Value, String> {
                         Ok(text) => json!(text),
                         Err(lp_i18n::DateError::ValueError(msg)) => json!({"error": msg}),
                         Err(lp_i18n::DateError::Failed(msg)) => json!({"failed": msg}),
-                        Err(lp_i18n::DateError::Unported(what)) => json!({"unported": what}),
+                        Err(lp_i18n::DateError::Unsupported(what)) => json!({"unported": what}),
                     },
                 );
             }
@@ -443,7 +445,9 @@ fn run(case: &Value) -> Result<Value, String> {
                 answers.push(
                     match lp_render::countdown::countdown_text(text, part, &now, done) {
                         Ok(lp_render::countdown::Said::Text(text)) => json!(text),
-                        Ok(lp_render::countdown::Said::Unported(what)) => json!({"unported": what}),
+                        Ok(lp_render::countdown::Said::Unsupported(what)) => {
+                            json!({"unported": what})
+                        }
                         Err(e) => json!({"error": e.0}),
                     },
                 );
@@ -1470,6 +1474,8 @@ fn run(case: &Value) -> Result<Value, String> {
                 .map(|(id, found)| {
                     let found = match found {
                         Ok(list) => json!(list),
+                        // (a widget left out: under the key the answers have always had)
+                        Err(("left_out", why)) => json!({ "unported": why }),
                         Err((kind, what)) => json!({ kind: what }),
                     };
                     (id, found)
@@ -2992,7 +2998,7 @@ fn run(case: &Value) -> Result<Value, String> {
                                     let frame = match drawing {
                                         Drawing::Scene(scene) => {
                                             layered = Some(true);
-                                            scene.compose().map_err(lp_render::Unported::from)?
+                                            scene.compose().map_err(lp_render::NoFrame::from)?
                                         }
                                         Drawing::Frame(frame) => {
                                             layered = Some(false);
@@ -3066,7 +3072,8 @@ fn run(case: &Value) -> Result<Value, String> {
                                 }
                                 out
                             }
-                            Err(lp_render::Unported(what)) => json!({"unported": what}),
+                            // (no frame: why, under the key the answers have always had)
+                            Err(lp_render::NoFrame(why)) => json!({"unported": why}),
                         };
                         // (what each card slot shows: its card, its frame's colour and
                         // thickness, also where the frame is not drawn here yet)
@@ -3854,8 +3861,9 @@ fn run(case: &Value) -> Result<Value, String> {
             // clock going on (with transitions holding them), frames drawn with the toast on
             // show (each a frame of noise, as the tests make it) or the toast laid over a frame
             // the engine composes, the toast set aside, and what the layer holds; until the
-            // script ends or asks for what is not here yet (unported)
-            use lp_render::overlays::{Over, Toast, ToastLayer, Unported};
+            // script ends or names what it cannot do (said under "unported", the key the
+            // answers have always had)
+            use lp_render::overlays::{Over, Toast, ToastLayer};
             use std::rc::Rc;
             let env = lp_theme::Env {
                 fonts_dir: case["fonts_dir"].as_str().unwrap_or("").into(),
@@ -3941,15 +3949,16 @@ fn run(case: &Value) -> Result<Value, String> {
             let mut steps: Vec<Value> = Vec::new();
             let mut unported: Option<String> = None;
             for step in case["script"].as_array().into_iter().flatten() {
-                let renderer = |i: usize| renderers.get(i).ok_or("no such theme");
-                let done: Result<Value, Unported> = (|| {
+                let renderer =
+                    |i: usize| renderers.get(i).ok_or_else(|| "no such theme".to_string());
+                let done: Result<Value, String> = (|| {
                     Ok(match step[0].as_str().unwrap_or("") {
                         "renderer" => {
                             on = step[1].as_u64().unwrap_or(0) as usize;
-                            let r = renderer(on).map_err(|e| Unported(e.into()))?;
+                            let r = renderer(on)?;
                             match &mut layer {
-                                None => layer = Some(ToastLayer::new(r)?),
-                                Some(l) => l.set_renderer(r)?,
+                                None => layer = Some(ToastLayer::new(r)),
+                                Some(l) => l.set_renderer(r),
                             }
                             Value::Null
                         }
@@ -3966,15 +3975,15 @@ fn run(case: &Value) -> Result<Value, String> {
                             layer
                                 .as_mut()
                                 .expect("a layer")
-                                .advance(float_in(&step[1]), hold)?;
+                                .advance(float_in(&step[1]), hold);
                             Value::Null
                         }
                         "draw" => {
                             let frame = noise(&step[3]);
-                            let r = renderer(on).map_err(|e| Unported(e.into()))?;
+                            let r = renderer(on)?;
                             let l = layer.as_mut().expect("a layer");
                             let hidden = step[2].as_bool().unwrap_or(false);
-                            let drawn = l.draw(&frame, float_in(&step[1]), hidden, r)?;
+                            let drawn = l.draw(&frame, float_in(&step[1]), hidden, r);
                             json!({"sha256": drawn.as_ref().map(sha), "box": l.drawn_box})
                         }
                         "laid" => {
@@ -3982,10 +3991,10 @@ fn run(case: &Value) -> Result<Value, String> {
                                 step[3][0].as_i64().unwrap_or(1),
                                 step[3][1].as_i64().unwrap_or(1),
                             );
-                            let r = renderer(on).map_err(|e| Unported(e.into()))?;
+                            let r = renderer(on)?;
                             let l = layer.as_mut().expect("a layer");
                             let hidden = step[2].as_bool().unwrap_or(false);
-                            let laid = l.laid(size, float_in(&step[1]), hidden, r)?;
+                            let laid = l.laid(size, float_in(&step[1]), hidden, r);
                             let picture = laid.as_ref().map(|over| match over {
                                 Over::Layer(p, x, y) => {
                                     json!({"sha256": sha(p), "size": [p.width(), p.height()],
@@ -4018,12 +4027,12 @@ fn run(case: &Value) -> Result<Value, String> {
                                 "showing": l.showing(now).map(|(t, age)| json!([id(&t), bits(age)])),
                             })
                         }
-                        other => return Err(Unported(format!("no step {other}"))),
+                        other => return Err(format!("no step {other}")),
                     })
                 })();
                 match done {
                     Ok(out) => steps.push(out),
-                    Err(Unported(what)) => {
+                    Err(what) => {
                         unported = Some(what);
                         break;
                     }

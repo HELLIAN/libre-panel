@@ -90,9 +90,8 @@ impl Snapshot {
     }
 
     /// Snapshot.state: the dict or list a service published (its text, read by json.loads anew);
-    /// None where there is none, it is null or the text is no JSON. Err where Python fails at
-    /// it otherwise (RecursionError), reads what Rust's str cannot hold, or nests it deeper
-    /// than Python's stack is known to take here.
+    /// None where there is none, it is null or the text is no JSON. Err (why it cannot be
+    /// read) where it nests deeper than 1000 levels or holds what a text cannot hold.
     pub fn state(&self, key: &str) -> std::result::Result<Option<Value>, String> {
         let Value::Str(text) = self.value(key) else {
             return Ok(None);
@@ -100,7 +99,10 @@ impl Snapshot {
         match lp_py::json::loads(&text) {
             Ok(found) => {
                 if depth(&found) > 1000 {
-                    return Err("a state nested deeper than 1000 levels".into());
+                    return Err(format!(
+                        "its state {} nests deeper than 1000 levels",
+                        lp_py::repr(key)
+                    ));
                 }
                 Ok(matches!(found, Value::Dict(_) | Value::List(_)).then_some(found))
             }
@@ -108,7 +110,8 @@ impl Snapshot {
                 lp_py::json::ErrorKind::Decode { .. } => Ok(None),
                 lp_py::json::ErrorKind::Value if e.msg.starts_with("Exceeds the limit") => Ok(None),
                 _ => Err(format!(
-                    "a state Rust does not read as Python does: {}",
+                    "its state {} cannot be read: {}",
+                    lp_py::repr(key),
                     e.msg
                 )),
             },

@@ -10,12 +10,12 @@ use lp_py::Value;
 use crate::{language, DAY_BEFORE_MONTH, MONTH_DAY};
 
 /// Why a date is not written: the ValueError Python raises (a clock shows "--:--" for it),
-/// another of its errors, or what Rust does not write yet.
+/// another of its errors, or a code not written here (why: the widget is left out).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DateError {
     ValueError(String),
     Failed(String),
-    Unported(&'static str),
+    Unsupported(&'static str),
 }
 
 /// _NAMES: the codes whose names the language has, and the tables they are in.
@@ -143,7 +143,7 @@ pub fn format_date(at: &DateTime, fmt: &str) -> Result<String, DateError> {
             match strftime(&token, at) {
                 Ok(part) => text.push_str(&part),
                 Err(Refused::ValueError(msg)) => return Err(DateError::ValueError(msg)),
-                Err(Refused::Unported(what)) => return Err(DateError::Unported(what)),
+                Err(Refused::Unsupported(what)) => return Err(DateError::Unsupported(what)),
             }
         }
         i = end;

@@ -11,7 +11,7 @@ use lp_py::{Dict, Value};
 use crate::formatting::{safe_format, FormatError};
 use crate::motion::{grid, RATE};
 use crate::piece::{Failed, Result};
-use crate::renderer::{spring_key, Renderer};
+use crate::renderer::{spring_key, Renderer, INEXACT, NAN_RULE};
 use crate::shapes::lerp;
 use crate::snapshot::{number, Reading, Snapshot};
 use crate::widget;
@@ -26,14 +26,14 @@ const TRANSLATED_READINGS: [&str; 4] = [
     "media.state",
 ];
 
-/// What a metric shows: its text and its colour; or why it is not drawn here yet.
+/// What a metric shows: its text and its colour; or why it is left out.
 pub(crate) enum Shown {
     Text(String, String),
-    Unported(&'static str),
+    LeftOut(&'static str),
 }
 
 /// A widget's colour rules, sorted by `above` as sorted() sorts them (stably); None where one is
-/// NaN, which sorted() orders by its own way of merging: not drawn here yet.
+/// NaN, which sorted() orders by its own way of merging: such a widget is left out.
 pub(crate) fn rules_of(w: &Dict) -> Option<Vec<(Value, String)>> {
     let mut rules = Vec::new();
     if let Some(Value::List(given)) = w.get("color_rules") {
@@ -209,12 +209,12 @@ impl Renderer {
         let reading = snapshot.readings.get(sensor);
         let (mut text, mut value) = self.format_reading(w, sensor, reading)?;
         let Some(rules) = rules_of(w) else {
-            return Ok(Shown::Unported("colour rules above NaN"));
+            return Ok(Shown::LeftOut(NAN_RULE));
         };
         let glide = self.glide_s(Some(w));
         if widget::flag(w, "smooth", false) && glide > 0.0 {
             if !widget::exact(w, "glide_ms") {
-                return Ok(Shown::Unported("numbers a float does not hold as they are"));
+                return Ok(Shown::LeftOut(INEXACT));
             }
             // (the gliding value, with bars and rings; 25 new texts a second at most, at the
             // graphs' points)

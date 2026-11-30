@@ -291,6 +291,8 @@ pub struct MainLoop {
     /// what `theme_reads` and the wants were last worked out of (rewant)
     rewanted: Option<(u64, u64, u64)>,
     toasts: Option<ToastLayer>,
+    /// how many of the renderer's warnings were logged (each is said once)
+    warned: usize,
     judged: Arc<Mutex<Judged>>,
     alarm: AlarmEdge,
     /// a transition under way, and the mode it began in
@@ -639,6 +641,7 @@ impl MainLoop {
             theme_reads: BTreeSet::new(),
             rewanted: None,
             toasts: None,
+            warned: 0,
             judged: Arc::default(),
             alarm: AlarmEdge::new(),
             blend: None,
@@ -1858,17 +1861,13 @@ impl MainLoop {
         // the plugins without a copy)
         if let Some(toasts) = &mut self.toasts {
             match toasts.draw(&frame, now, hidden, renderer) {
-                Ok(Some(with)) => {
+                Some(with) => {
                     self.last_frame = Some(frame);
                     let with = Rc::new(with);
                     self.shown_frame = Some(with.clone());
                     frame = with;
                 }
-                Ok(None) => self.last_frame = Some(frame.clone()),
-                Err(why) => {
-                    say(&format!("message not drawn: {}", why.0));
-                    self.last_frame = Some(frame.clone());
-                }
+                None => self.last_frame = Some(frame.clone()),
             }
         } else {
             self.last_frame = Some(frame.clone());
@@ -2017,24 +2016,24 @@ impl MainLoop {
             };
             let due = name.clone();
             if let Some((renderer, name, missing)) = made {
-                for warning in renderer.warnings() {
+                let warnings = renderer.warnings();
+                for warning in &warnings {
                     say(&format!("theme {name}: {warning}"));
                 }
+                self.warned = warnings.len();
                 say(&format!("theme {name}"));
                 let toasts = match self.toasts.take() {
-                    Some(mut toasts) => toasts.set_renderer(&renderer).map(|()| toasts),
+                    Some(mut toasts) => {
+                        toasts.set_renderer(&renderer);
+                        toasts
+                    }
                     None => ToastLayer::new(&renderer),
                 };
-                match toasts {
-                    Ok(toasts) => {
-                        if let Ok(mut judged) = self.judged.lock() {
-                            judged.off = toasts.off().clone();
-                            judged.left_out = toasts.left_out().clone();
-                        }
-                        self.toasts = Some(toasts);
-                    }
-                    Err(why) => say(&format!("theme {name}: its messages: {}", why.0)),
+                if let Ok(mut judged) = self.judged.lock() {
+                    judged.off = toasts.off().clone();
+                    judged.left_out = toasts.left_out().clone();
                 }
+                self.toasts = Some(toasts);
                 if name != self.shown {
                     self.hand_over(&renderer, policy, started);
                     self.switches = self.host.switches(); // (this was the switch)
@@ -2175,9 +2174,7 @@ impl MainLoop {
                 .blend
                 .as_ref()
                 .is_none_or(|blend| matches!(blend.kind.toasts, "over" | "hide"));
-            if let Err(why) = toasts.advance(started, !go_on) {
-                say(&format!("message not shown: {}", why.0));
-            }
+            toasts.advance(started, !go_on);
             renderer.toast = toasts.showing(started); // (screens see a toast as it begins)
         }
         if renderer.plugins.is_some() {
@@ -2248,6 +2245,11 @@ impl MainLoop {
                     .and_then(|(frame, _)| self.fitted(frame, &renderer))
             }
         };
+        // (what the frame warned of anew, a part left out among it: said once each)
+        for warning in renderer.warnings_since(self.warned) {
+            say(&format!("theme {}: {warning}", self.shown));
+            self.warned += 1;
+        }
         if self.playing && playing.is_none() {
             self.player.close(); // (it ended: ffmpeg stops)
         }

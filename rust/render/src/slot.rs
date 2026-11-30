@@ -61,6 +61,8 @@ const FADE_OUT: f64 = 0.6;
 const FADE_IN: f64 = 0.4;
 /// CARD_TRANSITIONS: the ways from one card to the next a slot may name.
 const TRANSITIONS: [&str; 7] = ["light", "fade", "slide", "rise", "wipe", "cut", "random"];
+/// The ways that move, which "random" takes one of: another each time.
+const MOVING: [&str; 5] = ["light", "fade", "slide", "rise", "wipe"];
 
 /// How a part of a card goes on the panel (Slot.shows): drawn now, or what the card that goes
 /// showed last.
@@ -337,6 +339,8 @@ pub(crate) struct Slot {
     /// way moves
     transition: String,
     effect: String,
+    /// what "random" draws the next way from (seeded by the module's id)
+    random: lp_py::random::Random,
     /// seconds a change takes, and a new track to slide in
     change: f64,
     slide: f64,
@@ -430,6 +434,7 @@ impl Slot {
             frame: None,
             transition,
             effect: "light".to_string(),
+            random: lp_py::random::Random::new(seed_of(widget::text(module, "id"))),
             change,
             slide,
             panel: (theme.width, theme.height),
@@ -535,53 +540,43 @@ impl Slot {
         self.busy_at.is_some_and(|at| now - at < AI_HOLD)
     }
 
-    /// _has: whether card `i` has something to show; Unported where Python's frame fails at
-    /// it, or what it reads is beyond what Rust reads as Python does.
-    fn has(
-        &mut self,
-        i: usize,
-        snapshot: &Snapshot,
-        now: f64,
-    ) -> std::result::Result<bool, String> {
+    /// _has: whether card `i` has something to show.
+    fn has(&mut self, i: usize, snapshot: &Snapshot, now: f64) -> bool {
         let rule = self.rules[i].clone();
         if !rule.is_empty() {
-            return Ok(rule
+            return rule
                 .split(',')
                 .filter(|need| !lp_py::strip(need).is_empty())
-                .all(|need| need_holds(lp_py::strip(need), snapshot)));
+                .all(|need| need_holds(lp_py::strip(need), snapshot));
         }
         let kind = self.kinds[i].as_str();
         if PLAYBACK.contains(&kind) {
-            return Ok(self.playing(snapshot, now));
+            return self.playing(snapshot, now);
         }
         if WEATHER.contains(&kind) {
-            return Ok(snapshot.value("weather.temperature") != Value::None);
+            return snapshot.value("weather.temperature") != Value::None;
         }
         if kind == "ai" {
-            return Ok(self.agents(snapshot, now));
+            return self.agents(snapshot, now);
         }
         if kind == "download" {
             return downloads(snapshot);
         }
-        Ok(true)
+        true
     }
 
     /// wants: the card that has something to show: the first, else the first of all; in turns
     /// the one on show until its turn is over, then the next that has something to show.
-    fn wants(&mut self, snapshot: &Snapshot, now: f64) -> std::result::Result<usize, String> {
+    fn wants(&mut self, snapshot: &Snapshot, now: f64) -> usize {
         if self.turns_order {
-            let mut has = Vec::with_capacity(self.kinds.len());
-            for i in 0..self.kinds.len() {
-                has.push(self.has(i, snapshot, now)?);
-            }
-            return Ok(self.turn(&has, now));
+            let has: Vec<bool> = (0..self.kinds.len())
+                .map(|i| self.has(i, snapshot, now))
+                .collect();
+            return self.turn(&has, now);
         }
-        for i in 0..self.kinds.len() {
-            if self.has(i, snapshot, now)? {
-                return Ok(i);
-            }
-        }
-        Ok(0)
+        (0..self.kinds.len())
+            .find(|&i| self.has(i, snapshot, now))
+            .unwrap_or(0)
     }
 
     /// _turn: in turns, the card on show while it has something to show and its turn lasts,
@@ -624,39 +619,39 @@ impl Slot {
 
     /// begin: the card for this frame, and where a change has got to; in a moving frame
     /// (`animate`) a change of cards begins (where the slot has been drawn before and its
-    /// change takes a while), and a new track slides in. Whether it moves on. Unported where
-    /// Python's frame fails at a rule, and where the change is chosen at random (Python's
-    /// random module chooses it: no other frame can show the same).
-    pub fn begin(
-        &mut self,
-        snapshot: &Snapshot,
-        now: f64,
-        animate: bool,
-    ) -> std::result::Result<bool, String> {
+    /// change takes a while), and a new track slides in. Whether it moves on. A change chosen
+    /// at random takes one of the ways that move, another than the one before.
+    pub fn begin(&mut self, snapshot: &Snapshot, now: f64, animate: bool) -> bool {
         if let Some(card) = self.pinned {
             // (the warm-up draws each card once, without a change)
             (self.shown, self.leaving) = (card, None);
             self.still();
             (self.track, self.sliding, self.shift) = (None, None, None);
-            return Ok(false);
+            return false;
         }
         if self.leaving.is_some() && now - self.since >= self.change {
             (self.leaving, self.frozen) = (None, IndexMap::new());
         }
-        let want = self.wants(snapshot, now)?;
+        let want = self.wants(snapshot, now);
         if self.leaving.is_none() {
             // (a change on its way finishes first)
             if want != self.shown {
                 let moves =
                     self.started && animate && self.change > 0.0 && self.transition != "cut";
                 if moves {
-                    if self.transition == "random" {
-                        return Err("card slots whose change is chosen at random".into());
-                    }
                     self.leaving = Some(self.shown);
                     self.since = now;
                     self.frozen = std::mem::take(&mut self.last);
-                    self.effect = self.transition.clone();
+                    self.effect = if self.transition == "random" {
+                        let others: Vec<&str> = MOVING
+                            .into_iter()
+                            .filter(|&way| way != self.effect)
+                            .collect();
+                        let at = self.random.randbelow(others.len() as u64) as usize;
+                        others[at].to_string()
+                    } else {
+                        self.transition.clone()
+                    };
                 }
                 self.last = IndexMap::new();
                 (self.shown, self.turn_at) = (want, Some(now));
@@ -678,7 +673,7 @@ impl Slot {
             self.move_to(light::clamp((now - self.since) / self.change));
         }
         moving |= self.slide_track(snapshot, now, animate);
-        Ok(moving)
+        moving
     }
 
     /// settle: forget what the warm-up showed: the first frame decides the card, with no
@@ -1128,9 +1123,16 @@ impl Slot {
 }
 
 /// Whether the downloads' state is a dict (snapshot.state("downloads"): the text a service
-/// published, read as json.loads reads it); Unported where Python's frame fails at it
-/// (RecursionError), or reads what Rust's str cannot hold, or nests it deeper than Python's
-/// stack is known to take here.
-fn downloads(snapshot: &Snapshot) -> std::result::Result<bool, String> {
-    Ok(matches!(snapshot.state("downloads")?, Some(Value::Dict(_))))
+/// published, read as json.loads reads it); one that cannot be read is none (the download
+/// card says why where it is drawn).
+fn downloads(snapshot: &Snapshot) -> bool {
+    matches!(snapshot.state("downloads"), Ok(Some(Value::Dict(_))))
+}
+
+/// The seed of a slot's random changes: its module's id, so that a theme changes its cards
+/// the same ways each time it is drawn from the start.
+fn seed_of(id: &str) -> i64 {
+    id.bytes().fold(0i64, |seed, b| {
+        seed.wrapping_mul(31).wrapping_add(i64::from(b))
+    }) & i64::MAX
 }

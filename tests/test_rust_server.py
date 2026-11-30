@@ -890,7 +890,9 @@ def test_a_theme_with_an_error_or_one_that_cannot_be_drawn_is_said_with_its_reas
     """A theme of one's own with an error in its theme.json was "no longer installed" to
     Start and the tray, and nobody said what was wrong with it (so in 0.8): the notice says
     that it cannot be loaded and why, as service.py's now does, and so does the log. One that
-    loads and cannot be drawn left the panel dark: the panel's own shows in its place."""
+    loads with a part that cannot be drawn stopped the whole frame (the panel's own showed in
+    its place, Design answered "not drawn" with a 500): the theme shows without that part,
+    the log says which and why, once, and Design's picture comes with the same warning."""
     import time
 
     from libre_panel import i18n
@@ -938,12 +940,12 @@ def test_a_theme_with_an_error_or_one_that_cannot_be_drawn_is_said_with_its_reas
             (folder / "theme.json").write_text(json.dumps(theme), encoding="utf-8")
             config.write_text(config.read_text("utf-8") + "\n", encoding="utf-8")
             end = time.monotonic() + 20
-            while "not drawn" not in panel()["notice"] and time.monotonic() < end:
+            while panel()["theme"] != "mine" and time.monotonic() < end:
                 time.sleep(0.1)
             later = panel()
             time.sleep(1.5)
             last = panel()
-            # Design asks for the same drawing: refused with the error's own words
+            # Design asks for the same drawing: its picture, with the warning
             request = _post("/api/render", {"theme": theme}).decode()
             request = request.replace("{host}", f"localhost:{port}").replace("{token}", token)
             status, _, body = _asked(port, request.encode())
@@ -962,14 +964,16 @@ def test_a_theme_with_an_error_or_one_that_cannot_be_drawn_is_said_with_its_reas
     lines = [line.removeprefix("libre-panel: ") for line in said.splitlines()]
     showing = f"showing {own!r}, the panel's own, until it is back or another is chosen"
     assert f"theme 'mine' cannot be loaded ({wrong}): {showing}" in lines, said
-    # the one that cannot be drawn: said once, and the panel's own goes on in its place
-    undrawn = "not drawn: numbers a float does not hold as they are"
-    assert (later["theme"], later["missing_theme"]) == (own, "mine"), later
-    assert later["notice"] == i18n.t(key, name="mine", why=undrawn, shown=own), later
-    assert lines.count(f"theme mine: {undrawn}") == 1, said
-    assert f"theme 'mine' cannot be loaded ({undrawn}): {showing}" in lines, said
+    # the part that cannot be drawn: left out, said once, and the theme goes on without it
+    why = "one of its numbers is a whole number too large to be counted with exactly (above 2^53)"
+    left_out = f"widget 'bar' is not drawn: {why}"
+    assert (later["theme"], later["missing_theme"]) == ("mine", ""), later
+    assert "not drawn" not in later["notice"], later
+    assert lines.count(f"theme mine: {left_out}") == 1, said
     assert last["frames"] > later["frames"] and "this build" not in said, (later, last, said)
-    assert status.split()[1] == "500" and json.loads(body) == {"error": undrawn}, (status, body)
+    assert status.split()[1] == "200", (status, body)
+    drawn = json.loads(body)
+    assert left_out in drawn["warnings"] and drawn["png"] and "bar" not in drawn["boxes"], body
 
 
 def test_a_theme_with_a_font_that_is_a_number_is_refused_in_its_authors_words(

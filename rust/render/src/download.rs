@@ -821,7 +821,7 @@ impl Renderer {
         let state = match snapshot.state(widget::text(w, "state")) {
             Ok(Some(Value::Dict(state))) => state,
             Ok(_) => return self.download_empty(w),
-            Err(what) => return Drawn::Unported(what),
+            Err(why) => return Drawn::LeftOut(why),
         };
         let r = match read(&state) {
             Ok(r) => r,

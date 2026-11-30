@@ -100,14 +100,14 @@
 "f167b45b33f0"
 ]
 ],
-"test_a_glide_of_more_milliseconds_than_a_float_holds_rust_leaves_out": [
-[
-"3dad8c5b38a0"
-]
-],
 "test_a_lit_text_s_light_in_float32_as_numpy_works_it_out": [
 [
 "93a4498a7e69"
+]
+],
+"test_a_moon_too_large_is_left_out_and_the_rest_of_its_frame_drawn": [
+[
+"11df76591ae9"
 ]
 ],
 "test_a_muted_volume_whose_number_glides_past_its_value_as_python_shows_it": [
@@ -138,9 +138,19 @@
 "a16631bf9922"
 ]
 ],
+"test_a_screen_no_plugin_draws_leaves_the_widgets_drawn_and_says_so": [
+[
+"42df739efa5e"
+]
+],
 "test_a_value_off_the_panel_a_moment_glides_on_or_starts_anew_as_python_shows_it": [
 [
 "a3b856a8e960"
+]
+],
+"test_a_widget_with_a_number_a_float_does_not_hold_is_left_out_of_its_frame": [
+[
+"ba7f676b1ff5"
 ]
 ],
 "test_agents_signs_at_the_edges_of_their_steps_as_python_draws_them": [
@@ -1209,11 +1219,6 @@
 "4b9b05aff2ea"
 ]
 ],
-"test_frames_beyond_their_widgets_are_not_drawn_here_yet": [
-[
-"269ba46f34dc"
-]
-],
 "test_frames_of_agents_signs_as_python_draws_them": [
 [
 "90c00ac2f158"
@@ -1313,7 +1318,7 @@
 ],
 "test_frames_of_facet_graphs_with_glow_within_a_level": [
 [
-"5cee750fd4ad"
+"9bd52ead30ce"
 ]
 ],
 "test_frames_of_fan_lists_as_python_draws_them": [
@@ -1506,9 +1511,9 @@
 "adad9edf164f"
 ]
 ],
-"test_lists_rust_does_not_draw_yet": [
+"test_lists_that_cannot_be_drawn_are_left_out_warned": [
 [
-"9668b67397b7"
+"3685c662da98"
 ]
 ],
 "test_lists_whose_bars_glide_as_python_draws_them": [
@@ -1546,11 +1551,6 @@
 "test_moons_at_the_edges_of_their_halo_s_steps_as_python_draws_them": [
 [
 "15062950b885"
-]
-],
-"test_moons_too_large_are_not_drawn_here": [
-[
-"a1a76fc79f82"
 ]
 ],
 "test_moons_whose_halo_breathes_as_python_draws_them": [
@@ -3212,11 +3212,6 @@
 "fdcc3ec12b81",
 "3bcf6944b519",
 "f9adf454e559"
-]
-],
-"test_numbers_a_float_does_not_hold_are_not_drawn_here_yet": [
-[
-"074d25407011"
 ]
 ],
 "test_pictures_that_move_frame_after_frame_as_python_shows_them[False]": [

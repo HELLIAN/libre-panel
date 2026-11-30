@@ -72,5 +72,5 @@ pub use image::{read_animation, Animation, Read as AnimationRead};
 pub use list::{forget_fans_run, unsampled};
 pub use piece::{Failed, Piece};
 pub use plugin::Plugins;
-pub use renderer::{Options, Renderer, Unported};
+pub use renderer::{NoFrame, Options, Renderer};
 pub use snapshot::{Moment, Reading, Snapshot};

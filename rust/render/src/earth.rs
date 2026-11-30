@@ -27,7 +27,7 @@ use lp_py::{Dict, Value};
 
 use crate::np;
 use crate::piece::{Failed, Piece, Result};
-use crate::renderer::{Drawn, Renderer};
+use crate::renderer::{Drawn, Renderer, NO_LOCAL_ZONE, NO_TIMESTAMP};
 use crate::widget;
 
 /// earth.SHARE: the disc's share of the picture, the rest the air's glow.
@@ -956,8 +956,12 @@ pub(crate) struct Globe {
 
 // -- the earth widget ---------------------------------------------------------------------------
 
+/// Why the earth is left out where it is to be seen from above the computer's time zone and
+/// that zone's offset from UTC cannot be found now.
+const NO_OFFSET: &str = "the computer's time zone has no offset from UTC now";
+
 /// earth.zone_longitude: the longitude of the computer's time zone, its offset from UTC now (as
-/// datetime.now() finds it when asked), 15 degrees an hour; None where Python fails at it.
+/// datetime.now() finds it when asked), 15 degrees an hour; None where it has none now.
 fn zone_longitude(local: &lp_py::zones::Zone) -> Option<f64> {
     let hours = lp_py::zones::now_offset(local)? as f64 / 3600.0;
     Some((hours * 15.0).clamp(-180.0, 180.0))
@@ -971,7 +975,7 @@ impl Renderer {
     /// With spin in a moving frame, one that turns (turning_widget).
     pub(crate) fn earth_widget(&mut self, w: &Dict) -> Drawn {
         let Some(local) = lp_py::zones::local() else {
-            return Drawn::Unported("the earth without the computer's own time zone".into());
+            return Drawn::LeftOut(NO_LOCAL_ZONE.into());
         };
         let size = widget::int(w, "size", 160).max(8);
         let mark = if widget::truthy(w, "place") {
@@ -996,7 +1000,7 @@ impl Renderer {
         let every = redraw_s(size);
         // (the moment it is lit for, on the wall clock)
         let Some(stamp) = lp_py::zones::timestamp(local, &self.now(), self.fold()) else {
-            return Drawn::Unported("the earth at a time that Python fails at".into());
+            return Drawn::LeftOut(NO_TIMESTAMP.into());
         };
         let moment = (stamp / every).floor() * every;
         if widget::number(w, "spin", 0.0) > 0.0 && self.options.animate {
@@ -1007,7 +1011,7 @@ impl Renderer {
             Some(place) => place,
             None => match zone_longitude(local) {
                 Some(longitude) => (20.0, longitude),
-                None => return Drawn::Unported("the earth at a time that Python fails at".into()),
+                None => return Drawn::LeftOut(NO_OFFSET.into()),
             },
         };
         let pair = |p: (f64, f64)| Value::List(vec![Value::Float(p.0), Value::Float(p.1)]);
@@ -1063,9 +1067,7 @@ impl Renderer {
                 Some(place) => place.1,
                 None => match zone_longitude(local) {
                     Some(longitude) => longitude,
-                    None => {
-                        return Drawn::Unported("the earth at a time that Python fails at".into())
-                    }
+                    None => return Drawn::LeftOut(NO_OFFSET.into()),
                 },
             };
             let offset = match (turning.step_at(centre), turning.step_of(self.at, spin, 0)) {

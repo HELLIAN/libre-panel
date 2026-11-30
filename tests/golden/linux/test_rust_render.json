@@ -100,14 +100,19 @@
 "f167b45b33f0"
 ]
 ],
-"test_a_glide_of_more_milliseconds_than_a_float_holds_rust_leaves_out": [
+"test_a_glide_of_more_milliseconds_than_a_float_holds_is_left_out": [
 [
-"86d38ae328dc"
+"3b8d0f2de9f4"
 ]
 ],
 "test_a_lit_text_s_light_in_float32_as_numpy_works_it_out": [
 [
 "1b0deeabf2d4"
+]
+],
+"test_a_moon_too_large_is_left_out_and_the_rest_of_its_frame_drawn": [
+[
+"11df76591ae9"
 ]
 ],
 "test_a_muted_volume_whose_number_glides_past_its_value_as_python_shows_it": [
@@ -139,7 +144,7 @@
 "435d907e102d"
 ],
 [
-"ca5b6d245dbb"
+"4f40ddfd98e2"
 ]
 ],
 "test_a_rolling_clock_in_the_first_second_of_the_years_as_python_shows_it": [
@@ -152,9 +157,19 @@
 "ceb6aa60613f"
 ]
 ],
+"test_a_screen_no_plugin_draws_leaves_the_widgets_drawn_and_says_so": [
+[
+"42df739efa5e"
+]
+],
 "test_a_value_off_the_panel_a_moment_glides_on_or_starts_anew_as_python_shows_it": [
 [
 "e8577e61c0dd"
+]
+],
+"test_a_widget_with_a_number_a_float_does_not_hold_is_left_out_of_its_frame": [
+[
+"ba7f676b1ff5"
 ]
 ],
 "test_agents_signs_at_the_edges_of_their_steps_as_python_draws_them": [
@@ -194,7 +209,7 @@
 ],
 "test_animated_pictures_frame_after_frame_as_python_shows_them": [
 [
-"c8b41498d425"
+"4363fa221a6e"
 ]
 ],
 "test_card_slots_at_the_edges_of_their_changes_as_python_draws_them": [
@@ -244,7 +259,7 @@
 ],
 "test_card_slots_warmed_up_for_a_panel_as_python_draws_them": [
 [
-"a0e098f0ba66"
+"2fa21f029f82"
 ]
 ],
 "test_clocks_in_another_time_zone_as_python_shows_them": [
@@ -1240,11 +1255,6 @@
 "4b9b05aff2ea"
 ]
 ],
-"test_frames_beyond_their_widgets_are_not_drawn_here_yet": [
-[
-"269ba46f34dc"
-]
-],
 "test_frames_of_agents_signs_as_python_draws_them": [
 [
 "80a0aeae39a2"
@@ -1339,12 +1349,12 @@
 ],
 "test_frames_of_facet_graphs_as_python_draws_them": [
 [
-"bcbd9564d784"
+"80ae3d3dd05e"
 ]
 ],
 "test_frames_of_facet_graphs_with_glow_within_a_level": [
 [
-"5cee750fd4ad"
+"9bd52ead30ce"
 ]
 ],
 "test_frames_of_fan_lists_as_python_draws_them": [
@@ -1369,7 +1379,7 @@
 ],
 "test_frames_of_graphs_as_python_draws_them": [
 [
-"5cd0e4088df7"
+"3595db50f365"
 ]
 ],
 "test_frames_of_icons_as_python_draws_them": [
@@ -1429,7 +1439,7 @@
 ],
 "test_frames_of_pictures_pillow_fails_at_as_python_draws_them": [
 [
-"ae16b10e0b2a"
+"7697dafa6e85"
 ]
 ],
 "test_frames_of_readings_shown_as_texts_as_python_draws_them": [
@@ -1459,7 +1469,7 @@
 ],
 "test_frames_of_the_theme_s_pictures_as_python_draws_them": [
 [
-"851c7624c3cd"
+"f859af6012d4"
 ]
 ],
 "test_frames_of_the_weather_and_countdowns_as_python_draws_them": [
@@ -1519,12 +1529,12 @@
 ],
 "test_graphs_through_points_that_are_no_numbers": [
 [
-"a92a63328e5e"
+"498e0c6a7ee4"
 ]
 ],
 "test_graphs_whose_own_range_glides_as_python_draws_them": [
 [
-"82ddd74aa7aa"
+"13439c4f824e"
 ]
 ],
 "test_graphs_whose_own_range_glides_with_their_glow_within_a_level": [
@@ -1537,9 +1547,9 @@
 "2966acf64734"
 ]
 ],
-"test_lists_rust_does_not_draw_yet": [
+"test_lists_that_cannot_be_drawn_are_left_out_warned": [
 [
-"9668b67397b7"
+"3685c662da98"
 ]
 ],
 "test_lists_whose_bars_glide_as_python_draws_them": [
@@ -1577,11 +1587,6 @@
 "test_moons_at_the_edges_of_their_halo_s_steps_as_python_draws_them": [
 [
 "15062950b885"
-]
-],
-"test_moons_too_large_are_not_drawn_here": [
-[
-"a1a76fc79f82"
 ]
 ],
 "test_moons_whose_halo_breathes_as_python_draws_them": [
@@ -3245,11 +3250,6 @@
 "f9adf454e559"
 ]
 ],
-"test_numbers_a_float_does_not_hold_are_not_drawn_here_yet": [
-[
-"074d25407011"
-]
-],
 "test_pictures_that_move_frame_after_frame_as_python_shows_them[False]": [
 [
 "effde4a057cc"
@@ -3257,7 +3257,7 @@
 ],
 "test_pictures_that_move_frame_after_frame_as_python_shows_them[True]": [
 [
-"515d42e6fcef"
+"593be9c74e32"
 ]
 ],
 "test_points_and_boxes_turned_as_python_turns_them": [
@@ -3295,12 +3295,12 @@
 "469686234c7e",
 "84418ba6099e",
 "0e2e82534d3b",
-"5c969a3a4d73"
+"970b253b3031"
 ]
 ],
 "test_slideshows_of_still_pictures_as_python_shows_them": [
 [
-"ce8f6dcbbcb9"
+"493ddebf17ab"
 ]
 ],
 "test_slideshows_whose_rounds_count_near_a_whole_as_python_counts_them": [
@@ -4082,7 +4082,7 @@
 ],
 "test_turned_widgets_as_python_draws_them[theme pictures]": [
 [
-"e7940d9e50f3"
+"5dabc7553dcd"
 ]
 ],
 "test_turned_widgets_as_python_draws_them[weather]": [
@@ -4102,7 +4102,7 @@
 ],
 "test_videos_and_pictures_rust_does_not_draw_yet": [
 [
-"80991bebfdb7"
+"d36c4fdc1c91"
 ]
 ],
 "test_weather_symbols_that_move_as_python_draws_them": [
@@ -4117,7 +4117,7 @@
 ],
 "test_without_the_computer_s_zone_rust_leaves_out_what_needs_it": [
 [
-"215ae340150f"
+"8bc66141ba2a"
 ]
 ]
 }

@@ -106,9 +106,8 @@ fn most(numbers: &[f64]) -> f64 {
         .fold(numbers[0], |m, &v| if v > m { v } else { m })
 }
 
-/// What Rust says of a curve whose points are NaN as Pillow would get them.
-pub(crate) const NAN_POINTS: &str =
-    "graphs through points that are no numbers (a log scale of no finite span)";
+/// Why a graph is left out whose points would be NaN (a log scale of no finite span).
+pub(crate) const NAN_POINTS: &str = "its points are no numbers (a log scale of no finite span)";
 
 /// int(x) of a float, as Python takes it: toward zero, an error for NaN and the infinities.
 pub(crate) fn int_of(x: f64) -> Result<f64> {

@@ -17,7 +17,7 @@ use lp_pixels::{chops, Draw, Filter, Image, Mode, ALL_CORNERS};
 use lp_py::{Dict, Value};
 
 use crate::piece::{Failed, Piece, Result};
-use crate::renderer::{Drawn, Renderer, MOST_PIXELS, UNREAD};
+use crate::renderer::{Drawn, Renderer, MOST_PIXELS, NO_LOCAL_ZONE, NO_TIMESTAMP};
 use crate::shapes::SUPERSAMPLE;
 use crate::widget;
 
@@ -253,18 +253,20 @@ fn pattern_parts(pattern: &str) -> Result<Vec<String>> {
     Ok(parts)
 }
 
-/// What finding a slideshow's pictures comes to where it finds none: Python's error, or what
-/// Rust does not read yet.
+/// What finding a slideshow's pictures comes to where it finds none: the widget's failure, or
+/// why it is left out.
 type Found<T> = std::result::Result<T, Drawn>;
 
 /// A part's match of a name: fnmatch's. On Windows pathlib matches without case
 /// (re.IGNORECASE): as lower() takes it where both are ASCII and the part has no class of
-/// characters; Rust says it does not match others there yet.
+/// characters; a slideshow with others is left out there.
 fn part_matches(name: &str, part: &str) -> Found<bool> {
     let matched = if cfg!(windows) {
         if !(name.is_ascii() && part.is_ascii() && !part.contains('[')) {
-            return Err(Drawn::Unported(
-                "slideshow patterns of other than ASCII on Windows".into(),
+            return Err(Drawn::LeftOut(
+                "on Windows its slideshow's patterns and the names they meet must be plain ASCII, \
+                 without a class of characters"
+                    .into(),
             ));
         }
         lp_py::fnmatch::fnmatchcase(&name.to_ascii_lowercase(), &part.to_ascii_lowercase())
@@ -274,10 +276,9 @@ fn part_matches(name: &str, part: &str) -> Found<bool> {
     matched.map_err(|e| Drawn::Failed(Failed(e.0)))
 }
 
-/// What Rust does not read of a folder yet: a name that is no Unicode (Python's are its
-/// surrogates).
+/// A slideshow's folder that holds a name that is no Unicode: it is left out.
 fn not_unicode() -> Drawn {
-    Drawn::Unported("folders of names that are no Unicode".into())
+    Drawn::LeftOut("its slideshow's folder holds a name that is not Unicode".into())
 }
 
 /// The folders below `path`, itself the first (Path.walk's, top down: no folder a link leads
@@ -363,7 +364,7 @@ pub enum Read {
     Still,
     /// its finish failed (Python's raises)
     Failed(Failed),
-    /// what Pillow raises reading it (or that Rust cannot say: Raised::Unported)
+    /// what Pillow raises reading it (Raised::Unported: a file the decoder does not read)
     Raised(lp_decode::Error),
 }
 
@@ -465,7 +466,7 @@ pub fn read_animation(data: &[u8], finish: &dyn Fn(&Image) -> Result<Image>) -> 
 }
 
 /// moving.read_animation of a file's bytes, the frames as they are: how many it keeps (None
-/// for a still), or what Pillow raises (Raised::Unported where Rust cannot say).
+/// for a still), or what Pillow raises (Raised::Unported for a finish that failed).
 pub fn animation_read(data: &[u8]) -> std::result::Result<Option<usize>, lp_decode::Error> {
     match read_animation(data, &|image| Ok(image.clone())) {
         Read::Frames(animation) => Ok(Some(animation.frames.len())),
@@ -539,7 +540,7 @@ impl Renderer {
     }
 
     /// The pictures of each image widget's slideshow as _slides finds them, by widget id; where
-    /// it finds none, ("error", Python's error) or ("unported", what Rust does not read yet).
+    /// it finds none, ("error", why the widget fails) or ("left_out", why it is left out).
     #[allow(clippy::type_complexity)]
     pub fn image_slides(
         &mut self,
@@ -559,7 +560,7 @@ impl Renderer {
                 let id = widget::text(w, "id").to_string();
                 let found = self.slides(w).map_err(|drawn| match drawn {
                     Drawn::Failed(e) => ("error", e.0),
-                    Drawn::Unported(what) => ("unported", what),
+                    Drawn::LeftOut(why) => ("left_out", why),
                     Drawn::Piece(_) | Drawn::Nothing => ("error", "no list".into()),
                 });
                 (id, found)
@@ -568,9 +569,9 @@ impl Renderer {
     }
 
     /// _moving: whether a slideshow's picture moves (a video, a picture of more than one
-    /// frame: Image.open's n_frames), kept; one that is not there, outside the theme, or one
-    /// Pillow fails at with an OSError or a ValueError does not. What else Pillow raises fails
-    /// the widget; of one Rust cannot say Pillow's answer to: UNREAD.
+    /// frame: Image.open's n_frames), kept; one that is not there, outside the theme, one
+    /// Pillow fails at with an OSError or a ValueError, or of a kind the decoder does not read
+    /// does not. What else Pillow raises fails the widget.
     fn moves(&mut self, rel: &str) -> Found<bool> {
         if let Some(&found) = self.moves.get(rel) {
             return Ok(found);
@@ -585,10 +586,7 @@ impl Renderer {
             if let Some(data) = data {
                 found = match lp_decode::n_frames(&data) {
                     Ok(count) => count > 1,
-                    Err(e) if passed_over(&e) => false,
-                    Err(e) if e.raised == lp_decode::Raised::Unported => {
-                        return Err(Drawn::Unported(UNREAD.into()));
-                    }
+                    Err(e) if passed_over(&e) || e.raised == lp_decode::Raised::Unported => false,
                     Err(e) => return Err(Drawn::Failed(Failed(e.msg))),
                 };
             }
@@ -630,10 +628,9 @@ impl Renderer {
                 {
                     Ok(pictures[0].clone())
                 }
-                None => Err(Drawn::Unported(
-                    "pictures at the edges of the years without the computer's own time zone"
-                        .into(),
-                )),
+                None => Err(Drawn::LeftOut(format!(
+                    "{NO_LOCAL_ZONE}, and the frame's time is at the edge of the years"
+                ))),
             };
         }
         let mut moving = false;
@@ -648,14 +645,10 @@ impl Renderer {
             return self.slide_moving(w, pictures, seconds);
         }
         let Some(local) = lp_py::zones::local() else {
-            return Err(Drawn::Unported(
-                "slideshows without the computer's own time zone".into(),
-            ));
+            return Err(Drawn::LeftOut(NO_LOCAL_ZONE.into()));
         };
         let Some(stamp) = lp_py::zones::timestamp(local, &self.now(), self.fold()) else {
-            return Err(Drawn::Unported(
-                "a slideshow at a time that Python fails at".into(),
-            ));
+            return Err(Drawn::LeftOut(NO_TIMESTAMP.into()));
         };
         let turn = py_floordiv(stamp, seconds) as i128;
         Ok(pictures[turn.rem_euclid(pictures.len() as i128) as usize].clone())
@@ -734,7 +727,7 @@ impl Renderer {
     }
 
     /// _asset_image: the theme's picture `rel` fitted to w x h (0: as it is), kept (one that is
-    /// not there too); None where it cannot be read (warned); one Rust does not read: UNREAD.
+    /// not there too); None where it cannot be read (warned).
     fn asset_image(
         &self,
         rel: &str,
@@ -747,7 +740,7 @@ impl Renderer {
         if let Some(found) = self.pictures.borrow_mut().get(&key) {
             return Ok(found);
         }
-        let mut image = self.read_picture(rel).map_err(Drawn::from)?;
+        let mut image = self.read_picture(rel).map_err(Drawn::Failed)?;
         if let Some(read) = &image {
             if w > 0 && h > 0 {
                 let (fw, fh) = sized(w, h).map_err(Drawn::Failed)?;
@@ -763,7 +756,8 @@ impl Renderer {
     }
 
     /// _animation: the frames of an animated picture (GIF, WebP, PNG) as the widget shows
-    /// them, kept; None for a still picture or one that cannot be read (drawn as a still).
+    /// them, kept; None for a still picture or one that cannot be read (drawn as a still, which
+    /// says so).
     fn animation_of(&mut self, w: &Dict, rel: &str) -> Found<Option<Rc<Animation>>> {
         let Some(root) = self.theme.root.clone() else {
             return Ok(None);
@@ -804,9 +798,8 @@ impl Renderer {
         let found = match data.map(|data| read_animation(&data, &finish)) {
             Some(Read::Frames(animation)) => Some(Rc::new(animation)),
             Some(Read::Failed(e)) => return Err(Drawn::Failed(e)),
-            Some(Read::Raised(e)) if passed_over(&e) => None,
-            Some(Read::Raised(e)) if e.raised == lp_decode::Raised::Unported => {
-                return Err(Drawn::Unported(UNREAD.into()));
+            Some(Read::Raised(e)) if passed_over(&e) || e.raised == lp_decode::Raised::Unported => {
+                None
             }
             Some(Read::Raised(e)) => return Err(Drawn::Failed(Failed(e.msg))),
             Some(Read::Still) | None => None,

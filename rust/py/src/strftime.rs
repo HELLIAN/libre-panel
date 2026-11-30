@@ -6,18 +6,19 @@
 //! `#` alone, and for anything else Python raises ValueError("Invalid format string"), as it
 //! does for %y and %#y before the year 1900 there, before the CRT is asked.
 //!
-//! Not written here yet: the years before 1000 (Python's own answer for them differs between
-//! its releases: some pad the year to four digits on Linux), %s (the seconds since 1970 in the
-//! computer's time zone) and, on Windows, %#z and %#Z (the computer's zone).
+//! Not written: the years before 1000 (Python's own answer for them differs between its
+//! releases: some pad the year to four digits on Linux), %s (the seconds since 1970 in the
+//! computer's time zone) and, on Windows, %#z and %#Z (the computer's zone). A widget that
+//! asks for one is left out of the frame, warned.
 
 use crate::datetime::DateTime;
 
-/// Why a code is not written: Python raises ValueError with this message, or Rust does not
-/// write it yet.
+/// Why a code is not written: Python raises ValueError with this message, or it is one not
+/// written here (why, in plain words).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refused {
     ValueError(String),
-    Unported(&'static str),
+    Unsupported(&'static str),
 }
 
 pub type Result<T> = std::result::Result<T, Refused>;
@@ -70,7 +71,7 @@ pub fn strftime(token: &str, at: &DateTime) -> Result<String> {
 /// Years before 1000 are not written here yet (see the module's note).
 fn four_digits(year: i64) -> Result<String> {
     if year < 1000 {
-        return Err(Refused::Unported("years before 1000 in a date"));
+        return Err(Refused::Unsupported("its date is in a year before 1000"));
     }
     Ok(year.to_string())
 }
@@ -213,8 +214,8 @@ fn c_library(flag: Option<char>, code: char, token: &str, at: &DateTime) -> Resu
         // (the time zone of a naive datetime: tm_isdst is -1, tm_zone none)
         'z' | 'Z' => String::new(),
         's' => {
-            return Err(Refused::Unported(
-                "%s (the seconds since 1970 in the computer's zone)",
+            return Err(Refused::Unsupported(
+                "its format's %s (seconds since 1970, the computer's zone) is not written",
             ))
         }
         // a code glibc does not know (E and O at the end among them): as it stands
@@ -313,7 +314,11 @@ fn expand(code: char, alternate: bool, at: &DateTime) -> Result<Option<String>> 
         'T' => format!("{}:{}:{}", part('H')?, part('M')?, part('S')?),
         'r' => format!("{}:{}:{} {}", part('I')?, part('M')?, part('S')?, ampm(at)),
         // (the computer's zone: tm_isdst is -1, which the CRT takes for summer time)
-        'z' | 'Z' => return Err(Refused::Unported("%#z and %#Z (the computer's zone)")),
+        'z' | 'Z' => {
+            return Err(Refused::Unsupported(
+                "its format's %#z and %#Z (the computer's zone) are not written on Windows",
+            ))
+        }
         _ => return Ok(None),
     };
     Ok(Some(text))
@@ -411,10 +416,10 @@ mod tests {
         ] {
             assert_eq!(strftime(code, &t), Ok(want.to_string()), "{code}");
         }
-        assert!(matches!(strftime("%s", &t), Err(Refused::Unported(_))));
+        assert!(matches!(strftime("%s", &t), Err(Refused::Unsupported(_))));
         assert!(matches!(
             strftime("%Y", &at(999, 1, 1, 0, 0, 0)),
-            Err(Refused::Unported(_))
+            Err(Refused::Unsupported(_))
         ));
     }
 }

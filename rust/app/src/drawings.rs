@@ -51,13 +51,7 @@ impl Why for lp_render::Failed {
     }
 }
 
-impl Why for lp_render::Unported {
-    fn why(self) -> String {
-        self.0
-    }
-}
-
-impl Why for lp_render::overlays::Unported {
+impl Why for lp_render::NoFrame {
     fn why(self) -> String {
         self.0
     }
@@ -308,12 +302,10 @@ fn with_notice(
     let Some((_name, toast)) = probes(look).swap_remove(kind) else {
         return Ok(None);
     };
-    let mut layer = ToastLayer::new(renderer).map_err(undrawn)?;
+    let mut layer = ToastLayer::new(renderer);
     layer.add([Rc::new(toast)]);
-    layer.advance(0.0, false).map_err(undrawn)?;
-    let drawn = layer
-        .draw(&frame, NOTICE_AGE_S, false, renderer)
-        .map_err(undrawn)?;
+    layer.advance(0.0, false);
+    let drawn = layer.draw(&frame, NOTICE_AGE_S, false, renderer);
     Ok(Some(drawn.unwrap_or(frame)))
 }
 

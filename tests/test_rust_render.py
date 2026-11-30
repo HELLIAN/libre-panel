@@ -421,12 +421,23 @@ def _steps_drawn(frames: list[dict[str, Any]]) -> int:
 
 # what Rust does not draw where it does not know the computer's zone (a TZ the C library reads
 # by rules of its own: test_without_the_computer_s_zone_rust_leaves_out_what_needs_it)
-ZONE_NEEDED = ("another place's time without the computer's own time zone",
-               "the earth without the computer's own time zone",
-               "slideshows without the computer's own time zone")  # fmt: skip
-# (what the frames here may leave out: the slideshow patterns Rust does not match without case
-# yet, on Windows; none elsewhere)
-NOT_HERE = ("slideshow patterns of other than ASCII on Windows",) if sys.platform == "win32" else ()
+ZONE_NEEDED = ("the computer's own time zone is not known",)
+# (what the frames here may leave out of a frame: a slideshow whose patterns are not matched
+# without case on Windows; nothing elsewhere)
+NOT_HERE = (
+    ("on Windows its slideshow's patterns and the names they meet must be plain ASCII, without"
+     " a class of characters",) if sys.platform == "win32" else ()
+)  # fmt: skip
+
+
+# (why a widget with a whole number a float does not hold exactly is left out)
+INEXACT = "one of its numbers is a whole number too large to be counted with exactly (above 2^53)"
+
+
+def _left_out(got: dict[str, Any]) -> list[str]:
+    """Why each widget left out of a frame was left out, as its warnings say."""
+    return [said.split(" is not drawn: ", 1)[1] for said in got.get("warnings", [])
+            if said.startswith("widget ") and " is not drawn: " in said]  # fmt: skip
 
 
 def _compare_frames(
@@ -443,15 +454,16 @@ def _compare_frames(
     left_out: list[tuple[int, str]] | None = None,
     files: Any = None,
     fans_of: Any = None,
+    said: list[tuple[int, list[str]]] | None = None,
 ) -> int:
     """Frames of `count` random themes (of what `make` makes) as Rust draws them, each with its
-    boxes: lp-check's answers, which are checked against what the Python app drew (golden.py);
-    how many were drawn. Rust may leave out those it says are `undefined`: where what Python
-    drew was left to the processor. Each in one of `looks` (the person's look of the symbols
-    and the moon), where there are any; each at a time `when` tells, where it is given; your
-    place where `place_of` gives one. What Rust does not draw here (NOT_HERE) it may leave out
-    too; each it left out and why, in `left_out` where it is given. The theme's own files where
-    `files` makes them; what the person chose for the fans where `fans_of` gives it."""
+    boxes: lp-check's answers, which are checked against those kept (golden.py); how many were
+    drawn. A frame may leave out a widget for a reason in `undefined` (where it is given) or
+    NOT_HERE, warned; each such widget's frame and why, in `left_out` where it is given. Each
+    in one of `looks` (the person's look of the symbols and the moon), where there are any;
+    each at a time `when` tells, where it is given; your place where `place_of` gives one. The
+    theme's own files where `files` makes them; what the person chose for the fans where
+    `fans_of` gives it. Each drawn frame's warnings in `said`, where it is given."""
     rng = random.Random(seed)
     cases = []
     for n in range(count):
@@ -477,16 +489,18 @@ def _compare_frames(
                    "language": language, "locale": str(i18n.LOCALE_DIR)}])  # fmt: skip
     drawn = 0
     for n, got in enumerate(ours["frames"]):
-        if "error" in got:  # (a theme Python refused: so does Rust)
+        if "error" in got:  # (a theme refused)
             continue
-        if got.get("unported") in undefined + NOT_HERE:
-            if left_out is not None:
-                left_out.append((n, got["unported"]))
-            continue
-        if "unported" in got:  # (a frame Python failed at: Rust makes none)
+        if "unported" in got:  # (a frame that failed: none is made)
             continue
         assert "sha256" in got, (n, got)
         drawn += 1
+        if said is not None:
+            said.append((n, got["warnings"]))
+        for why in _left_out(got):
+            assert not undefined or why in undefined + NOT_HERE, (n, why)
+            if left_out is not None:
+                left_out.append((n, why))
     return drawn
 
 
@@ -569,24 +583,39 @@ def test_frames_with_the_grid_look_as_python_draws_them(tmp_path: Path) -> None:
     assert len(cases) > 40
 
 
-def test_frames_beyond_their_widgets_are_not_drawn_here_yet(tmp_path: Path) -> None:
-    # (a screen no plugin draws: Rust says it does not draw it, rather than a frame without it)
+def _copied(folder: Path, to: Path, data: dict[str, Any]) -> None:
+    """The theme of `folder` (its files) in the folder `to`, its theme.json `data`."""
+    to.mkdir()
+    for each in folder.iterdir():
+        if each.is_file():
+            (to / each.name).write_bytes(each.read_bytes())
+    (to / "theme.json").write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_a_screen_no_plugin_draws_leaves_the_widgets_drawn_and_says_so(tmp_path: Path) -> None:
+    # (a screen while no plugins are loaded: the frame of its widgets, as the theme without the
+    # screen draws it, and a warning that names the screen)
     rng = random.Random(0xB3D)
-    cases, wanted = [], []
+    cases, names = [], []
     for n in range(30):
         folder = tmp_path / f"t{n}"
         data = _frame_theme(rng, folder, _text)
-        beyond = "screens"
-        data["screen"] = {"name": rng.choice(["earth", "no-such-screen"])}
-        (folder / "theme.json").write_text(json.dumps(data), encoding="utf-8")
-        if golden.told("refused"):
-            continue  # (one Python refused: the frame tests have those)
         given, _ = _frame_snapshot(rng)
         cases.append({"folder": str(folder), "snapshot": given, "dither": False})
-        wanted.append(beyond)
+        names.append(rng.choice(["earth", "no-such-screen"]))
+        data["screen"] = {"name": names[-1]}
+        _copied(folder, tmp_path / f"s{n}", data)
+        cases.append({"folder": str(tmp_path / f"s{n}"), "snapshot": given, "dither": False})
     [ours] = run([{"op": "render_frame", "frames": cases, "fonts_dir": str(fonts.FONT_DIR)}])
-    assert [got.get("unported", got) for got in ours["frames"]] == wanted
-    assert len(wanted) > 20
+    frames = ours["frames"]
+    for n, name in enumerate(names):
+        plain, screen = frames[2 * n], frames[2 * n + 1]
+        if "error" in plain:  # (a theme refused: the frame tests have those)
+            continue
+        assert screen["sha256"] == plain["sha256"], (n, plain, screen)
+        said = f"screen {name!r} is not drawn: no plugins are loaded"
+        assert screen["warnings"] == [*plain["warnings"], said], (n, screen["warnings"])
+    assert len(names) > 20
 
 
 def test_frames_of_cards_with_glow_and_shadow_within_a_level(tmp_path: Path) -> None:
@@ -1094,22 +1123,20 @@ def test_without_the_computer_s_zone_rust_leaves_out_what_needs_it(
 ) -> None:
     # (where Rust does not know the computer's zone (a TZ the C library reads by a leniency of
     # its own, more digits than POSIX's): a globe, another place's time and a slideshow by the
-    # clock Rust says it does not draw, never a frame otherwise than Python's; the computer's
-    # own time, a zone of no such name and a slideshow of one picture it draws)
+    # clock are left out of the frame, warned, never drawn otherwise than Python's; the
+    # computer's own time, a zone of no such name and a slideshow of one picture are drawn)
     monkeypatch.setenv("TZ", "CET-001")
     time.tzset()
     left_out: list[tuple[int, str]] = []
     try:
         drawn = _compare_frames(tmp_path, 0x2E9, 80, _zoned_or_earth, _clock_snapshot,
-                                undefined=(*ZONE_NEEDED, UNREAD), left_out=left_out,
+                                undefined=ZONE_NEEDED, left_out=left_out,
                                 files=_theme_files)  # fmt: skip
     finally:
         monkeypatch.undo()
         time.tzset()
-    reasons = {why for _, why in left_out}
-    assert set(ZONE_NEEDED) <= reasons <= {*ZONE_NEEDED, *NOT_HERE, UNREAD}, left_out
-    assert all(why != UNREAD or _unread_in(tmp_path / f"t{n}") for n, why in left_out)
-    assert drawn > 10 and len(left_out) > 30, (drawn, len(left_out))
+    assert set(ZONE_NEEDED) == {why for _, why in left_out}, left_out
+    assert drawn > 60 and len(left_out) > 60, (drawn, len(left_out))
 
 
 # (the sides of a clock face's box: none, less than the least face, odd and even, about where
@@ -1442,24 +1469,30 @@ def test_frames_of_gauges_with_glow_within_a_level(tmp_path: Path) -> None:
     assert drawn > 40
 
 
-def test_numbers_a_float_does_not_hold_are_not_drawn_here_yet(tmp_path: Path) -> None:
-    # (Python counts with an int of more than 53 bits exactly, where a float rounds it: Rust
-    # says it does not draw such a ring or bar yet, rather than one a step off)
+def test_a_widget_with_a_number_a_float_does_not_hold_is_left_out_of_its_frame(
+    tmp_path: Path,
+) -> None:
+    # (a whole number of more than 53 bits, which a float would round: such a ring or bar is
+    # not drawn, the frame is the one of the theme without it, and a warning says which)
     rng = random.Random(0xF10A7)
-    cases = []
+    cases, ids = [], []
     for n, (make, key) in enumerate([(_gauge, "max"), (_gauge, "start_angle"), (_bar, "min"),
                                      (_gauge, "end_angle"), (_bar, "max")]):  # fmt: skip
-        folder = tmp_path / f"t{n}"
-        data = _frame_theme(rng, folder, _card_or_text)
+        data = _frame_theme(rng, tmp_path / f"w{n}", _card_or_text)
+        given, _ = _bar_snapshot(rng)
+        cases.append({"folder": str(tmp_path / f"w{n}"), "snapshot": given, "dither": False})
         widget = make(rng, 99, (64, 48))
         widget[key] = 2**53 + 1
+        ids.append(widget["id"])
         data["widgets"].append(widget)
-        (folder / "theme.json").write_text(json.dumps(data), encoding="utf-8")
-        given, _ = _bar_snapshot(rng)
-        cases.append({"folder": str(folder), "snapshot": given, "dither": False})
+        _copied(tmp_path / f"w{n}", tmp_path / f"t{n}", data)
+        cases.append({"folder": str(tmp_path / f"t{n}"), "snapshot": given, "dither": False})
     [ours] = run([{"op": "render_frame", "frames": cases, "fonts_dir": str(fonts.FONT_DIR)}])
-    unported = "numbers a float does not hold as they are"
-    assert [got.get("unported") for got in ours["frames"]] == [unported] * 5
+    for n, wid in enumerate(ids):
+        without, got = ours["frames"][2 * n : 2 * n + 2]
+        assert got["sha256"] == without["sha256"], (n, without, got)
+        assert wid not in got["boxes"], (n, got["boxes"])
+        assert got["warnings"] == [*without["warnings"], f"widget {wid!r} is not drawn: {INEXACT}"]
 
 
 def _calendar(rng: random.Random, i: int, size: tuple[int, int]) -> dict[str, Any]:
@@ -1647,7 +1680,7 @@ def test_the_app_s_own_themes_as_python_draws_them(tmp_path: Path) -> None:
                    "language": "en", "locale": str(i18n.LOCALE_DIR)}])  # fmt: skip
     assert all("error" not in got for got in ours["frames"])
     drawn = [f.name for f, got in zip(folders, ours["frames"], strict=True)
-             if "unported" not in got]  # fmt: skip
+             if "unported" not in got and not _left_out(got)]  # fmt: skip
     assert len(folders) > 90
     # (Windows' least from before Rust knew the computer's zone there, when Terra's waited)
     assert len(drawn) >= (93 if sys.platform == "win32" else 99), drawn
@@ -1807,8 +1840,9 @@ def test_each_finish_as_python_draws_it(tmp_path: Path) -> None:
         if finish == "lit" and (finish, kind) in OWN_FINISHES:
             cases[-1]["bytes"] = True
     [ours] = run([{"op": "render_frame", "frames": cases, "fonts_dir": str(fonts.FONT_DIR)}])
-    wrong = [(pair, frame["unported"]) for pair, frame in zip(pairs, ours["frames"], strict=True)
-             if "unported" in frame]  # fmt: skip
+    wrong = [(pair, frame.get("unported") or _left_out(frame))
+             for pair, frame in zip(pairs, ours["frames"], strict=True)
+             if "unported" in frame or _left_out(frame)]  # fmt: skip
     refused = [frame["error"] for frame in ours["frames"] if "error" in frame]
     assert not refused, refused
     assert not wrong, wrong
@@ -2244,7 +2278,8 @@ THEME_OUTSIDE = ["../outside.png", "/etc/hostname", "pics/../../outside.png"]
 # does: without them, saying why)
 THEME_UNREAD = ["bad/broken.png", "bad/notes.txt", "bad/half.png", "anim/cut.gif"]
 THEME_UNKNOWN = ["bad/broken.png", "bad/notes.txt"]
-UNREAD = "pictures Rust does not read"
+# (what a picture of a kind the decoder does not read is warned of: it is not drawn)
+UNREAD = "could not be loaded (cannot identify image file)"
 # (how long a frame says it shows, in ms: none, less than the least, a few hundredths, more)
 FRAME_MS = [0, 5, 19, 20, 30, 40, 100, 250, 1000]
 
@@ -2349,12 +2384,14 @@ def test_frames_of_the_theme_s_pictures_as_python_draws_them(tmp_path: Path) -> 
     # (a picture of the theme's folder, upright as its EXIF says, in RGBA, fitted into the
     # widget's box with LANCZOS (or as it is), blurred, its corners rounded; an animated one's
     # first frame, finished so; a clear piece of the widget's size for one that is not there,
-    # a folder or outside the theme; one Rust does not read it says it does not draw)
+    # a folder or outside the theme, or of a kind the decoder does not read, warned)
     left: list[tuple[int, str]] = []
+    said: list[tuple[int, list[str]]] = []
     drawn = _compare_frames(tmp_path, 0x7E1A, 160, _theme_picture_or_more, _image_snapshot,
-                            undefined=(UNREAD,), left_out=left, files=_theme_files)  # fmt: skip
-    assert all(why == UNREAD and _unread_in(tmp_path / f"t{n}") for n, why in left), left
-    assert drawn > 90 and len(left) > 10, (drawn, len(left))
+                            left_out=left, files=_theme_files, said=said)  # fmt: skip
+    unread = [n for n, warnings in said if any(UNREAD in w for w in warnings)]
+    assert all(_unread_in(tmp_path / f"t{n}") for n in unread), unread
+    assert drawn > 130 and len(unread) > 10 and not left, (drawn, len(unread), left)
 
 
 # (slideshow lines: names, a source's, patterns of a folder's still pictures (by suffix, any
@@ -2399,12 +2436,15 @@ def _slide_moment(rng: random.Random) -> tuple[dict[str, Any], Snapshot]:
 def test_slideshows_of_still_pictures_as_python_shows_them(tmp_path: Path) -> None:
     # (still pictures take turns by the clock, `seconds` each: the frame's time as a timestamp
     # of the computer's zone, floor-divided as floats are; a folder's pictures as pathlib's glob
-    # finds them, sorted; one picture alone shows; of a slideshow with a file Rust does not
-    # read, Rust says it does not draw it)
+    # finds them, sorted; one picture alone shows; a file of a kind the decoder does not read
+    # shows nothing, warned, while it is on show)
     left: list[tuple[int, str]] = []
+    said: list[tuple[int, list[str]]] = []
     drawn = _compare_frames(tmp_path, 0x511D, 160, _slideshow_or_more, _slide_moment,
-                            undefined=(UNREAD,), left_out=left, files=_theme_files)  # fmt: skip
-    assert all(why in NOT_HERE or _unread_in(tmp_path / f"t{n}") for n, why in left), left
+                            left_out=left, files=_theme_files, said=said)  # fmt: skip
+    assert all(why in NOT_HERE for _, why in left), left
+    unread = [n for n, warnings in said if any(UNREAD in w for w in warnings)]
+    assert all(_unread_in(tmp_path / f"t{n}") for n in unread), unread
     # (on Windows fewer: the patterns Rust does not match without case yet, and its least from
     # before Rust knew the computer's zone there, when slideshows of one picture alone were drawn)
     assert drawn > (8 if sys.platform == "win32" else 85), drawn
@@ -2550,9 +2590,10 @@ def test_slideshow_pictures_as_python_finds_them(tmp_path: Path) -> None:
     for n, got in enumerate(ours):
         for key, mine in got["slides"].items():
             if isinstance(mine, dict) and "unported" in mine:
-                # (Rust does not read such names yet, nor match without case on Windows all
+                # (left out: such names are not read, nor matched without case on Windows all
                 # that pathlib matches)
-                odd = n == 5 and mine["unported"] == "folders of names that are no Unicode"
+                no_unicode = "its slideshow's folder holds a name that is not Unicode"
+                odd = n == 5 and mine["unported"] == no_unicode
                 assert odd or mine["unported"] in NOT_HERE, (n, key, mine)
                 refused += 1
                 continue
@@ -2568,10 +2609,11 @@ def test_a_picture_where_the_frame_s_time_has_no_timestamp_as_python_shows_it(
     # (a picture alone still takes the frame's timestamp: at the edges of the years 1 and 9999,
     # where the computer's zone moves it past them, Python fails at it and leaves the widget
     # out, as Rust does; where Rust does not know the zone (a TZ the C library reads by a
-    # leniency of its own), it says it does not draw a picture there, and draws it in the years
+    # leniency of its own), the picture is left out there, warned, and drawn in the years
     # between)
     rng = random.Random(0x7E1F)
-    edge = "pictures at the edges of the years without the computer's own time zone"
+    edge = ("the computer's own time zone is not known, and the frame's time is at the edge of"
+            " the years")  # fmt: skip
     moments = [datetime(1, 1, 1), datetime(1, 1, 1, 12), datetime(1, 1, 2, 23, 59, 59),
                datetime(9999, 12, 31, 23, 59, 59), datetime(9999, 12, 31, 3),
                datetime(9998, 12, 30), datetime(2026, 11, 8, 12)]  # fmt: skip
@@ -2594,11 +2636,11 @@ def test_a_picture_where_the_frame_s_time_has_no_timestamp_as_python_shows_it(
             cases.append({"folder": str(folder), "snapshot": given, "dither": False})
         [ours] = run([{"op": "render_frame", "frames": cases, "fonts_dir": str(fonts.FONT_DIR)}])
         for n, got in enumerate(ours["frames"]):
-            if got.get("unported") == edge:
+            assert "sha256" in got, (tz, n, got)
+            if _left_out(got) == [edge]:
                 assert tz == "CET-001" and moments[n // len(looks)].year in (1, 9999), n
                 refused += 1
                 continue
-            assert "sha256" in got, (tz, n, got)
             drawn += 1
     assert drawn > 90 and refused == 5 * len(looks), (drawn, refused)
 
@@ -2613,7 +2655,7 @@ def test_videos_and_pictures_rust_does_not_draw_yet(tmp_path: Path) -> None:
     # one's), it draws, and a picture cut short (the widget's, a slideshow's, the
     # background's), one named with a NUL, one not there, an animation cut short whose first
     # frame is whole as Python does: without them where it goes on, the widget failed where it
-    # fails it, saying why)
+    # fails it, saying why; a file of a kind the decoder does not read shows nothing, warned)
     from PIL import Image
 
     rng = random.Random(0x7E1D)
@@ -2626,7 +2668,8 @@ def test_videos_and_pictures_rust_does_not_draw_yet(tmp_path: Path) -> None:
              ({"src": "anim/run.gif"}, None), ({"src": "", "slides": "anim/spin.webp"}, None),
              ({"src": "", "slides": "pics/*.gif"}, None), ({"src": "bad/half.png"}, None),
              ({"src": "anim/cut.gif"}, None), ({"src": "bad/notes.txt"}, UNREAD),
-             ({"src": "pics/a.png", "slides": "bad/broken.png", "seconds": 1, "_at": 2e9}, UNREAD),
+             # (the turn of pics/a.png: the other is not read while it waits)
+             ({"src": "pics/a.png", "slides": "bad/broken.png", "seconds": 1, "_at": 2e9}, None),
              ({"src": "", "slides": "pics/a\u0000.jpg"}, None),
              ({"src": "pics/a.png", "_ground": "bad/half.png"}, None),
              ({"src": "anim/cut.gif", "_cut": True}, None),
@@ -2665,7 +2708,7 @@ def test_videos_and_pictures_rust_does_not_draw_yet(tmp_path: Path) -> None:
             assert "sha256" in got and no_ffmpeg in got["warnings"], (n, got)
             continue
         if why is not None:
-            assert got.get("unported") == why, (n, got)
+            assert "sha256" in got and any(why in w for w in got["warnings"]), (n, got)
             continue
         assert "sha256" in got, (n, got)
 
@@ -2727,8 +2770,7 @@ def test_frames_of_pictures_pillow_fails_at_as_python_draws_them(tmp_path: Path)
     # background. Where Python goes on (an OSError reading a picture; a ValueError too reading
     # an animation or whether one moves), Rust goes on, saying the same; where it fails the
     # widget, Rust fails it, saying the same; where the background fails the renderer, Rust's
-    # is not made either. Of a file of none of its kinds Rust cannot say: it leaves those
-    # frames to Python)
+    # is not made either. A file of none of its kinds is warned of as one that cannot be read)
     from test_rust_decode import _pictures_to_break
 
     rng = random.Random(0xB20D)
@@ -2741,22 +2783,20 @@ def test_frames_of_pictures_pillow_fails_at_as_python_draws_them(tmp_path: Path)
         dither = rng.random() < 0.3
         cases.append({"folder": str(folder), "snapshot": given, "dither": dither, "now": 1000.0})
     [ours] = run([{"op": "render_frame", "frames": cases, "fonts_dir": str(fonts.FONT_DIR)}])
-    seen = {"drawn": 0, "not made": 0, "left": 0, "went on": 0, "failed": 0}
+    seen = {"drawn": 0, "not made": 0, "unread": 0, "went on": 0, "failed": 0}
     for n, got in enumerate(ours["frames"]):
         if "error" in got:  # (the background failed the renderer)
             seen["not made"] += 1
             continue
-        if got.get("unported") == UNREAD and unknown[n]:
-            seen["left"] += 1
-            continue
-        if "unported" in got:  # (a frame Python failed at: Rust makes none)
-            continue
         assert "sha256" in got, (n, got)
         seen["drawn"] += 1
+        unread = any(UNREAD in w for w in got["warnings"])
+        assert not unread or unknown[n], (n, got["warnings"])
+        seen["unread"] += unread
         seen["went on"] += any("could not be loaded" in w for w in got["warnings"])
         seen["failed"] += any(" failed: " in w for w in got["warnings"])
-    assert seen["drawn"] > 120 and seen["went on"] > 50 and seen["failed"] > 10, seen
-    assert seen["not made"] >= 2 and seen["left"] < 40, seen
+    assert seen["drawn"] > 150 and seen["went on"] > 70 and seen["failed"] > 10, seen
+    assert seen["not made"] >= 2 and seen["unread"] > 5, seen
 
 
 def test_frames_of_animations_pillow_fails_at_after_their_first_frame(tmp_path: Path) -> None:
@@ -3192,11 +3232,12 @@ def test_graphs_through_points_that_are_no_numbers(tmp_path: Path) -> None:
     # (values near a float's largest: a range of no finite span. On a log scale every point is
     # NaN: smoothed, the points stay between the rows; a fill's fade fails on them, as does a
     # range in whole steps, as Python's widget does; drawn as they are, Pillow's C turns them
-    # into ints as the processor does (the least int on x86, 0 on ARM): Rust leaves those out.
-    # A NaN end dot fails Python's frame. Linear and square-root scales lay them at the bottom)
+    # into ints as the processor does (the least int on x86, 0 on ARM): such a graph is left
+    # out, warned. A NaN end dot is not laid, warned. Linear and square-root scales lay them at
+    # the bottom)
     rng = random.Random(0x4A4)
-    undefined = "graphs through points that are no numbers (a log scale of no finite span)"
-    dot = "a graph's end dot: a number came to NaN where a whole number is needed"
+    undefined = "widget 'nan' is not drawn: " + GRAPH_UNDEFINED[0]
+    dot = "widget 'nan' failed: its end dot: a number came to NaN where a whole number is needed"
     looks: list[tuple[dict[str, Any], str | None]] = [
         ({"scale": "log"}, undefined),
         ({"scale": "log", "smooth": True}, None),
@@ -3227,8 +3268,10 @@ def test_graphs_through_points_that_are_no_numbers(tmp_path: Path) -> None:
         cases.append({"folder": str(folder), "snapshot": given, "dither": False})
     [ours] = run([{"op": "render_frame", "frames": cases, "fonts_dir": str(fonts.FONT_DIR)}])
     for n, (got, (_look, wanted)) in enumerate(zip(ours["frames"], looks, strict=True)):
-        assert got.get("unported") == wanted, (n, got.get("unported"))
-        assert wanted is not None or "sha256" in got, (n, got)
+        assert "sha256" in got, (n, got)
+        nan = [w for w in got["warnings"] if w.startswith("widget 'nan' ")
+               and (" is not drawn: " in w or " end dot: " in w)]  # fmt: skip
+        assert nan == ([] if wanted is None else [wanted]), (n, got["warnings"])
 
 
 def test_frames_of_graphs_as_python_draws_them(tmp_path: Path) -> None:
@@ -3237,7 +3280,7 @@ def test_frames_of_graphs_as_python_draws_them(tmp_path: Path) -> None:
     # dot; flat or lit: its line's halo under it, worked out at a quarter of the size)
     # (a curve through NaN points, as a log scale of no finite span makes them: Pillow's C turns
     # them into ints as the processor does, so Rust leaves it out)
-    undefined = ("graphs through points that are no numbers (a log scale of no finite span)",)
+    undefined = GRAPH_UNDEFINED
     drawn = _compare_frames(tmp_path, 0x6A9, 200, _graph_or_more, _graph_snapshot,
                             undefined=undefined)  # fmt: skip
     assert drawn > 150
@@ -3247,7 +3290,7 @@ def test_frames_of_facet_graphs_as_python_draws_them(tmp_path: Path) -> None:
     # (facet.py's FacetGraph: the line as a bevelled ridge with its band beneath, the halo
     # under it in the rows the curve reaches; a slimmer ridge on a graph wider than 1200 px;
     # mirrored where it hangs from the top; a line where the points do not run left to right)
-    undefined = ("graphs through points that are no numbers (a log scale of no finite span)",)
+    undefined = GRAPH_UNDEFINED
 
     def facet(rng: random.Random, i: int, size: tuple[int, int]) -> dict[str, Any]:
         widget = _graph_or_more(rng, i, size)
@@ -3384,13 +3427,14 @@ def _list_snapshot(rng: random.Random) -> tuple[dict[str, Any], Snapshot]:
     return given, snapshot
 
 
-def test_lists_rust_does_not_draw_yet(tmp_path: Path) -> None:
-    # (ints a float does not hold, rules above NaN)
+def test_lists_that_cannot_be_drawn_are_left_out_warned(tmp_path: Path) -> None:
+    # (ints a float does not hold, rules above NaN: the list is left out, its frame drawn)
     rng = random.Random(0x1157)
     looks: list[tuple[dict[str, Any], str]] = [
-        ({"max": 2**53 + 1}, "numbers a float does not hold as they are"),
-        ({"color_rules": [{"above": math.nan, "color": "#ff0000"}]}, "colour rules above NaN"),
-    ]
+        ({"max": 2**53 + 1}, INEXACT),
+        ({"color_rules": [{"above": math.nan, "color": "#ff0000"}]},
+         "one of its colour rules is above a value that is no number (NaN)"),
+    ]  # fmt: skip
     cases = []
     for n, (look, _why) in enumerate(looks):
         folder = tmp_path / f"t{n}"
@@ -3400,9 +3444,7 @@ def test_lists_rust_does_not_draw_yet(tmp_path: Path) -> None:
         given, _ = _list_snapshot(rng)
         cases.append({"folder": str(folder), "snapshot": given, "dither": False})
     [ours] = run([{"op": "render_frame", "frames": cases, "fonts_dir": str(fonts.FONT_DIR)}])
-    assert [got.get("unported", got.get("error")) for got in ours["frames"]] == [
-        why for _look, why in looks
-    ]
+    assert [_left_out(got) for got in ours["frames"]] == [[why] for _look, why in looks]
 
 
 def _list_sweep_snapshot() -> tuple[dict[str, Any], Snapshot]:
@@ -4194,17 +4236,27 @@ def test_frames_of_moon_modules_as_python_draws_them(tmp_path: Path) -> None:
     assert _drawn(ours["frames"]) > 40
 
 
-def test_moons_too_large_are_not_drawn_here(tmp_path: Path) -> None:
-    # (a moon of more than 4096 px a side, lit at twice that: Rust says it does not draw one)
-    folder = tmp_path / "large"
-    folder.mkdir()
-    data = {"format": THEME_FORMAT, "name": "large", "display": {"width": 64, "height": 48},
-            "widgets": [{"type": "moon", "id": "m", "x": 0, "y": 0, "size": 4097}]}  # fmt: skip
-    (folder / "theme.json").write_text(json.dumps(data), encoding="utf-8")
-    snapshot = {"readings": {"moon.phase": _typed(0.3)}, "images": {}}
-    [ours] = run([{"op": "render_frame", "frames": [{"folder": str(folder), "snapshot": snapshot}],
-                   "fonts_dir": str(fonts.FONT_DIR)}])  # fmt: skip
-    assert ours["frames"][0].get("unported") == "moons larger than 4096 px"
+def test_a_moon_too_large_is_left_out_and_the_rest_of_its_frame_drawn(tmp_path: Path) -> None:
+    # (a moon of more than 4096 px a side, lit at twice that, is not drawn: the frame is the
+    # one of the theme without it, and a warning names it and says why)
+    moon = {"type": "moon", "id": "big", "x": 0, "y": 0, "size": 4097}
+    text = {"type": "text", "id": "t", "x": 2, "y": 2, "text": "CPU 42", "font_size": 14,
+            "color": "#e0e0e0"}  # fmt: skip
+    rect = {"type": "rect", "id": "r", "x": 30, "y": 20, "w": 20, "h": 12, "color": "#3050c0"}
+    cases = []
+    for name, widgets in [("large", [rect, moon, text]), ("without", [rect, text])]:
+        folder = tmp_path / name
+        folder.mkdir()
+        data = {"format": THEME_FORMAT, "name": name, "display": {"width": 64, "height": 48},
+                "widgets": widgets}  # fmt: skip
+        (folder / "theme.json").write_text(json.dumps(data), encoding="utf-8")
+        snapshot = {"readings": {"moon.phase": _typed(0.3)}, "images": {}}
+        cases.append({"folder": str(folder), "snapshot": snapshot})
+    [ours] = run([{"op": "render_frame", "frames": cases, "fonts_dir": str(fonts.FONT_DIR)}])
+    large, without = ours["frames"]
+    assert large["sha256"] == without["sha256"], (large, without)
+    assert set(large["boxes"]) == {"r", "t"}, large["boxes"]
+    assert large["warnings"] == ["widget 'big' is not drawn: the moon is larger than 4096 px"]
 
 
 # -- the earth ---------------------------------------------------------------------------
@@ -5864,9 +5916,10 @@ def test_a_muted_volume_whose_number_glides_past_its_value_as_python_shows_it(
     assert drawn == 46 + 46 + 54 + 60 and moving > 40, (drawn, moving)
 
 
-def test_a_glide_of_more_milliseconds_than_a_float_holds_rust_leaves_out(tmp_path: Path) -> None:
-    # (a glide_ms a float does not hold as it is: Python divides the whole number by 1000, Rust
-    # would round it first; one a float holds glides as in Python)
+def test_a_glide_of_more_milliseconds_than_a_float_holds_is_left_out(tmp_path: Path) -> None:
+    # (a glide_ms a float does not hold as it is: Python divided the whole number by 1000, a
+    # float would round it first: the widget is left out, warned; one a float holds glides as
+    # in Python)
     cases = []
     for n, (kind, ms) in enumerate([(k, ms) for k in ("metric", "bar", "gauge")
                                     for ms in (2**53 + 1, 2**53, 2**52 + 1)]):  # fmt: skip
@@ -5887,10 +5940,12 @@ def test_a_glide_of_more_milliseconds_than_a_float_holds_rust_leaves_out(tmp_pat
         cases.append({"folder": str(folder), "dither": False, "animate": True, "steps": given})
     [ours] = run([{"op": "render_frame", "frames": cases, "fonts_dir": str(fonts.FONT_DIR)}])
     for n, got in enumerate(ours["frames"]):
-        if n % 3 < 2:  # (2**53 + 1 and 2**53: more than 53 bits)
-            assert got["steps"][0]["unported"] == "numbers a float does not hold as they are", n
-            continue
         assert all("sha256" in g for g in got["steps"]), n
+        if n % 3 < 2:  # (2**53 + 1 and 2**53: more than 53 bits)
+            assert [_left_out(g) for g in got["steps"]] == [[INEXACT]] * 3, n
+            assert got["steps"][0]["boxes"] == {}, n
+            continue
+        assert not any(_left_out(g) for g in got["steps"]), n
 
 
 ROLLING_FORMATS = ["%H:%M:%S", "%S", "%M:%S", "%-S", "%I:%M:%S %p", "%H:%M", "%T", "%r", "%c",
@@ -6632,7 +6687,8 @@ def test_a_graph_whose_clock_went_back_is_drawn_not_miles_wide() -> None:
     started = time.monotonic()
     [got] = _moving([case])
     assert "error" not in got, got
-    assert len(got["steps"]) == 2 and not [s for s in got["steps"] if "unported" in s]
+    assert len(got["steps"]) == 2
+    assert not [s for s in got["steps"] if "unported" in s or _left_out(s)]
     for step in got["steps"]:
         assert not [w for w in step.get("warnings", []) if "graph" in w], step["warnings"]
         assert step["size"] == [1920, 480]
@@ -6879,7 +6935,7 @@ def test_the_app_s_own_themes_in_moving_frames_as_python_draws_them(tmp_path: Pa
     frames = _moving(cases)
     assert all("error" not in got for got in frames)
     drawn = [folder.name for folder, got in zip(folders, frames, strict=True)
-             if not any("unported" in g for g in got["steps"])]  # fmt: skip
+             if not any("unported" in g or _left_out(g) for g in got["steps"])]  # fmt: skip
     # (Windows' least from before Rust knew the computer's zone there, when Terra's waited)
     assert len(drawn) >= (93 if sys.platform == "win32" else 99), drawn
 
@@ -6946,7 +7002,7 @@ def _turning(make: Any) -> Callable[[random.Random, int, tuple[int, int]], dict[
     return made
 
 
-GRAPH_UNDEFINED = ("graphs through points that are no numbers (a log scale of no finite span)",)
+GRAPH_UNDEFINED = ("its points are no numbers (a log scale of no finite span)",)
 TURNED_FAMILIES: dict[str, tuple[Any, Any, dict[str, Any]]] = {
     "texts": (_card_or_text, None, {}),
     "metrics": (_metric_or_more, _metric_snapshot, {}),
@@ -6962,8 +7018,8 @@ TURNED_FAMILIES: dict[str, tuple[Any, Any, dict[str, Any]]] = {
     "lit": (_lit, _lit_snapshot, {}),
     "lettered": (_lettered, _lettered_snapshot, {}),
     "pictures": (_image_or_more, _image_snapshot, {}),
-    "theme pictures": (_theme_picture_or_more, _image_snapshot,  # (some Rust does not read)
-                       {"undefined": (UNREAD,), "files": _theme_files, "least": 15}),
+    "theme pictures": (_theme_picture_or_more, _image_snapshot,
+                       {"files": _theme_files, "least": 15}),
     "symbols": (_symbol_or_more, _symbol_snapshot, {}),
     "graphs": (_graph_or_more, _graph_snapshot, {"undefined": GRAPH_UNDEFINED}),
     "lists": (_list_or_more, _list_snapshot, {}),
@@ -7217,8 +7273,7 @@ def test_pictures_that_move_frame_after_frame_as_python_shows_them(
         if "error" in got:  # (a theme Python did not read: nor does Rust)
             continue
         for g in got["steps"]:
-            # (a file Rust does not read, or what it does not draw here (on Windows, a slideshow
-            # by the clock): what moves went on in Python's; or a frame Python failed at)
+            # (a frame that failed: what moves went on in Python's)
             if "unported" in g:
                 break
             if animate:

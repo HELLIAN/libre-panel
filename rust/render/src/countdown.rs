@@ -9,11 +9,11 @@ use num_bigint::BigInt;
 use crate::piece::{Failed, Result};
 use crate::snapshot::Moment;
 
-/// What a countdown says: its text, or what Rust does not write yet.
+/// What a countdown says: its text, or why it cannot be written (the widget is left out).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Said {
     Text(String),
-    Unported(&'static str),
+    Unsupported(&'static str),
 }
 
 /// A target's year (None: every year), month, day, hour and minute (None: a date).
@@ -206,7 +206,7 @@ pub fn countdown_text(text: &str, part: &str, now: &Moment, done: &str) -> Resul
         return match lp_i18n::format_date(&state.target, fmt) {
             Ok(date) => Ok(Said::Text(date)),
             Err(DateError::ValueError(msg) | DateError::Failed(msg)) => Err(Failed(msg)),
-            Err(DateError::Unported(what)) => Ok(Said::Unported(what)),
+            Err(DateError::Unsupported(what)) => Ok(Said::Unsupported(what)),
         };
     }
     let or_done = |otherwise: String| {

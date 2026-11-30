@@ -1,8 +1,7 @@
 //! What is drawn over a finished frame (render/overlays.py): toasts, the short messages of
 //! services, with their queue, ranks, keys and holds (ToastLayer), in the theme's toast style:
-//! the built-in card (CardStyle) or the band (band.rs). Where a message asks for what is not
-//! here yet (the volume's looks), the layer says so (Unported) instead of drawing something
-//! else.
+//! the built-in card (CardStyle), the band (band.rs), a plugin's style, or one of the volume's
+//! looks.
 
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -34,10 +33,6 @@ const SHOWN_BY: [(&str, &[&str]); 3] = [
     ("music", &["media.title"]),
     ("agent", &["ai.claude.state", "ai.codex.state"]),
 ];
-
-/// What a theme or a message asks of the toasts that is not here yet.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Unported(pub String);
 
 /// A short message on the panel (plugins/host.py's Toast): its text, icon, level (info,
 /// warning or error), the seconds it holds (None: the theme's hold time), what it is about
@@ -229,7 +224,7 @@ pub struct ToastLayer {
 impl ToastLayer {
     pub const MAX_QUEUE: usize = 20;
 
-    pub fn new(renderer: &Renderer) -> std::result::Result<ToastLayer, Unported> {
+    pub fn new(renderer: &Renderer) -> ToastLayer {
         let mut layer = ToastLayer {
             inbox: Vec::new(),
             queue: Vec::new(),
@@ -253,15 +248,15 @@ impl ToastLayer {
             failed: None,
             log: Vec::new(),
         };
-        layer.set_renderer(renderer)?;
-        Ok(layer)
+        layer.set_renderer(renderer);
+        layer
     }
 
     /// set_renderer: a new theme (and its renderer): its style, hold time and the kinds left
     /// out. The style goes on, with what it keeps per toast, while the theme names the same one
     /// with the same options at the same size. (A plugin's screen leaves out its own kinds too:
     /// they come with the plugins.)
-    pub fn set_renderer(&mut self, renderer: &Renderer) -> std::result::Result<(), Unported> {
+    pub fn set_renderer(&mut self, renderer: &Renderer) {
         let theme = &renderer.theme;
         let settings = Settings::of(&theme.toast);
         let size = (theme.width, theme.height);
@@ -291,17 +286,17 @@ impl ToastLayer {
             match &mut self.style {
                 Some(Style::Card(card)) => {
                     card.anchor = anchor;
-                    return Ok(());
+                    return;
                 }
                 Some(Style::Band(band)) => {
                     band.anchor = anchor;
-                    return Ok(());
+                    return;
                 }
                 Some(Style::Plugin(style)) => {
                     if let Some(plugins) = &renderer.plugins {
                         style.rebind(plugins.as_ref(), &anchor);
                     }
-                    return Ok(());
+                    return;
                 }
                 None => {}
             }
@@ -357,7 +352,6 @@ impl ToastLayer {
             }
         };
         self.style = Some(style);
-        Ok(())
     }
 
     fn settings(&self) -> &Settings {
@@ -439,7 +433,7 @@ impl ToastLayer {
 
     /// advance: sort in what arrived and decide which toast shows at `now`. With `hold` (a
     /// transition plays) no new toast starts.
-    pub fn advance(&mut self, now: f64, hold: bool) -> std::result::Result<(), Unported> {
+    pub fn advance(&mut self, now: f64, hold: bool) {
         if self.current.is_some() && now >= self.ends {
             self.current = None;
             for (_, look) in &mut self.looks {
@@ -449,27 +443,26 @@ impl ToastLayer {
         let mut arrived = std::mem::take(&mut self.inbox);
         if hold || self.settings().queue {
             for toast in arrived.drain(..) {
-                self.arrive(toast, now)?;
+                self.arrive(toast, now);
             }
         }
         if !hold && !self.queue.is_empty() {
-            self.next_from_queue(now)?;
+            self.next_from_queue(now);
         }
         for toast in arrived {
             // (no queue: one by one, in the order they came)
-            self.take(toast, now)?;
+            self.take(toast, now);
         }
-        Ok(())
     }
 
     /// _prepared: the toast as it will show (with the theme's hold time where it has none of
     /// its own), or None when this screen leaves its kind out.
-    fn prepared(&mut self, toast: Rc<Toast>) -> std::result::Result<Option<Rc<Toast>>, Unported> {
+    fn prepared(&mut self, toast: Rc<Toast>) -> Option<Rc<Toast>> {
         if self.suppressed.contains(&toast.kind) {
-            return Ok(None);
+            return None;
         }
         if toast.seconds.is_some() {
-            return Ok(Some(toast));
+            return Some(toast);
         }
         // (the styles' hold_s: the theme's hold time, a plugin's its own; max(0.0, seconds))
         let theme_seconds = self.settings().seconds;
@@ -486,12 +479,12 @@ impl ToastLayer {
         let seconds = light::py_max(0.0, asked);
         let mut replaced = Toast::clone(&toast);
         replaced.seconds = Some(seconds);
-        Ok(Some(Rc::new(replaced)))
+        Some(Rc::new(replaced))
     }
 
-    fn arrive(&mut self, toast: Rc<Toast>, now: f64) -> std::result::Result<(), Unported> {
-        let Some(toast) = self.prepared(toast)? else {
-            return Ok(());
+    fn arrive(&mut self, toast: Rc<Toast>, now: f64) {
+        let Some(toast) = self.prepared(toast) else {
+            return;
         };
         let key = toast.key_of().to_string();
         if !key.is_empty()
@@ -512,7 +505,7 @@ impl ToastLayer {
                 for &i in same[1..].iter().rev() {
                     self.queue.remove(i);
                 }
-                return Ok(());
+                return;
             }
         }
         // after those of the same or a higher rank
@@ -523,17 +516,16 @@ impl ToastLayer {
             .unwrap_or(self.queue.len());
         self.queue.insert(at, toast);
         self.queue.truncate(Self::MAX_QUEUE); // the lowest ranks, newest first, go
-        Ok(())
     }
 
-    fn next_from_queue(&mut self, now: f64) -> std::result::Result<(), Unported> {
+    fn next_from_queue(&mut self, now: f64) {
         let shown = self.current.as_ref().map(|c| c.toast.rank);
         if self.settings().queue {
             if shown.is_none_or(|rank| self.queue[0].rank > rank) {
                 let next = self.queue.remove(0);
-                self.show(next, now)?;
+                self.show(next, now);
             }
-            return Ok(());
+            return;
         }
         // no queue, after a hold: the newest of the highest rank, if it is not lower
         let mut best = self.queue[self.queue.len() - 1].clone();
@@ -544,16 +536,15 @@ impl ToastLayer {
         }
         self.queue.clear();
         if shown.is_none_or(|rank| best.rank >= rank) {
-            self.show(best, now)?;
+            self.show(best, now);
         }
-        Ok(())
     }
 
     /// _take: no queue: the same key replaces the one on show, the same or a higher rank takes
     /// over from it, a lower one is dropped.
-    fn take(&mut self, toast: Rc<Toast>, now: f64) -> std::result::Result<(), Unported> {
-        let Some(toast) = self.prepared(toast)? else {
-            return Ok(());
+    fn take(&mut self, toast: Rc<Toast>, now: f64) {
+        let Some(toast) = self.prepared(toast) else {
+            return;
         };
         let takes = match &self.current {
             None => true,
@@ -563,12 +554,11 @@ impl ToastLayer {
             }
         };
         if takes {
-            self.show(toast, now)?;
+            self.show(toast, now);
         }
-        Ok(())
     }
 
-    fn show(&mut self, toast: Rc<Toast>, now: f64) -> std::result::Result<(), Unported> {
+    fn show(&mut self, toast: Rc<Toast>, now: f64) {
         let previous = self
             .current
             .as_ref()
@@ -576,12 +566,7 @@ impl ToastLayer {
         self.start(toast, now, previous)
     }
 
-    fn start(
-        &mut self,
-        toast: Rc<Toast>,
-        now: f64,
-        previous: Option<(Rc<Toast>, f64)>,
-    ) -> std::result::Result<(), Unported> {
+    fn start(&mut self, toast: Rc<Toast>, now: f64, previous: Option<(Rc<Toast>, f64)>) {
         let mut failed = None;
         let lifetime = match &mut self.style {
             // (a look's: its hold time and the time it takes to leave)
@@ -615,25 +600,22 @@ impl ToastLayer {
             began: now,
             previous,
         });
-        Ok(())
     }
 
     /// What `draw` and `laid` do first: whether the toast on show is drawn now, and what of it
     /// (the toast, its age, the one it replaced with that one's age then).
     #[allow(clippy::type_complexity)]
-    fn on_show(&mut self, now: f64, hidden: bool) -> std::result::Result<Option<Shown>, Unported> {
+    fn on_show(&mut self, now: f64, hidden: bool) -> Option<Shown> {
         self.drawn_box = None;
-        let Some(current) = self.current.clone() else {
-            return Ok(None);
-        };
+        let current = self.current.clone()?;
         if self.suppressed.contains(&current.toast.kind) {
-            return Ok(None); // the screen shows it anyway: it goes on unseen
+            return None; // the screen shows it anyway: it goes on unseen
         }
         if hidden {
-            self.start(current.toast, now, None)?;
-            return Ok(None);
+            self.start(current.toast, now, None);
+            return None;
         }
-        Ok(Some((current.toast, now - current.began, current.previous)))
+        Some((current.toast, now - current.began, current.previous))
     }
 
     /// A failure of the style: the frame goes on without the toast, and it is told once.
@@ -661,10 +643,8 @@ impl ToastLayer {
         now: f64,
         hidden: bool,
         renderer: &Renderer,
-    ) -> std::result::Result<Option<Image>, Unported> {
-        let Some((toast, age, previous)) = self.on_show(now, hidden)? else {
-            return Ok(None);
-        };
+    ) -> Option<Image> {
+        let (toast, age, previous) = self.on_show(now, hidden)?;
         let replaced = previous.as_ref().map(|(t, a)| (t, *a));
         let anchor = self.settings().anchor.clone();
         let drawn = match (Self::look_of(&toast), &mut self.style) {
@@ -701,12 +681,12 @@ impl ToastLayer {
         match drawn {
             Ok(Some((drawn, bounds))) => {
                 self.drawn_box = bounds;
-                Ok(Some(drawn))
+                Some(drawn)
             }
-            Ok(None) => Ok(None),
+            Ok(None) => None,
             Err(e) => {
                 self.failure(e);
-                Ok(None)
+                None
             }
         }
     }
@@ -721,10 +701,8 @@ impl ToastLayer {
         now: f64,
         hidden: bool,
         renderer: &Renderer,
-    ) -> std::result::Result<Option<Over>, Unported> {
-        let Some((toast, age, previous)) = self.on_show(now, hidden)? else {
-            return Ok(None);
-        };
+    ) -> Option<Over> {
+        let (toast, age, previous) = self.on_show(now, hidden)?;
         let replaced = previous.as_ref().map(|(t, a)| (t, *a));
         let anchor = self.settings().anchor.clone();
         let laid = match (Self::look_of(&toast), &mut self.style) {
@@ -777,11 +755,11 @@ impl ToastLayer {
                     let (w, h) = (picture.width() as i64, picture.height() as i64);
                     self.drawn_box = Some([x, y, x + w, y + h]);
                 }
-                Ok(laid)
+                laid
             }
             Err(e) => {
                 self.failure(e);
-                Ok(None)
+                None
             }
         }
     }

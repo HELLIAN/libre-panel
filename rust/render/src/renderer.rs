@@ -86,46 +86,42 @@ fn prof_name(kind: &str) -> &'static str {
 /// thickness.
 pub type SlotShown = (String, String, Option<[i64; 3]>, i64);
 
-/// Why a frame is not made here: something on it the Rust renderer does not draw yet (the
-/// Python app's frame is the reference: none is made in its place).
+/// Why no frame is made at all: something about the whole frame that cannot be drawn (a part
+/// that cannot be drawn is left out instead, with a warning).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Unported(pub String);
+pub struct NoFrame(pub String);
 
-impl From<Failed> for Unported {
-    fn from(e: Failed) -> Unported {
-        Unported(format!("the frame failed: {e}"))
+impl From<Failed> for NoFrame {
+    fn from(e: Failed) -> NoFrame {
+        NoFrame(format!("the frame failed: {e}"))
     }
 }
 
 /// A widget's drawing: its piece, or why there is none.
-/// What Rust says of a theme's picture it does not read: one Pillow may read (it knows more
-/// kinds of picture) or fail at otherwise than Python goes on from.
-pub(crate) const UNREAD: &str = "pictures Rust does not read";
-
-/// Why a theme's picture is not read as Python reads it: Rust cannot say what Pillow makes of
-/// it (UNREAD), or Python's reading raises what it does not catch (its text: the widget fails).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Unread {
-    Unported,
-    Raised(String),
-}
-
-impl From<Unread> for Drawn {
-    fn from(why: Unread) -> Drawn {
-        match why {
-            Unread::Unported => Drawn::Unported(UNREAD.into()),
-            Unread::Raised(text) => Drawn::Failed(Failed(text)),
-        }
-    }
-}
-
 pub(crate) enum Drawn {
     Piece(Rc<Piece>),
     /// nothing to draw (Python's None: no piece, no box)
     Nothing,
     Failed(Failed),
-    Unported(String),
+    /// a widget the renderer cannot draw, and why ("the moon is larger than 4096 px"): left
+    /// out of the frame with a warning, as one that failed is, the rest of the frame drawn
+    LeftOut(String),
 }
+
+/// Why a widget that needs the computer's own time zone is left out where it is not known.
+pub(crate) const NO_LOCAL_ZONE: &str = "the computer's own time zone is not known";
+
+/// Why a widget that needs the frame's time on the computer's clock is left out where that
+/// time has none (a year at the edge of what the clock counts).
+pub(crate) const NO_TIMESTAMP: &str = "the frame's time cannot be put on the computer's clock";
+
+/// Why a widget with a whole number larger than a float holds exactly is left out.
+pub(crate) const INEXACT: &str =
+    "one of its numbers is a whole number too large to be counted with exactly (above 2^53)";
+
+/// Why a widget whose colour rules have an `above` of NaN is left out.
+pub(crate) const NAN_RULE: &str =
+    "one of its colour rules is above a value that is no number (NaN)";
 
 /// The widgets a renderer draws, kept behind Rcs.
 pub type Widgets = Rc<Vec<Rc<Dict>>>;
@@ -151,8 +147,6 @@ pub struct Renderer {
     modules: IndexMap<String, Rc<Dict>>,
     /// the background picture at the theme's size (with its gradient), None for none
     background: Option<Image>,
-    /// whether the background's picture is one Rust does not read (UNREAD)
-    ground_unread: bool,
     /// frames start from an opaque colour: pieces go on with a paste in place, in RGB
     opaque: bool,
     mode: Mode,
@@ -426,7 +420,6 @@ impl Renderer {
             module_boxes: expanded.boxes,
             modules,
             background: None,
-            ground_unread: false,
             opaque: false,
             mode: Mode::RGBA,
             ground_kept: None,
@@ -556,33 +549,28 @@ impl Renderer {
     /// The slots' cards for this frame (Slot.begin: a change from one to the next on its way in
     /// a moving frame, a new track sliding in), and the colour of each one's frame: its module's
     /// own (a colour, a palette's, the cover's), else its card's, reached over half a second in
-    /// a moving frame. The frame moves on while one of them does.
-    fn begin_slots(&mut self, snapshot: &Snapshot, now: f64) -> std::result::Result<(), Unported> {
+    /// a moving frame. The frame moves on while one of them does. A module's colour that is no
+    /// colour is warned of, and its frame takes its card's colour.
+    fn begin_slots(&mut self, snapshot: &Snapshot, now: f64) {
         let mut slots = std::mem::take(&mut self.slots);
-        let mut begun = Ok(());
         let animate = self.options.animate;
         for slot in slots.values_mut() {
-            match slot.begin(snapshot, now, animate) {
-                Ok(moves) => self.moving |= moves,
-                Err(what) => {
-                    begun = Err(Unported(what));
-                    break;
-                }
-            }
+            self.moving |= slot.begin(snapshot, now, animate);
             if slot.pinned.is_some() {
                 continue; // (drawn for the warm-up: its frame's colour as it was)
             }
             let own = match slot.module.get("color") {
                 Some(v) if v.truthy() => match self.color(Some(&v.str()), 1.0) {
                     Ok(Some(c)) => Some([c[0], c[1], c[2]]),
-                    // (Python's frame fails at a colour that is none: None[:3])
                     Ok(None) => {
-                        begun = Err(Unported("a card slot's colour failed".into()));
-                        break;
+                        let id = lp_py::repr(widget::text(&slot.module, "id"));
+                        self.warn(format!("card slot {id}: its colour is no colour"));
+                        None
                     }
                     Err(Failed(e)) => {
-                        begun = Err(Unported(format!("a card slot's colour failed: {e}")));
-                        break;
+                        let id = lp_py::repr(widget::text(&slot.module, "id"));
+                        self.warn(format!("card slot {id}: its colour failed: {e}"));
+                        None
                     }
                 },
                 _ => None,
@@ -591,14 +579,13 @@ impl Renderer {
             self.moving |= slot.accent(target, now, animate);
         }
         self.slots = slots;
-        self.slots_begun = begun.is_ok();
-        begun
+        self.slots_begun = true;
     }
 
     /// _warm_slots: every card of every slot drawn once, whichever is on show, so that the first
     /// change finds its pieces made; each slot then forgets what it showed (the frames drawn on
     /// the way go, what they made stays).
-    fn warm_slots(&mut self, snapshot: &Snapshot, now: f64) -> std::result::Result<(), Unported> {
+    fn warm_slots(&mut self, snapshot: &Snapshot, now: f64) -> std::result::Result<(), NoFrame> {
         let ids: Vec<String> = self.slots.keys().cloned().collect();
         for id in ids {
             let cards = self.slots[&id].cards();
@@ -741,6 +728,11 @@ impl Renderer {
         self.warnings.borrow().clone()
     }
 
+    /// The warnings after the first `n` (those told already): none, mostly.
+    pub fn warnings_since(&self, n: usize) -> Vec<String> {
+        self.warnings.borrow().iter().skip(n).cloned().collect()
+    }
+
     /// context.image: a picture a service or a source published, as of the readings the frame
     /// was last drawn of; None for none.
     pub(crate) fn image(&self, key: &str) -> Option<&Image> {
@@ -856,9 +848,10 @@ impl Renderer {
         }
         let Some(zone) = lp_py::zones::named(name) else {
             if lp_py::zoneinfo::exists(name) {
-                return Err(Drawn::Unported(
-                    "a time zone's file Rust does not read".into(),
-                ));
+                return Err(Drawn::LeftOut(format!(
+                    "the file of its time zone {} cannot be read",
+                    lp_py::repr(name)
+                )));
             }
             self.warn(format!(
                 "unknown time zone {} (widget {})",
@@ -868,12 +861,14 @@ impl Renderer {
             return Ok(now);
         };
         let Some(local) = lp_py::zones::local() else {
-            return Err(Drawn::Unported(
-                "another place's time without the computer's own time zone".into(),
-            ));
+            return Err(Drawn::LeftOut(NO_LOCAL_ZONE.into()));
         };
-        lp_py::zones::astimezone(local, &zone, &now, self.fold())
-            .ok_or_else(|| Drawn::Unported("a time in a time zone that Python fails at".into()))
+        lp_py::zones::astimezone(local, &zone, &now, self.fold()).ok_or_else(|| {
+            Drawn::LeftOut(format!(
+                "the frame's time cannot be put in its time zone {}",
+                lp_py::repr(name)
+            ))
+        })
     }
 
     /// _clock_format: the clock's text at `when`: a hundred characters at most, "--:--" where
@@ -882,7 +877,7 @@ impl Renderer {
         let text: String = match lp_i18n::format_date(when, widget::text(w, "format")) {
             Ok(text) => text.chars().take(100).collect(),
             Err(lp_i18n::DateError::ValueError(_)) => "--:--".into(),
-            Err(lp_i18n::DateError::Unported(what)) => return Err(Drawn::Unported(what.into())),
+            Err(lp_i18n::DateError::Unsupported(what)) => return Err(Drawn::LeftOut(what.into())),
             Err(lp_i18n::DateError::Failed(e)) => return Err(Drawn::Failed(Failed(e))),
         };
         Ok(if widget::truthy(w, "uppercase") {
@@ -1113,9 +1108,9 @@ impl Renderer {
     /// _read_picture: a picture of the theme's folder, upright (EXIF) and in RGBA; None where
     /// Python's reading raises what it catches, an OSError (a file that is not there or
     /// cannot be read, one Pillow cannot identify or fails at so) or a ThemeError (one outside
-    /// the theme), warned. What else it raises fails the widget (Err: its text); a file Rust
-    /// cannot say Pillow's answer to: Err(UNREAD).
-    pub(crate) fn read_picture(&self, rel: &str) -> std::result::Result<Option<Image>, Unread> {
+    /// the theme), warned, as is a file of a kind the decoder does not read. What else it
+    /// raises fails the widget (Err: its text).
+    pub(crate) fn read_picture(&self, rel: &str) -> Result<Option<Image>> {
         let Some(root) = self.theme.root.clone() else {
             return Ok(None);
         };
@@ -1124,7 +1119,7 @@ impl Renderer {
         }
         if rel.contains('\0') {
             // (resolve_asset's ValueError, which _read_picture does not catch)
-            return Err(Unread::Raised(lp_theme::model::NUL_IN_PATH.into()));
+            return Err(Failed(lp_theme::model::NUL_IN_PATH.into()));
         }
         let warn = |text: &str| {
             let rel = lp_py::repr(rel);
@@ -1146,11 +1141,10 @@ impl Renderer {
         };
         match lp_decode::open(&data, Mode::RGBA) {
             Ok(image) => Ok(Some(image)),
-            Err(e) if e.raised == Raised::Unported => Err(Unread::Unported),
             Err(e) => {
                 let text = e.text(&lp_py::repr(&path.to_string_lossy()));
-                if !e.raised.is_os_error() {
-                    return Err(Unread::Raised(text));
+                if !e.raised.is_os_error() && e.raised != Raised::Unported {
+                    return Err(Failed(text));
                 }
                 warn(&text);
                 Ok(None)
@@ -1169,15 +1163,10 @@ impl Renderer {
             return Ok(Some(fitted.convert(Mode::RGBA)?));
         }
         let rel = self.theme.background_image.clone().unwrap_or_default();
-        let image = match self.read_picture(&rel) {
-            Ok(Some(image)) => Some(image.fit((w, h), Filter::Bicubic, 0.0, (0.5, 0.5))?),
-            Ok(None) => None,
-            Err(Unread::Unported) => {
-                self.ground_unread = true;
-                None
-            }
-            // (Python's renderer is not made: what it raises)
-            Err(Unread::Raised(text)) => return Err(Failed(text)),
+        // (what it raises beyond what is warned: no renderer is made)
+        let image = match self.read_picture(&rel)? {
+            Some(image) => Some(image.fit((w, h), Filter::Bicubic, 0.0, (0.5, 0.5))?),
+            None => None,
         };
         if self.theme.background_gradient.is_none() {
             return Ok(image);
@@ -1568,7 +1557,9 @@ impl Renderer {
                 let text =
                     match countdown::countdown_text(target, part, &now, widget::text(&w, "done")) {
                         Ok(countdown::Said::Text(text)) => text,
-                        Ok(countdown::Said::Unported(what)) => return Drawn::Unported(what.into()),
+                        Ok(countdown::Said::Unsupported(what)) => {
+                            return Drawn::LeftOut(what.into())
+                        }
                         Err(e) => return Drawn::Failed(e),
                     };
                 self.text_widget(&w, text, widget::text(&w, "color").to_string())
@@ -1732,13 +1723,13 @@ impl Renderer {
                     .iter()
                     .all(|k| widget::exact(&w, k))
                 {
-                    return Drawn::Unported("numbers a float does not hold as they are".into());
+                    return Drawn::LeftOut(INEXACT.into());
                 }
                 let snapshot = self.snapshot.clone().unwrap_or_default();
                 // (in a moving frame on its glide to the reading)
                 let value = self.eased(&w, number(&snapshot.value(widget::text(&w, "sensor"))));
                 let Some(rules) = metric::rules_of(&w) else {
-                    return Drawn::Unported("colour rules above NaN".into());
+                    return Drawn::LeftOut(NAN_RULE.into());
                 };
                 let (lo, hi) = (
                     widget::number(&w, "min", 0.0),
@@ -1769,11 +1760,11 @@ impl Renderer {
                 let w = Rc::clone(w);
                 let numbers = ["min", "max", "start_angle", "end_angle", "glide_ms"];
                 if !numbers.iter().all(|k| widget::exact(&w, k)) {
-                    return Drawn::Unported("numbers a float does not hold as they are".into());
+                    return Drawn::LeftOut(INEXACT.into());
                 }
                 let snapshot = self.snapshot.clone().unwrap_or_default();
                 let Some(rules) = metric::rules_of(&w) else {
-                    return Drawn::Unported("colour rules above NaN".into());
+                    return Drawn::LeftOut(NAN_RULE.into());
                 };
                 // (in a moving frame on its glide to the reading)
                 let (frac, paint) = match self
@@ -1803,7 +1794,7 @@ impl Renderer {
                 let shown = crate::prof::part("metric text", || self.metric_text(&w, &snapshot));
                 let (text, colour) = match shown {
                     Ok(Shown::Text(text, colour)) => (text, colour),
-                    Ok(Shown::Unported(what)) => return Drawn::Unported(what.into()),
+                    Ok(Shown::LeftOut(what)) => return Drawn::LeftOut(what.into()),
                     Err(e) => {
                         self.moving = before || self.moving;
                         return Drawn::Failed(e);
@@ -1838,7 +1829,7 @@ impl Renderer {
                         }
                     };
                     if graph::points_undrawable(&w, &course, range.as_ref()) {
-                        return Drawn::Unported(graph::NAN_POINTS.into());
+                        return Drawn::LeftOut(graph::NAN_POINTS.into());
                     }
                     let content = graph::course_key(&course, range.as_ref());
                     let slots = course.len();
@@ -1864,7 +1855,7 @@ impl Renderer {
                         }
                     }
                     if graph::points_undrawable(&w, &values, range.as_ref()) {
-                        return Drawn::Unported(graph::NAN_POINTS.into());
+                        return Drawn::LeftOut(graph::NAN_POINTS.into());
                     }
                     let content = graph::history_key(&values, range.as_ref());
                     self.cached(&w, content, |r| {
@@ -1879,10 +1870,10 @@ impl Renderer {
                 let fans = widget::text(&w, "style") == "fans";
                 let glide = widget::truthy(&w, "smooth") && widget::truthy(&w, "levels") && !fans;
                 if !["min", "max"].iter().all(|k| widget::exact(&w, k)) {
-                    return Drawn::Unported("numbers a float does not hold as they are".into());
+                    return Drawn::LeftOut(INEXACT.into());
                 }
                 let Some(rules) = metric::rules_of(&w) else {
-                    return Drawn::Unported("colour rules above NaN".into());
+                    return Drawn::LeftOut(NAN_RULE.into());
                 };
                 let snapshot = self.snapshot.clone().unwrap_or_default();
                 let mut items = match list::pick(&w, &snapshot) {
@@ -1984,7 +1975,7 @@ impl Renderer {
                 };
                 let phase = lp_py::round_digits(lp_py::num::float_div_mod(phase, 1.0).1, 3);
                 if widget::int(&w, "size", 64) > moon::LARGEST {
-                    return Drawn::Unported("moons larger than 4096 px".into());
+                    return Drawn::LeftOut(format!("the moon is larger than {} px", moon::LARGEST));
                 }
                 if self.pack(&w) == "classic" {
                     self.cached(&w, Value::Float(phase), |r| r.moon_classic(&w, phase))
@@ -2105,7 +2096,10 @@ impl Renderer {
             }
             other => {
                 let Some(plugins) = self.plugins.clone() else {
-                    return Drawn::Unported(format!("{other} widgets"));
+                    return Drawn::LeftOut(format!(
+                        "no plugin draws widgets of type {}",
+                        lp_py::repr(other)
+                    ));
                 };
                 let snapshot = self.snapshot.clone().unwrap_or_default();
                 let frame = self.frame_info();
@@ -2228,7 +2222,7 @@ impl Renderer {
 
     /// _screen_piece: the screen's picture as the piece beneath the widgets, in the theme's
     /// size (one of another size is resized, with a warning).
-    fn screen_piece(&mut self, image: Rc<Image>) -> std::result::Result<Rc<Piece>, Unported> {
+    fn screen_piece(&mut self, image: Rc<Image>) -> std::result::Result<Rc<Piece>, NoFrame> {
         if let Some((last, piece)) = &self.screen_last {
             if Rc::ptr_eq(last, &image) {
                 return Ok(piece.clone()); // the same picture: nothing to compose again
@@ -2240,7 +2234,7 @@ impl Renderer {
         } else {
             image
                 .convert(Mode::RGBA)
-                .map_err(|e| Unported(format!("a screen's picture: {e}")))?
+                .map_err(|e| NoFrame(format!("the screen's picture: {e}")))?
         };
         if (layer.width(), layer.height()) != (w, h) {
             let name = self.screen_name();
@@ -2252,24 +2246,11 @@ impl Renderer {
             ));
             layer = layer
                 .resize(w, h, Filter::Bicubic, None, None)
-                .map_err(|e| Unported(format!("a screen's picture: {e}")))?;
+                .map_err(|e| NoFrame(format!("the screen's picture: {e}")))?;
         }
         let piece = Rc::new(Piece::new(layer, 0, 0));
         self.screen_last = Some((image, piece.clone()));
         Ok(piece)
-    }
-
-    /// What a frame of the theme holds beyond its widgets that is not drawn here: a screen no
-    /// plugin draws (Rust says so, also where Python goes on without: never a frame drawn
-    /// without what Python draws), a background picture that cannot be read.
-    fn beyond_widgets(&self) -> Option<&'static str> {
-        if self.theme.screen.is_some() && self.plugins.is_none() {
-            return Some("screens");
-        }
-        if self.ground_unread {
-            return Some(UNREAD);
-        }
-        None
     }
 
     /// A clip's (`libre-panel clip`): the cards of the first card slot take turns of `seconds`
@@ -2282,12 +2263,12 @@ impl Renderer {
 
     /// render: the frame (RGB) of `snapshot` at `now` (the clock the slots' rules keep their
     /// times by: render's own `now`, not the snapshot's moment), and the widgets' boxes;
-    /// Unported where it holds what is not drawn here yet.
+    /// NoFrame where none can be made.
     pub fn render(
         &mut self,
         snapshot: Snapshot,
         now: f64,
-    ) -> std::result::Result<(Image, IndexMap<String, [i64; 4]>), Unported> {
+    ) -> std::result::Result<(Image, IndexMap<String, [i64; 4]>), NoFrame> {
         let (frame, boxes) = self.drawn(snapshot, now, false, false)?;
         let Drawing::Frame(frame) = frame else {
             unreachable!("a frame composed here was asked for");
@@ -2301,7 +2282,7 @@ impl Renderer {
         &mut self,
         snapshot: Snapshot,
         now: f64,
-    ) -> std::result::Result<Shared, Unported> {
+    ) -> std::result::Result<Shared, NoFrame> {
         let (frame, boxes) = self.drawn(snapshot, now, true, false)?;
         let Drawing::Frame(frame) = frame else {
             unreachable!("a frame composed here was asked for");
@@ -2315,7 +2296,7 @@ impl Renderer {
         &mut self,
         snapshot: Snapshot,
         now: f64,
-    ) -> std::result::Result<(Drawing, IndexMap<String, [i64; 4]>), Unported> {
+    ) -> std::result::Result<(Drawing, IndexMap<String, [i64; 4]>), NoFrame> {
         self.drawn(snapshot, now, true, true)
     }
 
@@ -2325,14 +2306,16 @@ impl Renderer {
         now: f64,
         shared: bool,
         scene: bool,
-    ) -> std::result::Result<(Drawing, IndexMap<String, [i64; 4]>), Unported> {
+    ) -> std::result::Result<(Drawing, IndexMap<String, [i64; 4]>), NoFrame> {
         let begun = std::time::Instant::now();
         self.renders += 1;
         self.changed = None;
         self.slots_begun = false;
         self.at = now;
-        if let Some(what) = self.beyond_widgets() {
-            return Err(Unported(what.into()));
+        if self.theme.screen.is_some() && self.plugins.is_none() {
+            // (the widgets are drawn without it)
+            let name = lp_py::repr(&self.screen_name());
+            self.warn(format!("screen {name} is not drawn: no plugins are loaded"));
         }
         let snapshot = Rc::new(crate::prof::part("begin snapshot", || snapshot.finite()));
         if !self.slots.is_empty()
@@ -2371,7 +2354,7 @@ impl Renderer {
         }
         let screen = crate::prof::part("begin screen", || self.screen_image(&snapshot));
         // which card each slot shows
-        crate::prof::part("begin slots", || self.begin_slots(&snapshot, now))?;
+        crate::prof::part("begin slots", || self.begin_slots(&snapshot, now));
         let mut boxes = IndexMap::new();
         let mut pieces: Pieces = Vec::new();
         // the turned widgets' turns, and the turned modules' ("<id>/")
@@ -2440,7 +2423,10 @@ impl Renderer {
             let piece = match drawn {
                 Drawn::Piece(piece) => piece,
                 Drawn::Nothing => continue,
-                Drawn::Unported(what) => return Err(Unported(what)),
+                Drawn::LeftOut(why) => {
+                    self.warn(format!("widget {} is not drawn: {why}", lp_py::repr(&id)));
+                    continue;
+                }
                 Drawn::Failed(e) => {
                     self.warn(format!("widget {} failed: {e}", lp_py::repr(&id)));
                     continue;
@@ -2465,7 +2451,7 @@ impl Renderer {
                 _ => piece,
             };
             pieces.push((id.clone(), piece.clone()));
-            if let Some(turn) = self.turn_of(w, module.as_deref(), &piece)? {
+            if let Some(turn) = self.turn_of(w, module.as_deref(), &piece) {
                 turns.insert(id.clone(), turn);
                 if let Some(module) = &module {
                     // (and its frame and line of light, over its cards)
@@ -2475,37 +2461,52 @@ impl Renderer {
             if in_slot {
                 // (what lies over a bar or a graph is laid for widgets in no slot alone)
             } else if widget::text(w, "type") == "bar" {
-                // what lies over a bar: its mark, its end dot (Python's frame fails where one
-                // cannot be made: Rust makes none)
-                let refused = |e: Failed| Unported(format!("a bar's mark or dot: {}", e.0));
-                let mark = if widget::truthy(w, "mark") {
-                    self.bar_mark(w, &snapshot).map_err(refused)?
-                } else {
-                    None
-                };
-                let dot = if widget::truthy(w, "end_dot") {
-                    let rules = metric::rules_of(w).unwrap_or_default();
-                    self.bar_dot(w, &snapshot, &rules).map_err(refused)?
-                } else {
-                    None
-                };
-                for (name, over) in [("mark", mark), ("dot", dot)] {
-                    if let Some((plain, content, made)) = over {
-                        let made = self
-                            .cached(&plain, content, |_| Ok(made))
-                            .map_err(refused)?;
-                        pieces.push((format!("{id}\0{name}"), made));
+                // what lies over a bar: its mark, its end dot (where one cannot be made, neither
+                // is laid, and the bar is warned of)
+                let mut over = || -> Result<Pieces> {
+                    let mark = if widget::truthy(w, "mark") {
+                        self.bar_mark(w, &snapshot)?
+                    } else {
+                        None
+                    };
+                    let dot = if widget::truthy(w, "end_dot") {
+                        let rules = metric::rules_of(w).unwrap_or_default();
+                        self.bar_dot(w, &snapshot, &rules)?
+                    } else {
+                        None
+                    };
+                    let mut made = Vec::new();
+                    for (name, over) in [("mark", mark), ("dot", dot)] {
+                        if let Some((plain, content, piece)) = over {
+                            let piece = self.cached(&plain, content, |_| Ok(piece))?;
+                            made.push((format!("{id}\0{name}"), piece));
+                        }
                     }
+                    Ok(made)
+                };
+                match over() {
+                    Ok(made) => pieces.extend(made),
+                    Err(e) => self.warn(format!(
+                        "widget {} failed: its mark or end dot: {e}",
+                        lp_py::repr(&id)
+                    )),
                 }
             } else if widget::text(w, "type") == "graph" && widget::truthy(w, "end_dot") {
                 // (what lies over a graph: its end dot)
-                let refused = |e: Failed| Unported(format!("a graph's end dot: {}", e.0));
                 let dot = crate::prof::part("graph dot", || self.graph_dot(w, &snapshot));
-                if let Some((plain, content, made)) = dot.map_err(refused)? {
-                    let made = self
-                        .cached(&plain, content, |_| Ok(made))
-                        .map_err(refused)?;
-                    pieces.push((format!("{id}\0dot"), made));
+                let made = dot.and_then(|dot| match dot {
+                    Some((plain, content, piece)) => {
+                        self.cached(&plain, content, |_| Ok(piece)).map(Some)
+                    }
+                    None => Ok(None),
+                });
+                match made {
+                    Ok(Some(made)) => pieces.push((format!("{id}\0dot"), made)),
+                    Ok(None) => {}
+                    Err(e) => self.warn(format!(
+                        "widget {} failed: its end dot: {e}",
+                        lp_py::repr(&id)
+                    )),
                 }
             }
             if !in_slot {
@@ -2534,18 +2535,20 @@ impl Renderer {
             self.shine.borrow_mut().end();
         }
         let ending = crate::prof::Span::new("render end");
-        // the slots' frames, over their cards
+        // the slots' frames, over their cards (one that cannot be made is left out, warned)
         let mut slots = std::mem::take(&mut self.slots);
-        let laid = slots
-            .values_mut()
-            .try_for_each(|slot| slot.overlay(&self.theme, &mut pieces));
+        for (id, slot) in slots.iter_mut() {
+            if let Err(e) = slot.overlay(&self.theme, &mut pieces) {
+                let id = lp_py::repr(id);
+                self.warn(format!("card slot {id} failed: its frame: {e}"));
+            }
+        }
         self.slots = slots;
-        laid.map_err(|Failed(e)| Unported(format!("a card slot's frame failed: {e}")))?;
         if !self.strips.is_empty() {
             self.forget_strips(now);
         }
         if !turns.is_empty() || !self.turned.is_empty() {
-            self.turn_pieces(&mut pieces, &turns, &mut boxes)?;
+            self.turn_pieces(&mut pieces, &turns, &mut boxes);
         }
         self.full_video = self.whole_video(&pieces, &turns);
         if let Some(screen) = screen {
@@ -2561,7 +2564,7 @@ impl Renderer {
         }
         if self.has_grid() {
             // (the grid beneath the widgets, over the backdrops)
-            (self.lay_grid(&mut pieces)).map_err(|Failed(e)| Unported(format!("the grid: {e}")))?;
+            (self.lay_grid(&mut pieces)).map_err(|Failed(e)| NoFrame(format!("the grid: {e}")))?;
         }
         drop(ending);
         if scene && self.layered(&pieces) {
@@ -2674,54 +2677,49 @@ impl Renderer {
     /// _turn: how far a widget is turned (`rotate`, degrees clockwise) and about which point:
     /// a module's parts about the middle of the module; a text about the point it is aligned
     /// at, halfway down its line (its box follows its letters: a value that changes would move
-    /// it); anything else about the middle of its box. None for one that is not turned.
-    fn turn_of(
-        &self,
-        w: &Dict,
-        module: Option<&Dict>,
-        piece: &Piece,
-    ) -> std::result::Result<Option<Turn>, Unported> {
+    /// it); anything else about the middle of its box. None for one that is not turned. (A
+    /// module has a box wherever its parts are drawn, and a text's font was read to draw it:
+    /// where either is not there after all, the widget turns about the middle of its box.)
+    fn turn_of(&self, w: &Dict, module: Option<&Dict>, piece: &Piece) -> Option<Turn> {
         let owner = module.unwrap_or(w);
         let angle = turn::py_mod(widget::number(owner, "rotate", 0.0), 360.0);
         if angle == 0.0 {
-            return Ok(None);
+            return None;
         }
         let middle =
             |[x, y, w, h]: [i64; 4]| (x as f64 + w as f64 / 2.0, y as f64 + h as f64 / 2.0);
         if let Some(module) = module {
-            let id = widget::text(module, "id");
-            let Some(&bounds) = self.module_boxes.get(id) else {
-                return Err(Unported(format!("a module of no box: {}", lp_py::repr(id))));
-            };
-            return Ok(Some((angle, middle(bounds))));
-        }
-        if w.contains_key("font_size") && w.contains_key("align") && !w.contains_key("w") {
+            if let Some(&bounds) = self.module_boxes.get(widget::text(module, "id")) {
+                return Some((angle, middle(bounds)));
+            }
+        } else if w.contains_key("font_size") && w.contains_key("align") && !w.contains_key("w") {
             let size = widget::int(w, "font_size", 0);
-            let font = self
-                .font(widget::text(w, "font"), size)
-                .map_err(|Failed(e)| Unported(format!("a turned text's font: {e}")))?;
-            let (ascent, descent) = font.font.getmetrics();
-            let line = match ascent + descent {
-                0 => widget::number(w, "font_size", 0.0),
-                line => line as f64,
-            };
-            let (x, y) = (widget::number(w, "x", 0.0), widget::number(w, "y", 0.0));
-            return Ok(Some((angle, (x, y + line / 2.0))));
+            if let Ok(font) = self.font(widget::text(w, "font"), size) {
+                let (ascent, descent) = font.font.getmetrics();
+                let line = match ascent + descent {
+                    0 => widget::number(w, "font_size", 0.0),
+                    line => line as f64,
+                };
+                let (x, y) = (widget::number(w, "x", 0.0), widget::number(w, "y", 0.0));
+                return Some((angle, (x, y + line / 2.0)));
+            }
         }
-        Ok(Some((angle, middle(piece.bounds()))))
+        Some((angle, middle(piece.bounds())))
     }
 
     /// _turn_pieces: the pieces of the turned widgets turned, with what lies over them (a bar's
     /// mark and dot, a list's fans) and a module's parts with its frame, and their boxes in the
-    /// editor. A piece turned as it was the frame before is that frame's again.
+    /// editor. A piece turned as it was the frame before is that frame's again. A piece that
+    /// cannot be turned is left out, warned.
     fn turn_pieces(
         &mut self,
         pieces: &mut Pieces,
         turns: &IndexMap<String, Turn>,
         boxes: &mut IndexMap<String, [i64; 4]>,
-    ) -> std::result::Result<(), Unported> {
+    ) {
         let before = std::mem::take(&mut self.turned);
-        for (wid, piece) in pieces.iter_mut() {
+        let mut unturned = Vec::new();
+        for (at, (wid, piece)) in pieces.iter_mut().enumerate() {
             let base = wid.split('\0').next().unwrap_or_default();
             let owner = base.split('/').next().unwrap_or_default();
             let Some(&turn) = turns.get(base).or_else(|| turns.get(&format!("{owner}/"))) else {
@@ -2731,12 +2729,15 @@ impl Renderer {
                 Some((was, how, turned)) if Rc::ptr_eq(was, piece) && *how == turn => {
                     turned.clone()
                 }
-                _ => Rc::new(turn::turned(piece, turn).map_err(|Failed(e)| {
-                    Unported(format!(
-                        "widget {} could not be turned: {e}",
-                        lp_py::repr(wid)
-                    ))
-                })?),
+                _ => match turn::turned(piece, turn) {
+                    Ok(turned) => Rc::new(turned),
+                    Err(e) => {
+                        let id = lp_py::repr(base);
+                        self.warn(format!("widget {id} failed: it could not be turned: {e}"));
+                        unturned.push(at);
+                        continue;
+                    }
+                },
             };
             self.turned
                 .insert(wid.clone(), (piece.clone(), turn, turned.clone()));
@@ -2745,18 +2746,18 @@ impl Renderer {
             }
             *piece = turned;
         }
+        for at in unturned.into_iter().rev() {
+            let (wid, _) = pieces.remove(at);
+            boxes.shift_remove(&wid);
+        }
         for (key, &turn) in turns {
             // a module: around all of it
             if let Some(id) = key.strip_suffix('/') {
-                if boxes.contains_key(id) {
-                    let Some(&bounds) = self.module_boxes.get(id) else {
-                        return Err(Unported(format!("a module of no box: {}", lp_py::repr(id))));
-                    };
+                if let (true, Some(&bounds)) = (boxes.contains_key(id), self.module_boxes.get(id)) {
                     boxes.insert(id.to_string(), turn::bounds(bounds, turn));
                 }
             }
         }
-        Ok(())
     }
 
     /// _compose (the first frame, or keep_static off: the whole of it from the ground up).

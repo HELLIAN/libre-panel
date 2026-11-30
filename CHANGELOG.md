@@ -62,6 +62,15 @@
   drawn ("color2: expected a colour, got nothing").
 
 **Fixed**
+- **One part the panel cannot draw no longer leaves the whole panel dark.** A moon larger
+  than 4096 px, a clock in a time zone whose file cannot be read, a date before the year 1000,
+  colour rules above "NaN", a picture of a kind Libre Panel does not read, a slideshow folder
+  with a name that is not Unicode, a screen while no plugins are loaded and a few more such
+  corners stopped the whole frame: the panel showed nothing new and Design answered "not
+  drawn". Now that part is left out, everything else is drawn, and the warning says which
+  part and why ("widget 'moon' is not drawn: the moon is larger than 4096 px"). A card slot
+  whose change is `random` now takes one of the moving changes, another each time, instead of
+  stopping the frame.
 - **The video program named under Advanced is used again.** *Settings → Panel → Advanced →
   Video program* (`video.ffmpeg` in config.toml) was read but not used since 0.9.0, the first
   release of the Rust app: videos in themes, the Player, the screen on the panel and the

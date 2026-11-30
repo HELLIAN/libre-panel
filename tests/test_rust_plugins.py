@@ -465,12 +465,23 @@ def test_a_plugins_screen_and_widget_type_are_drawn_as_the_python_app_draws_them
         assert rust.size == (200, 100)
         assert rust.getpixel((190, 90)) == (16, 32, 48)  # the screen under everything
         assert hashlib.sha256(rust.convert("RGB").tobytes()).hexdigest() == want
-    # a screen no plugin has: no frame made in Python's place without it
+    # no plugins loaded: the frame is drawn without the screen and without the plugin's widget
+    # (what the theme holds of its own stays on the panel), and says of each that it is left out
     data["screen"] = {"name": "nowhere", "options": {}}
     (folder / "theme.json").write_text(json.dumps(data), encoding="utf-8")
     done = _run(isolated_home, "preview", "plugged", "--output", str(got),
                 LIBRE_PANEL_PLUGIN_HOST="/nonexistent")  # fmt: skip
-    assert done.returncode != 0
+    assert done.returncode == 0, done.stderr
+    assert "warning: screen 'nowhere' is not drawn: no plugins are loaded\n" in done.stderr
+    left_out = "warning: widget 'bar' is not drawn: no plugin draws widgets of type 'demo.bar'\n"
+    assert left_out in done.stderr
+    with Image.open(got) as rust:
+        assert rust.size == (200, 100)
+        rust = rust.convert("RGB")
+    ground = rust.getpixel((190, 90))
+    assert ground != (16, 32, 48)  # (the plugin's screen is not under it)
+    assert rust.crop((10, 20, 130, 34)).getcolors() == [(120 * 14, ground)]  # no bar
+    assert len(rust.crop((10, 50, 190, 70)).getcolors()) > 1  # the theme's own text
 
 
 CLOCKED = """
