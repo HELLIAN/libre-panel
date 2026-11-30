@@ -81,13 +81,13 @@
     {
       "name": "Triple monitor",
       "author": "wdaher, after Libre Panel contributors",
-      "description": "The host in the middle and an additional machine on either side. CPU, Memory, Temperature, Frequency and network activity for the two additional machines. When fed from MQTT these can be Apple, Synology, or other devices.",
+      "description": "Primary host and two additional machines, with CPU, Memory, Temperature, Frequency and Network information via MQTT. Linked to agents for Mac and Synology.",
       "sizes": [
         "1920x480"
       ],
       "preview": "triple-monitor/preview.png",
       "zip": "triple-monitor/triple-monitor.zip",
-      "sha256": "24f5e311cdfa6237f85349c21beb0b90628c9d83597ff03747b4d954a9cf2cb7"
+      "sha256": "3ab6de2cd7ff436a662d8cce94f1ea00f7a8e3f9a3153ee997982639d20b4542"
     }
   ]
 }
