@@ -425,7 +425,7 @@ Find yours by name, size, port or USB id with the
 | **NZXT Kraken** | – | with an LCD | USB |
 | **Thermaltake** | – | 6" LCD | USB |
 | **AIGO** | Xingcanchen case screen, 9.16" | – | USB |
-| **Valkyrie** | B360-GT VK cooler screen, 3.95" | VK03 6.2" | USB |
+| **Valkyrie** | B360-GT VK cooler screen, 3.95" | B360-GT VK with the MS9132 chip, 3.95"; VK03 6.2" | USB |
 
 **Not supported yet:** GUITION 3.5", Fuldho 3.5", AX206 picture frames, and Lian Li's TL LCD,
 Galahad II LCD and Lancool 207.
@@ -606,7 +606,7 @@ every start.
 > *"Just rewrite it in Rust!"* — the internet's oldest joke. Well, we're not joking: since 0.9,
 > **Libre Panel is written in Rust**.
 
-The drawing, the drivers of all 57 panel models, the sensors, the services, the app's server,
+The drawing, the drivers of all 58 panel models, the sensors, the services, the app's server,
 its window and tray: some 200,000 lines of Rust. Your panel shows the same pictures, pixel for
 pixel; your PC does a lot less for them. Settings and themes carry over as they are.
 

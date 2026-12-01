@@ -26,6 +26,11 @@
 //! bytes; after the first the output goes on, and its state is asked at least every 250 ms
 //! while it runs (B5 00 32), a frame or not. The reports that only write (A6, B6) are not read
 //! back, as the DS339's; the vendor's pauses are made while it starts, not while it runs.
+//!
+//! Every Valkyrie on the chip is driven so: the B360-GT VK's revision with it too (480x480,
+//! issue 82 on GitHub). Where its serial number names another size than the model chosen, the
+//! log says so once, with the catalog's model of that size on the chip; the model stays, its
+//! frames resized to the size the serial number names.
 
 use std::time::{Duration, Instant};
 
@@ -34,7 +39,7 @@ use lp_pixels::{Filter, Image, Mode, Transpose};
 use crate::base::{dimmed, tf, Counters, DeviceError, Result};
 use crate::driver::{Driver, Region};
 use crate::keep::Keeper;
-use crate::models::{find_model, PanelModel};
+use crate::models::{find_model, PanelModel, MODELS};
 use crate::usb_link::{self, UsbError, UsbIo, UsbResult};
 
 pub const VENDOR_ID: u16 = 0x345F;
@@ -149,6 +154,12 @@ fn start() -> Vec<[u8; 8]> {
 /// The flash's serial number, 8 bytes at each of four places.
 fn serial_reads() -> [[u8; 8]; 4] {
     [0xE0, 0xE8, 0xF0, 0xF8].map(|at| report(&[0xF5, 0x00, 0x1F, at]))
+}
+
+/// valkyrie: whether the model is one of Valkyrie's on the chip (the VK03, the B360-GT VK's
+/// revision with it), started and sent its frames as the VK03's owner found it.
+fn valkyrie(model: &PanelModel) -> bool {
+    model.vendor == "Valkyrie" && model.protocol == "usb-ms9132"
 }
 
 /// The VK03's power and source, as its owner's start has them.
@@ -272,6 +283,29 @@ pub fn size_of_serial(serial: &str) -> Option<(i64, i64)> {
             .then(|| digits(0..4).zip(digits(5..9)))
             .flatten()?;
         vic(size).map(|_| size)
+    })
+}
+
+/// size_note: what the log says where a Valkyrie's serial number names another size than the
+/// model chosen (either way round): the size, and the catalog's Valkyrie of that size to
+/// choose, where there is one (not another maker's on the chip: the DS339 and the VMAX are
+/// started otherwise); None where the sizes agree.
+pub fn size_note(model: &PanelModel, size: (i64, i64)) -> Option<String> {
+    let sorted = |(w, h): (i64, i64)| (w.min(h), w.max(h));
+    let own = (model.native_width, model.native_height);
+    if sorted(size) == sorted(own) {
+        return None;
+    }
+    let said = format!(
+        "the panel's serial number says {}x{}, the model chosen is {}x{}",
+        size.0, size.1, own.0, own.1
+    );
+    let other = MODELS
+        .iter()
+        .find(|m| valkyrie(m) && sorted((m.native_width, m.native_height)) == sorted(size));
+    Some(match other {
+        Some(other) => format!("{said}: choose {} for it ({})", other.label(), other.id),
+        None => format!("{said}; the catalog has no Valkyrie of that size"),
     })
 }
 
@@ -571,6 +605,8 @@ pub struct Ms9132 {
     brightness: i64,
     picture: Option<Image>,
     keeper: Keeper<Link>,
+    /// for the log: where the serial number names another size than the model's
+    notes: Vec<String>,
 }
 
 impl Ms9132 {
@@ -587,11 +623,11 @@ impl Ms9132 {
             pauses: true,
             ds339: model.id == MODEL_ID,
             state_at: None,
-            vk03: model.id == VK03_ID,
+            vk03: valkyrie(model),
             running: false,
             sent_at: None,
         };
-        let every = if model.id == VK03_ID {
+        let every = if valkyrie(model) {
             VK03_KEEP_S
         } else {
             AGAIN_S
@@ -602,6 +638,7 @@ impl Ms9132 {
             brightness: 100,
             picture: None,
             keeper: Keeper::new(every, link, Link::again, "ms9132-keep"),
+            notes: Vec::new(),
         }
     }
 
@@ -646,10 +683,16 @@ impl Ms9132 {
             }
             Ok(edid_size(&edid).filter(|size| vic(*size).is_some()))
         });
+        let mut noted = None;
         let failed = match started {
             Ok(size) => {
                 if let Some(size) = size {
                     self.size = size;
+                    // (a Valkyrie's size is its serial number's: the model's frames are resized
+                    // to it, and the log says where that is another, so its owner can choose)
+                    if valkyrie(self.model) {
+                        noted = size_note(self.model, size);
+                    }
                 }
                 let (w, h) = self.size;
                 let mode = vic(self.size).unwrap_or(171);
@@ -676,6 +719,7 @@ impl Ms9132 {
                 ],
             )));
         }
+        self.notes.extend(noted);
         self.keeper.start();
         Ok(())
     }
@@ -684,13 +728,14 @@ impl Ms9132 {
         self.keeper.with(|kept| kept.inner.io.is_some())
     }
 
-    /// The frame as the panel takes it, at the brightness set: the VK03's as UYVY, the others'
-    /// as BGR (the DS339's without a byte FF).
+    /// The frame as the panel takes it, at the brightness set: a Valkyrie's as UYVY, the
+    /// others' as BGR (the DS339's without a byte FF).
     fn packet_of(&self, native: &Image) -> Result<Vec<u8>> {
         let picture = dimmed(native, self.brightness)?;
-        match self.model.id {
-            VK03_ID => uyvy_packet(&picture),
-            id => frame_packet(&picture, id == MODEL_ID),
+        if valkyrie(self.model) {
+            uyvy_packet(&picture)
+        } else {
+            frame_packet(&picture, self.model.id == MODEL_ID)
         }
     }
 }
@@ -801,6 +846,10 @@ impl Driver for Ms9132 {
 
     fn counters(&self) -> Counters {
         self.keeper.with(|kept| kept.inner.counters)
+    }
+
+    fn notes(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.notes)
     }
 
     fn screen_off(&mut self) -> bool {
@@ -1041,6 +1090,98 @@ mod tests {
             .iter()
             .any(|(r, _)| *r == [0xA6, 0x02, 0xA0, 0x00, 0x01, 0x68, 0x03, 0xC0]));
         driver.close();
+    }
+
+    /// The B360-GT VK's revision with the chip (issue 82 on GitHub: its serial number begins
+    /// so on its owner's panel; the unit's own number after the S is made up).
+    const B360GT_SERIAL: &[u8] = b"MCVKA120480*0480S260000001";
+
+    #[test]
+    fn the_b360gt_vk_on_the_chip_starts_as_the_vk03_does_at_its_size() {
+        let chip = Chip::with_serial(B360GT_SERIAL);
+        let model = find_model("valkyrie-b360gt-vk-ms9132").expect("in the catalog");
+        let mut driver = Ms9132::new(Some(model)).without_pauses();
+        driver.open_on(Box::new(chip.clone())).expect("it starts");
+        let started = reports(&chip.seen());
+        assert_eq!(
+            started[..9].iter().map(|(r, _)| *r).collect::<Vec<_>>(),
+            vk03_power()
+        );
+        assert!(started
+            .iter()
+            .all(|(r, read)| *read != WRITE_ONLY.contains(&r[0])));
+        let mode: Vec<[u8; 8]> = started.iter().map(|(r, _)| *r).skip(started.len() - 18).collect();
+        // (480x480: mode 143, its pixels UYVY)
+        assert_eq!(mode, vk03_mode(480, 480, 143));
+        assert!(mode.contains(&[0xA6, 0x01, 0x01, 0xE0, 0x01, 0xE0, 0x22, 0x00]));
+        assert!(driver.notes().is_empty());
+        // a frame as UYVY at 480x480 (its header, two bytes a pixel), the output on after it
+        let frame = Image::new(Mode::RGB, 480, 480, &[10, 200, 30]);
+        driver.show(&frame, None).unwrap();
+        let seen = chip.seen();
+        let frame_seen = frame_of((480, 480));
+        assert_eq!(seen[..frame_seen.len()], frame_seen[..]);
+        let header = driver.keeper.with(|kept| kept.inner.packet[..8].to_vec());
+        assert_eq!(header, [0xFF, 0, 0, 0, 0, 0x1E, 0x01, 0xE0]);
+        let on: Vec<[u8; 8]> = reports(&seen[frame_seen.len()..])
+            .iter()
+            .map(|(r, _)| *r)
+            .collect();
+        assert_eq!(on, vk03_on());
+        driver.close();
+    }
+
+    #[test]
+    fn a_serial_number_of_another_size_is_noted_once_with_the_model_of_that_size() {
+        // the VK03 chosen for the B360-GT VK's revision: the model stays, the log says it once
+        let chip = Chip::with_serial(B360GT_SERIAL);
+        let mut driver = vk03(&chip);
+        assert_eq!(
+            driver.notes(),
+            [
+                "the panel's serial number says 480x480, the model chosen is 360x960: choose \
+                 Valkyrie B360-GT VK (MS9132) 3.95\" for it (valkyrie-b360gt-vk-ms9132)"
+            ]
+        );
+        assert!(driver.notes().is_empty());
+        assert_eq!(driver.model.id, VK03_ID);
+        chip.seen();
+        driver
+            .show(&Image::new(Mode::RGB, 960, 360, &[0, 0, 0]), None)
+            .unwrap();
+        let frame_seen = frame_of((480, 480));
+        assert_eq!(chip.seen()[..frame_seen.len()], frame_seen[..]);
+        driver.close();
+        // and the other way round
+        let b360gt = find_model("valkyrie-b360gt-vk-ms9132");
+        let chip = Chip::with_serial(b"MCVKC030360*0960S251901783");
+        let mut driver = Ms9132::new(b360gt).without_pauses();
+        driver.open_on(Box::new(chip.clone())).expect("it starts");
+        assert_eq!(
+            driver.notes(),
+            [
+                "the panel's serial number says 360x960, the model chosen is 480x480: choose \
+                 Valkyrie VK03 6.2\" for it (valkyrie-vk03-6.2)"
+            ]
+        );
+        driver.close();
+        // a size no Valkyrie has (the DS339's not offered: it is started otherwise); none
+        // where the sizes agree or none is named
+        for (serial, size) in [
+            (&b"MCVKC030320*0240S2519"[..], "320x240"),
+            (&b"MCVKC030376*0960S2519"[..], "376x960"),
+        ] {
+            assert_eq!(
+                vk03(&Chip::with_serial(serial)).notes(),
+                [format!(
+                    "the panel's serial number says {size}, the model chosen is 360x960; the \
+                     catalog has no Valkyrie of that size"
+                )]
+            );
+        }
+        for serial in [&b"MCVKC030360*0960S251901783"[..], &[0xFF; 29]] {
+            assert!(vk03(&Chip::with_serial(serial)).notes().is_empty());
+        }
     }
 
     #[test]

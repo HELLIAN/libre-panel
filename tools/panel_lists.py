@@ -112,6 +112,8 @@ README_ROWS = {
     "valkyrie": Row("Valkyrie", USB, (
         ("valkyrie-b360gt-vk", ('B360-GT VK cooler screen, 3.95"',
                                 'Kühlerdisplay des B360-GT VK, 3,95"')),
+        ("valkyrie-b360gt-vk-ms9132", ('B360-GT VK with the MS9132 chip, 3.95"',
+                                       'B360-GT VK mit MS9132-Chip, 3,95"')),
         ("valkyrie-vk03-6.2", 'VK03 6.2"'),
     )),
 }  # fmt: skip

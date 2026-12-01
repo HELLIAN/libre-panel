@@ -440,6 +440,19 @@ MODELS: tuple[PanelModel, ...] = (
         usb_ids=((0x345F, 0x9132),),
         notes="a USB display chip (MS9132), not found by auto: choose the model",
     ),
+    # (the B360-GT VK's revision with the MS9132, issue 82 on GitHub: valkyrie-b360gt-vk is the
+    # one of 374a:a005; the chip's name tells them apart in the list of models)
+    PanelModel(
+        "valkyrie-b360gt-vk-ms9132",
+        "Valkyrie",
+        "Valkyrie B360-GT VK (MS9132)",
+        3.95,
+        480,
+        480,
+        "usb-ms9132",
+        usb_ids=((0x345F, 0x9132),),
+        notes="a USB display chip (MS9132), not found by auto: choose the model",
+    ),
     PanelModel(
         "hongtai-480x960",
         "Hongtai",
@@ -874,10 +887,13 @@ _LIMITS = {
     ),
     "jonsbo-ds339": _MS9132,
     "vmax-4.6": f"{_UNSEEN} {_MS9132}",
-    "valkyrie-vk03-6.2": (
-        f"{_UNSEEN} {_MS9132.removesuffix(' No smooth motion.')} Close Myth.Cool while Libre "
-        "Panel runs."
-    ),
+    # (Valkyrie's on the chip, the VK03 and the B360-GT VK's revision: the driver starts them alike)
+    **{
+        m.id: f"{_UNSEEN} {_MS9132.removesuffix(' No smooth motion.')} Close Myth.Cool while "
+        "Libre Panel runs."
+        for m in MODELS
+        if m.vendor == "Valkyrie" and m.protocol == "usb-ms9132"
+    },
     "hongtai-480x960": _JPEG_SERIAL,
     "hongtai-1920x462": _JPEG_SERIAL,
     "majesty-9.16": (

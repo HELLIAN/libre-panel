@@ -387,10 +387,12 @@ the catalog yet.
 | Model id | Size | Resolution | Connection | Driver |
 |---|---|---|---|---|
 | `valkyrie-b360gt-vk` | 3.95" | 480×480 | USB (`374a:a005`, WinUSB) | **supported** — its owner's doctor report, every check passed (#69, 0.9.6, Windows) |
+| `valkyrie-b360gt-vk-ms9132` | 3.95" | 480×480 | USB (`345f:9132`, MacroSilicon MS9132) | unverified |
 | `valkyrie-vk03-6.2` | 6.2" | 960×360 | USB (`345f:9132`, MacroSilicon MS9132) | unverified |
 
 The screen of Valkyrie's B360-GT VK cooler (瓦尔基里), found by `auto`: its USB product calls
-itself `Vk-Copl-08`. Libre Panel checks what the screen says of itself (480×480, 16-bit
+itself `Vk-Copl-08` (`374a:a005`; the revision with the MS9132 chip comes after the VK03
+below). Libre Panel checks what the screen says of itself (480×480, 16-bit
 pixels) before it sends anything, sets its backlight to full and sends each picture as raw
 BGR565 pixels when it changes, and a heartbeat once a second while none goes. The backlight's
 range is not proven, so the brightness goes into the pixels. Its glass hides 2 pixels at the
@@ -420,6 +422,16 @@ goes into the pixels. On Windows both of its USB interfaces need the WinUSB driv
 with [Zadig](https://zadig.akeo.ie) as for the DS339: interface 3 (the video) and interface 0
 (Windows' HID driver has it first). On Linux, `libre-panel system-setup --linux` gives your
 user access to it. Close Myth.Cool first. Unverified: its owner tries it.
+
+The **B360-GT VK with the MS9132 chip** is a revision of the same cooler (480×480) on the VK03's
+chip: `345f:9132`, not `374a:a005`. Choose `valkyrie-b360gt-vk-ms9132` in *Settings → Panel*
+(`auto` does not open the chip): Libre Panel starts it as the VK03, at the size its serial
+number names (`…0480*0480…`), and it needs the same WinUSB driver on both interfaces, set with
+Zadig. Close Myth.Cool first. Where a Valkyrie's serial number names another size than the model
+chosen (the VK03 chosen for this one squeezes its picture), the log and `libre-panel doctor` say
+so once and name the model of that size; the model stays the one chosen. Unverified: its owner
+ran it as the VK03 ([issue 82](https://github.com/syntensa/libre-panel/issues/82)), not yet at
+its own size.
 
 ## Lian Li and others
 
@@ -588,7 +600,8 @@ touches firmware.
 
 **Windows:** USB (V1.x) panels come with the WinUSB driver bound through
 their descriptors; no Zadig needed, with the downloads as with a pip install. Two kinds of panel do need the WinUSB driver set by hand, once,
-with [Zadig](https://zadig.akeo.ie): the JONSBO DS339, the VMAX 4.6" and the Valkyrie VK03 6.2"
+with [Zadig](https://zadig.akeo.ie): the JONSBO DS339, the VMAX 4.6", the Valkyrie VK03 6.2" and
+the B360-GT VK with the MS9132 chip
 ([both of their interfaces](#jonsbo-ds916-and-ds339)), and Waveshare's 2.8" as a USB display.
 
 **Linux:** your user needs permission to use the panel. *Start* offers it as one click while the

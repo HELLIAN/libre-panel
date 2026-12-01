@@ -70,6 +70,13 @@
   that is down takes nothing from the others. A broker's `prefix` keeps its readings apart
   (`mqtt.office.` and the topic), for two that publish the same topics. With one broker,
   nothing changes. Asked for in #54.
+- **Another panel: Valkyrie's B360-GT VK with the MS9132 chip** (3.95", 480×480,
+  `345f:9132`), the cooler's revision on the VK03's chip, started as the VK03 at its own size
+  (#82). Until now only the VK03 could be chosen for it, which squeezed its picture. Choose it
+  in *Settings → Panel*: `auto` does not open the chip. On Windows both of its USB interfaces
+  need the WinUSB driver, set once with Zadig (the hardware guide says how). Where a
+  Valkyrie's serial number names another size than the panel chosen, the log and
+  `libre-panel doctor` now say so once and name the panel of that size.
 
 **Changed**
 - The app's pictures of the turning fan weigh 2.8 MB instead of 3.8, with the same pixels

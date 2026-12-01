@@ -437,7 +437,7 @@ Finde deins nach Name, Größe, Anschluss oder USB-ID mit dem
 | **NZXT Kraken** | – | mit LCD | USB |
 | **Thermaltake** | – | 6"-LCD | USB |
 | **AIGO** | Gehäusedisplay des Xingcanchen, 9,16" | – | USB |
-| **Valkyrie** | Kühlerdisplay des B360-GT VK, 3,95" | VK03 6,2" | USB |
+| **Valkyrie** | Kühlerdisplay des B360-GT VK, 3,95" | B360-GT VK mit MS9132-Chip, 3,95"; VK03 6,2" | USB |
 
 **Noch nicht unterstützt:** GUITION 3,5", Fuldho 3,5", AX206-Bilderrahmen sowie TL LCD,
 Galahad II LCD und Lancool 207 von Lian Li.
@@ -628,7 +628,7 @@ Anfragen mit einem geheimen Token, der bei jedem Start neu ist.
 > *„Schreib's doch einfach in Rust neu!“* – der älteste Witz des Internets. Nur ist es keiner
 > mehr: Seit 0.9 ist **Libre Panel in Rust geschrieben**.
 
-Das Zeichnen, die Treiber aller 57 Panel-Modelle, die Sensoren, die Dienste, der Server der App,
+Das Zeichnen, die Treiber aller 58 Panel-Modelle, die Sensoren, die Dienste, der Server der App,
 ihr Fenster und Tray: rund 200.000 Zeilen Rust. Dein Panel zeigt dieselben Bilder, Pixel für
 Pixel; dein PC tut viel weniger dafür. Einstellungen und Themes bleiben, wie sie sind.
 

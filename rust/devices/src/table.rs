@@ -565,6 +565,28 @@ pub static MODELS: &[PanelModel] = &[
         video_range: "limited",
         video_range_seen: false,
     },
+    // (the B360-GT VK's revision with the MS9132, issue 82 on GitHub: valkyrie-b360gt-vk is
+    // the one of 374a:a005; the chip's name tells them apart in the list of models)
+    PanelModel {
+        id: "valkyrie-b360gt-vk-ms9132",
+        vendor: "Valkyrie",
+        name: "Valkyrie B360-GT VK (MS9132)",
+        size_inch: Inch::Float(3.95),
+        native_width: 480,
+        native_height: 480,
+        protocol: "usb-ms9132",
+        shape: "rect",
+        usb_ids: &[(0x345F, 0x9132)],
+        serial_numbers: &[],
+        driver: "unverified",
+        notes: "a USB display chip (MS9132), not found by auto: choose the model",
+        limits: "Not yet seen on the hardware. \"Detect automatically\" does not find it (USB-to-HDMI adapters have the same chip): choose it by hand. On Windows its two USB interfaces need the WinUSB driver, set once with Zadig (the hardware guide says how). It has no backlight control: dimming darkens the picture. Close Myth.Cool while Libre Panel runs.",
+        hidden: [0, 0, 0, 0],
+        portrait_clear: None,
+        video: false,
+        video_range: "limited",
+        video_range_seen: false,
+    },
     PanelModel {
         id: "hongtai-480x960",
         vendor: "Hongtai",
