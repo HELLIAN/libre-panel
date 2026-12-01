@@ -2,9 +2,11 @@
 Pillow saves them and dimmed as devices/base.py dims them, and the Hongtai family as
 devices/hongtai.py drove it, to the byte: its frames, its pictures, the answer its panels give,
 and whole sessions (opened, pictures shown, the brightness set, closed) on a panel the tests
-script. The MAJESTY 9.16" (issue #40), which the Python app had no driver for, as its owner
-found it on the panel: the same, set up first, its brightness in its pictures. What lp-check
-answers is checked against what the Python app answered (golden.py)."""
+script. The MAJESTY 9.16" (issues #40 and #81), which the Python app had no driver for, as its
+owner found it on the panel: set up first by its firmware, its live picture begun with its
+first picture, its pictures without the end marker, its brightness in them, let go with the end
+marker alone. What lp-check answers is checked against what the Python app answered
+(golden.py)."""
 
 from __future__ import annotations
 
@@ -27,7 +29,7 @@ pytestmark = pytest.mark.snapshot
 
 # the Hongtai family's protocol (rust/devices/src/hongtai.rs): the commands it sends, the
 # marker a picture ends with, the most a JPEG may weigh
-CMD_LIVE, CMD_CLOSE = 0x11, 0x21
+CMD_LIGHT, CMD_LIVE, CMD_CLOSE = 0x03, 0x11, 0x21
 END = bytes((0xFF, 0xD9, 0xFF, 0xD9))
 MAX_JPEG = 80 * 1024
 # the TURZX USB panels by their product id, and the most a picture's payload may weigh
@@ -254,6 +256,31 @@ def test_hongtai_sessions_as_hongtai_py_drives_them() -> None:
 
 
 MAJESTY_SETUP = b"\x55\xaa\x09\x00\x15\x00\x03\x20\x01"  # (15 with 00 03 and its sum: 0x120)
+# its backlight at 95 (03 with 5F), which begins its first picture
+MAJESTY_LIGHT = _answer_frame(b"\x5f", command=CMD_LIGHT)
+RESET = END + bytes(4)  # (the opening's: the panel's reader cleared)
+
+
+def _majesty_pictures(written: bytes, set_up: bool) -> list[bytes]:
+    """What a MAJESTY was sent as its pictures, each without the 11 before it, after the opening
+    (FF D9 FF D9, 00 00 00 00, 06, and 15 with 00 03 where it is set up); the backlight at 95
+    and 11 before the first; nothing but the end marker after the last."""
+    opening = RESET + _frame(0x06) + (MAJESTY_SETUP if set_up else b"")
+    assert written.startswith(opening) and written.endswith(END)
+    sent = written[len(opening) : -len(END)]
+    if not sent:
+        return []
+    live = _frame(CMD_LIVE)
+    assert sent.startswith(MAJESTY_LIGHT + live)
+    return sent[len(MAJESTY_LIGHT + live) :].split(live)
+
+
+def _enveloped(picture: bytes) -> bytes:
+    """The JPEG in a picture's envelope: its size, the JPEG and the sum of both."""
+    (size,) = struct.unpack("<I", picture[:4])
+    assert len(picture) == 4 + size + 2
+    assert picture[-2:] == struct.pack("<H", sum(picture[:-2]) & 0xFFFF)
+    return picture[4:-2]
 
 
 def test_the_majesty_is_set_up_and_dims_its_pictures_as_its_owner_found() -> None:
@@ -262,21 +289,35 @@ def test_the_majesty_is_set_up_and_dims_its_pictures_as_its_owner_found() -> Non
     cases = []
     for n in range(16):
         case = _session(rng, majesty=True)
-        said = {"status": 200, "model": "MAJESTY", "width": 462, "height": 1920}
+        # (by the firmware it names: set up from 2.8 on, its pictures in their envelope above
+        # 2.8; one that names none as the MAJESTY of issue #81; an F101 never set up)
+        model = "AW_F101-NOR-FL7707N-9.16inch-hor" if n % 8 == 5 else "MAJESTY"
+        said = {"status": 200, "model": model, "width": 462, "height": 1920}
+        if version := [None, "3.1", "2.8", "2.7"][n % 4]:
+            said["version"] = version
         case["answer"] = _answer_frame(json.dumps(said).encode())
-        if n % 2:  # (its answer to the setting up; without one it goes on after the wait)
+        case["set_up"] = version != "2.7" and "F101" not in model
+        case["bare"] = version in ("2.8", "2.7")
+        if n % 2:  # (its answer to the setting up, as the panel gives it; else after the wait)
             case["setup_answer"] = _b64(_answer_frame(b"\x00", command=0x15))
         else:
             case["setup_wait_ms"] = 30
         cases.append(case)
+    assert _answer_frame(b"\x00", command=0x15).hex(" ") == "55 aa 08 00 15 00 1c 01"
     ours = run([_rust_case(c, "majesty") for c in cases])
-    for n, got in enumerate(ours):
+    for n, (case, got) in enumerate(zip(cases, ours, strict=True)):
         assert got["error"] is None, (n, got["error"])
         assert got["native"] == [462, 1920] and got["named"] is None, n
-        assert got["set_up"] == (0x15 if n % 2 else None), n
-        # (the family's opening, then its setting up: 15 with 00 03; 21 at the end)
-        written = _bytes(got["written"])
-        assert written.count(MAJESTY_SETUP) == 1 and written.endswith(_frame(CMD_CLOSE)), n
+        assert got["set_up"] == (0x15 if n % 2 and case["set_up"] else None), n
+        # (the opening and its setting up, then nothing until the first picture; a picture for
+        # each shown and each brightness set after the first; no end marker but the last, no 21)
+        pictures = _majesty_pictures(_bytes(got["written"]), case["set_up"])
+        shown = [at for at, step in enumerate(case["steps"]) if "show" in step]
+        assert len(pictures) == (len(case["steps"]) - shown[0] if shown else 0), n
+        for sent in pictures:
+            jpeg = sent if case["bare"] else _enveloped(sent)
+            assert jpeg[:2] == b"\xff\xd8" and jpeg[-2:] == b"\xff\xd9", n
+            assert not sent.endswith(END), n
 
 
 def test_the_family_is_never_sent_the_majesty_s_setting_up() -> None:
@@ -289,7 +330,8 @@ def test_the_family_is_never_sent_the_majesty_s_setting_up() -> None:
 @pytest.mark.live  # (how often in the time is the machine's)
 @pytest.mark.parametrize("kind", ["family", "majesty"])
 def test_the_live_picture_is_kept_while_nothing_changes(kind: str) -> None:
-    # (11 alone again while no picture goes out, from the keeper's thread; no picture again)
+    # (while no picture goes out, from the keeper's thread: the family's 11 alone, again and
+    # again; the MAJESTY's 11 and its last picture again, as its maker's application sends them)
     rng = random.Random(0x11)
     said = {"status": 200, "model": "TXW818", "width": 480, "height": 960}
     case = {"model": None, "answer": _answer_frame(json.dumps(said).encode()), "stale": b"",
@@ -300,10 +342,14 @@ def test_the_live_picture_is_kept_while_nothing_changes(kind: str) -> None:
     [got] = run([asked])
     written = _bytes(got["written"])
     live, close = _frame(CMD_LIVE), _frame(CMD_CLOSE)
-    after = written[written.rindex(END) + len(END) :]  # (after the one picture)
-    kept = len(after[: -len(close)]) // len(live)
-    assert after == live * kept + close  # (11 alone, again and again; no picture again)
-    assert kept >= 3  # (some 10 in the time; a slow machine fewer)
+    if kind == "majesty":
+        first, *kept = _majesty_pictures(written, set_up=True)
+        assert kept == [first] * len(kept)
+    else:
+        after = written[written.rindex(END) + len(END) :]  # (after the one picture)
+        kept = [live] * (len(after[: -len(close)]) // len(live))
+        assert after == b"".join(kept) + close  # (11 alone, again and again; no picture again)
+    assert len(kept) >= 3  # (some 10 in the time; a slow machine fewer)
 
 
 # -- TURZX USB panels (devices/turzx_usb.py, devices/h264.py's bit rate) --------------------

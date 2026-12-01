@@ -221,9 +221,12 @@ fn test(args: &[String]) -> Result<(), String> {
             ("15", "the MAJESTY")
         };
         println!("set up as {what}");
-        match identity.set_up {
-            Some(command) => println!("set up: it answered {asked} with a frame of {command:#04x}"),
-            None => println!("set up: no answer to {asked} within 3 s (went on)"),
+        match (identity.setup, identity.set_up) {
+            (None, _) => println!("set up: not sent {asked} (firmware below 2.8, or F101 or QZ)"),
+            (_, Some(command)) => {
+                println!("set up: it answered {asked} with a frame of {command:#04x}")
+            }
+            (_, None) => println!("set up: no answer to {asked} within 3 s (went on)"),
         }
     }
     let (w, h) = (nw.max(nh).max(1) as usize, nw.min(nh).max(1) as usize);

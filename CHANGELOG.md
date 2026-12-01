@@ -117,6 +117,22 @@
   a panel that is simply not plugged in is one line, as before.
 
 **Fixed**
+- **The MAJESTY 9.16" gets its pictures as its maker's application sends them.** Its owner
+  read the maker's MAJESTY AIO MONITOR and tried it out on the panel (firmware 3.1, #81): the
+  end marker Libre Panel sent after every picture stops the panel's stream, which they name
+  the cause of the panel going dark (#54); the maker's application sends it once, when it
+  lets the panel go. The MAJESTY is now driven as they found it: set up by its firmware, sent
+  nothing until its first picture, its pictures without the marker, the last one sent again
+  each second while the theme stands still (else it falls back to its own animation), and let
+  go with the marker alone. After that it rests: opened again within a few seconds it hung
+  until its power was cut, so Libre Panel opens it again 10 seconds later at the earliest;
+  after Libre Panel quits, give it as long before you start Libre Panel or the maker's
+  application again. Not yet seen on the panel in this form: how it goes is welcome in #81.
+- **A change of the brightness no longer opens the panel again.** Moving the brightness in
+  *Settings* or with a shortcut let the panel go and opened it again, which left a MAJESTY
+  9.16" dark until its power was cut (#81). The brightness, the night's and the one while you
+  are away now go to the open panel as they do when the night begins; any other change of the
+  panel's settings (its model, its port, its rotation) still opens it again.
 - **`libre-panel doctor` started in Libre Panel's own folder writes its report.** On
   Windows that folder lies in Program Files, where a user may not write: the doctor ran its
   test and then stopped with "Access is denied", without its result or a report. Where the

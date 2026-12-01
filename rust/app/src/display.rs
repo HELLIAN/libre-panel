@@ -278,6 +278,8 @@ fn hongtai(device: &DeviceConfig) -> Result<Panel, String> {
     let Some((port, kind, model)) = hongtai_port(device) else {
         return Err("no panel of the Hongtai family was found on a serial port".into());
     };
+    // (a MAJESTY let go a moment ago hangs where its port is opened before its rest is over)
+    lp_devices::hongtai::rest(&port);
     let link = SerialPort::open(&port, BAUD, false).map_err(|e| e.to_string())?;
     let native = model.map(|m| (m.native_width, m.native_height));
     let (display, _identity) = HongtaiDisplay::open(link, kind, native, &port, Timing::PANEL)

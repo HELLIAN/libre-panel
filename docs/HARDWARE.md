@@ -223,10 +223,17 @@ region or screen timeouts, or switch the pump's motor.
 
 The **MAJESTY AIO monitor 9.16"** (`majesty-9.16`, `33c3:7792`, found by `auto`; also sold as
 the Jungle Leopard or TZMRIT 9.16") is the strip of the family on firmware of its own:
-**supported**. It is set up as the maker's MAJESTY AIO MONITOR sets it up (issue #40), its
-backlight kept at 95 and its brightness put into the pictures. Now and then it goes dark by
-itself while it is shown pictures, and says so (`FF`): Libre Panel opens it again then, as a
-change of the brightness would, on a port at most once a minute (issue #54).
+**supported**. It is driven as the maker's MAJESTY AIO MONITOR drives it, as its owner read
+that application and tried it on the panel (firmware 3.1; issues #40 and #81): set up by its
+firmware, nothing sent until its first picture, its backlight kept at 95 and its brightness
+put into the pictures, which go without the end marker that stops its stream; while the theme
+stands still the last picture goes again each second (else it falls back to its own
+animation), and it is let go with that marker alone. Then it rests: opened again within a few
+seconds it hung until its power was cut, so Libre Panel opens it again 10 seconds later at the
+earliest. After Libre Panel quits, give it as long before you start Libre Panel or the maker's
+application. A change of the brightness reaches it without opening it again. Should it still go
+dark by itself and say so (`FF`, issue #54), Libre Panel opens it again, after its rest, on a
+port at most once a minute.
 
 The **Jungle Leopard 9.16" V2** has the same USB ids and firmware 5 (it says `5.3`, the MAJESTY
 `3.1`): Libre Panel tells them apart by the firmware the panel names when it is opened, and

@@ -888,7 +888,8 @@ mod tests {
 
     #[test]
     fn the_majesty_is_opened_and_shown_over_the_port() {
-        // (the panel's end answers 06 and 15, then takes what comes until 21)
+        // (the panel's end answers 06 and 15 as the MAJESTY does, then takes what comes until
+        // the end marker it is let go with)
         let (mut panel, name) = pty();
         let answer = {
             let data = br#"{"status": 200, "model": "MAJESTY", "width": 462, "height": 1920}"#;
@@ -900,7 +901,6 @@ mod tests {
             head.extend_from_slice(&sum.to_le_bytes());
             head
         };
-        let close = hongtai::frame(hongtai::CMD_CLOSE, &[]).unwrap();
         // (the port open before the panel's end is read: with no end of it open, Linux answers a
         // read of the other end with EIO)
         let port = SerialPort::open(&name, hongtai::BAUD, false).unwrap();
@@ -908,7 +908,7 @@ mod tests {
             let mut seen = Vec::new();
             let mut buf = [0u8; 4096];
             let (mut answered, mut set_up) = (false, false);
-            while !seen.ends_with(&close) {
+            while !(answered && seen.ends_with(&hongtai::END)) {
                 let n = panel.read(&mut buf).unwrap();
                 seen.extend_from_slice(&buf[..n]);
                 if !answered && seen.ends_with(&hongtai::frame(hongtai::CMD_INFO, &[]).unwrap()) {
@@ -920,7 +920,7 @@ mod tests {
                 }
                 if !set_up && seen.ends_with(&hongtai::majesty_setup()) {
                     panel
-                        .write_all(&[0x55, 0xAA, 0x07, 0x00, 0x15, 0x1B, 0x01])
+                        .write_all(&[0x55, 0xAA, 0x08, 0x00, 0x15, 0x00, 0x1C, 0x01])
                         .unwrap();
                     set_up = true;
                     // (and later, unasked, a frame of its own)
@@ -934,6 +934,7 @@ mod tests {
         });
         let timing = Timing {
             settle: Duration::from_millis(20),
+            rest: Duration::ZERO, // (a pseudo-terminal's name comes again)
             ..Timing::PANEL
         };
         let (mut display, identity) =
@@ -969,12 +970,11 @@ mod tests {
         );
         let seen = reader.join().unwrap();
         assert!(seen.starts_with(&hongtai::RESET));
-        let picture_at = seen
-            .windows(hongtai::END.len())
-            .rposition(|w| w == hongtai::END)
-            .unwrap();
-        assert!(!jpegs || picture_at > 1000, "a picture went out");
-        assert!(seen.ends_with(&hongtai::frame(hongtai::CMD_CLOSE, &[]).unwrap()));
+        assert!(!jpegs || seen.len() > 1000, "a picture went out");
+        // (let go with the end marker alone: no 21)
+        let close = hongtai::frame(hongtai::CMD_CLOSE, &[]).unwrap();
+        let before = &seen[..seen.len() - hongtai::END.len()];
+        assert!(seen.ends_with(&hongtai::END) && !before.ends_with(&close));
     }
 }
 

@@ -60,6 +60,25 @@ fn failure_line(failures: u32, why: &str, said: &str, more: u32) -> Option<Strin
         None
     }
 }
+
+/// Whether a change of config.toml's `[device]` from `was` to `now` opens the panel again: any
+/// but one of the brightness alone, as it is at day, at night and while you are away. That
+/// reaches the open panel as the loop sets the brightness each round, which every driver takes
+/// while it is open (issue #81: a MAJESTY 9.16" closed and opened again for it was left dark).
+fn opens_again(was: &lp_config::DeviceConfig, now: &lp_config::DeviceConfig) -> bool {
+    let unlit = |device: &lp_config::DeviceConfig| lp_config::DeviceConfig {
+        brightness: 0,
+        night: false,
+        night_from: String::new(),
+        night_to: String::new(),
+        night_brightness: 0,
+        dark_when_away: false,
+        away_brightness: 0,
+        ..device.clone()
+    };
+    was != now && unlit(was) != unlit(now)
+}
+
 /// config.toml is looked at this often
 const WATCH_S: f64 = 1.0;
 /// a switch waits this long at most for the new theme's screen to prepare (app.py's
@@ -1041,7 +1060,7 @@ impl MainLoop {
             });
         match loaded {
             Ok(fresh) => {
-                if fresh.device != self.config.device {
+                if opens_again(&self.config.device, &fresh.device) {
                     self.close_panel();
                 }
                 if self.beside.is_none() {
@@ -2739,6 +2758,37 @@ mod failure_tests {
         assert_eq!(failure_line(9, "try 9", "try 8", MORE_REASONS), None);
         // (a new run of failures begins with the first line again, whatever was said before)
         assert!(failure_line(0, "x", "x", MORE_REASONS).is_some());
+    }
+}
+
+#[cfg(test)]
+mod device_tests {
+    use super::*;
+
+    #[test]
+    fn the_panel_is_opened_again_for_any_change_of_its_device_but_the_brightness_alone() {
+        let was = lp_config::DeviceConfig::default();
+        let lit = |change: fn(&mut lp_config::DeviceConfig)| {
+            let mut now = was.clone();
+            change(&mut now);
+            opens_again(&was, &now)
+        };
+        assert!(!lit(|_| {}));
+        assert!(!lit(|d| d.brightness = 30));
+        assert!(!lit(|d| {
+            d.night = true;
+            d.night_from = "sunset".into();
+            d.night_brightness = 5;
+            d.dark_when_away = false;
+            d.away_brightness = 20;
+        }));
+        assert!(lit(|d| d.rotate = 180));
+        assert!(lit(|d| d.model = "majesty-9.16".into()));
+        assert!(lit(|d| d.port = "COM3".into()));
+        assert!(lit(|d| {
+            d.brightness = 30;
+            d.orientation = "portrait".into();
+        }));
     }
 }
 

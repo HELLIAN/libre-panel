@@ -244,6 +244,11 @@ fn session(case: &Value) -> Result<Value, String> {
         // (no 11 of the keeper's within a case, unless it asks for them)
         live_every: Duration::from_millis(case["live_every_ms"].as_u64().unwrap_or(3_600_000)),
         setup_answer: Duration::from_millis(case["setup_wait_ms"].as_u64().unwrap_or(50)),
+        // (the MAJESTY's pauses, which the bytes do not show, and no rest: every case is on
+        // the same port)
+        first_light: Duration::ZERO,
+        first_live: Duration::ZERO,
+        rest: Duration::ZERO,
     };
     let sent = |written: &Arc<Mutex<Vec<u8>>>| b64(&written.lock().unwrap());
     let port = case["port"].as_str().unwrap_or("COM5");

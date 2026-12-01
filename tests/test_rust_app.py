@@ -1543,6 +1543,50 @@ def test_the_night_from_sunset_to_sunrise_begins_at_the_weathers_place_s_sunset(
 
 
 @draws
+def test_a_change_of_the_brightness_alone_reaches_the_panel_without_opening_it_again(
+    rig: Rig,
+) -> None:
+    """The brightness changed in config.toml while the app runs (Settings' slider, a shortcut)
+    goes to the open panel as the loop sets it at night: the panel is not let go and opened
+    again (issue #81: a MAJESTY 9.16" opened again for it stayed dark). Another change of
+    `[device]`, the rotation here, opens it again as before."""
+    config = VIDEO.replace('mode = "on"', 'mode = "off"')
+    rig.config(config)
+    env = {**os.environ, "LIBRE_PANEL_HOME": str(rig.home), "LIBRE_PANEL_DATA": str(DATA),
+           **_libraries(), **rig.env()}  # fmt: skip
+    fake, said = rig.fake, rig.home / "said.txt"
+    with said.open("w", encoding="utf-8") as out:
+        program = subprocess.Popen([str(_program()), "run", "--demo"], env=env, stderr=out)
+        try:
+
+            def wait_for(what: Any, seconds: float = 30) -> None:
+                end = time.monotonic() + seconds
+                while not what() and time.monotonic() < end and program.poll() is None:
+                    time.sleep(0.02)
+                assert what(), (fake.commands, said.read_text(encoding="utf-8"))
+
+            wait_for(lambda: fake.commands.count(102) >= 2, 60)
+            assert fake.brightness == [71]  # (70 % on the panel's scale of 0 to 102)
+            rig.config(config.replace("brightness = 70\n", "brightness = 30\n"))
+            wait_for(lambda: 30 in fake.brightness)
+            shown = fake.commands.count(102)
+            wait_for(lambda: fake.commands.count(102) >= shown + 2)
+            assert fake.commands.count(10) == 1  # (opened once, never let go)
+            rig.config(config.replace("brightness = 70\n", "brightness = 30\nrotate = 180\n"))
+            wait_for(lambda: fake.commands.count(10) == 2)
+        finally:
+            if os.name == "nt":
+                program.terminate()
+            else:
+                program.send_signal(signal.SIGINT)
+            program.wait(30)
+    text = said.read_text(encoding="utf-8")
+    assert rig.sock.errors == [] and "panicked" not in text, text
+    assert fake.brightness[:2] == [71, 30], fake.brightness
+    assert text.count("config.toml changed: read again") == 2, text
+
+
+@draws
 def test_the_5_2_takes_its_pictures_as_jpegs_under_a_clear_layer(tmp_path: Path) -> None:
     rig = Rig(tmp_path, pid=0x0050, native=(720, 1280))
     try:
