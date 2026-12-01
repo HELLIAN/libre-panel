@@ -1083,6 +1083,21 @@ file that differs is not installed) and then imports it as above, so it lands am
 themes, marked, in a folder named as the list names it; **Show on the panel** then puts it on
 the chosen panel. One made for another size asks first, as it would be scaled.
 
+Your themes folder keeps which of its themes came from the list and the SHA-256 of the zip each
+came with (`.community.json`, beside the themes and in none of them: an export or a backup does
+not take it along). So a card tells a theme you have in the version listed, which shows **Show
+on the panel**, from an older copy, which shows **Update…** instead of Install. Update puts the
+version listed in place of your copy, in the same folder: it keeps its name, and every panel
+that shows it shows the new version within a second. It is downloaded and checked as an install
+is, and adapted again to the panel your copy was adapted to; the new version is unpacked beside
+your copy first and only then do the two change places, so whatever fails on the way leaves
+your copy as it was. Where the folder cannot be moved (on Windows, while the panel uses a font
+or a video in it), the new version is written into it file by file instead, its theme.json
+last: a failure before that leaves the theme.json as it was, and a file of the old version
+still in use stays in the folder (the log names it). What you changed in your copy is lost, so
+Update asks first. A theme installed before Libre Panel kept this counts as an older copy where
+it has the name the list gives it.
+
 To share yours with everyone: *Share with everyone…* (the globe on its card, on your own
 themes) asks what it is called, who made it and what it shows, saves it as a `.zip` and opens
 GitHub's *Share a theme* form, filled in, for the file to be dragged in. A workflow checks it

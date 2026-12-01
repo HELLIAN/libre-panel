@@ -295,6 +295,10 @@ is still saved at `POST /api/themes/import`: its body is JSON, an import's a zip
 community's themes ([Community themes](THEMES.md#community-themes)) come through the server,
 never from the page: `GET /api/community/themes` is `{themes: [{id, name, author,
 description, sizes}], offline}` from the list on GitHub (asked only then, kept an hour,
-`rust/app`'s `community`), `GET /api/community/themes/<id>/preview` an entry's PNG, and `POST
+`rust/app`'s `community`), an entry installed among the person's themes with `installed`,
+`"current"` or `"older"` (the themes folder's `.community.json` keeps the SHA-256 each came
+with); `GET /api/community/themes/<id>/preview` is an entry's PNG, and `POST
 /api/community/install` with `{"id": ...}` downloads its zip from beside the list, checks the
-SHA-256 and imports it, answering as an import does.
+SHA-256 and imports it, answering as an import does. `POST /api/community/update` with
+`{"id": ...}` does the same for an entry installed in an older version and puts it in place of
+that copy, in its folder; 400 for one that is not installed.

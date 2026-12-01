@@ -191,8 +191,10 @@ export const fitsModel = (entry, model) =>
 
 /** A theme of the community: its picture, name, author, the panels it is made for (and whether
  * the chosen panel is one), what it is, and Install; one made for another panel also How it
- * looks on the chosen one (adapted); once installed, Show on the panel. */
-function CommunityCard({ entry, busy, fits, model, installed, onInstall, onShow, onLook }) {
+ * looks on the chosen one (adapted); once installed, Show on the panel; installed in an older
+ * version than the one listed, Update. */
+function CommunityCard({ entry, busy, fits, model, installed, onInstall, onUpdate, onShow, onLook }) {
+  const older = !installed && entry.installed === "older";
   return html`<article class="theme-card community-card" data-community=${entry.id}>
     <div class="theme-card-main">
       <span class="theme-card-picture">
@@ -211,17 +213,24 @@ function CommunityCard({ entry, busy, fits, model, installed, onInstall, onShow,
         ? html`<button type="button" class="btn btn-primary community-card-show" onClick=${() => onShow(installed)}>
             <${Icon} name="to-panel" size=${14} /> ${t("Show on the panel")}
           </button>`
-        : html`<div class="community-card-actions">
-            ${model && !fits
-              ? html`<button type="button" class="btn btn-ghost community-card-look" disabled=${busy} onClick=${() => onLook(entry)}>
-                  <${Icon} name="eye" size=${14} /> ${t("How it looks on {panel}", { panel: panelName(model) })}
-                </button>`
-              : null}
-            <button type="button" class="btn community-card-install" disabled=${busy}
-              aria-label=${t("Install “{name}”", { name: entry.name })} onClick=${() => onInstall(entry)}>
-              <${Icon} name="download" size=${14} /> ${busy ? t("Installing…") : t("Install")}
-            </button>
-          </div>`}
+        : older
+          ? html`<div class="community-card-actions">
+              <button type="button" class="btn community-card-update" disabled=${busy}
+                aria-label=${t("Update “{name}”", { name: entry.name })} onClick=${() => onUpdate(entry)}>
+                <${Icon} name="refresh" size=${14} /> ${busy ? t("Updating…") : t("Update…")}
+              </button>
+            </div>`
+          : html`<div class="community-card-actions">
+              ${model && !fits
+                ? html`<button type="button" class="btn btn-ghost community-card-look" disabled=${busy} onClick=${() => onLook(entry)}>
+                    <${Icon} name="eye" size=${14} /> ${t("How it looks on {panel}", { panel: panelName(model) })}
+                  </button>`
+                : null}
+              <button type="button" class="btn community-card-install" disabled=${busy}
+                aria-label=${t("Install “{name}”", { name: entry.name })} onClick=${() => onInstall(entry)}>
+                <${Icon} name="download" size=${14} /> ${busy ? t("Installing…") : t("Install")}
+              </button>
+            </div>`}
     </div>
   </article>`;
 }
@@ -236,7 +245,9 @@ export function CommunityThemes({ model, onInstalled }) {
   const [list, setList] = useState(null); // {themes, offline}; null while it is asked for
   const [busy, setBusy] = useState("");
   const [scope, setScope] = useState("fits"); // what the chosen panel takes, or every size
-  const [installed, setInstalled] = useState({}); // entry id: its id among your themes
+  // entry id: its id among your themes, of those installed (or updated) here; the list says of
+  // the others which are yours, and whether in the version listed
+  const [installed, setInstalled] = useState({});
   useEffect(() => {
     if (!open || list) return undefined;
     let shown = true;
@@ -270,6 +281,30 @@ export function CommunityThemes({ model, onInstalled }) {
       await refreshThemes();
       added(done);
       if (done.adapted) toast(t("Adapted to {panel}.", { panel: panelName(model) }), { kind: "success" });
+      setInstalled((now) => ({ ...now, [entry.id]: done.id }));
+      onInstalled?.(done.id);
+    } catch (error) {
+      toastError(error);
+    } finally {
+      setBusy("");
+    }
+  };
+  // the version listed in place of your older copy, in its folder (so every panel that shows it
+  // shows the new one), adapted as your copy was; what you changed in your copy is lost: asked
+  const update = async (entry) => {
+    const yes = await confirmDialog({
+      title: t("Update “{name}”?", { name: entry.name }),
+      message: t("Your copy of “{name}” is replaced by the version in the community. Changes you made to your copy are lost.", {
+        name: entry.name,
+      }),
+      confirm: t("Replace"),
+    });
+    if (!yes) return;
+    setBusy(entry.id);
+    try {
+      const done = await endpoints.updateCommunityTheme(entry.id);
+      await refreshThemes();
+      toast(t("“{name}” is updated", { name: done.name || done.id }), { kind: "success" });
       setInstalled((now) => ({ ...now, [entry.id]: done.id }));
       onInstalled?.(done.id);
     } catch (error) {
@@ -321,7 +356,8 @@ export function CommunityThemes({ model, onInstalled }) {
             ${themes.map(
               (entry) => html`<div role="listitem" key=${entry.id} class="theme-grid-item">
                 <${CommunityCard} entry=${entry} busy=${busy === entry.id} fits=${fitsModel(entry, model)} model=${model}
-                  installed=${installed[entry.id]} onInstall=${install} onShow=${showOnPanel} onLook=${look} />
+                  installed=${installed[entry.id] || (entry.installed === "current" ? entry.id : "")}
+                  onInstall=${install} onUpdate=${update} onShow=${showOnPanel} onLook=${look} />
               </div>`,
             )}
           </div>`;

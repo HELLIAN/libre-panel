@@ -791,6 +791,52 @@ def test_the_community_themes_are_asked_for_once_opened_and_one_installs(
         assert (isolated_home / "themes" / "aurora" / "theme.json").is_file()
 
 
+def test_an_older_copy_of_a_community_theme_is_updated_after_asking(
+    app_url,  # noqa: F811
+    isolated_home,
+    github,  # noqa: F811
+):
+    """A community theme installed among yours in an older version than the one listed shows
+    Update instead of Install; Update asks first, as what was changed in the copy is lost, and
+    then puts the listed version in the copy's folder, which the card then shows on the panel."""
+    from community_github import png, theme_json
+
+    choose_theme(isolated_home, "lumen")
+    copy = isolated_home / "themes" / "aurora"
+    (copy / "assets").mkdir(parents=True)
+    (copy / "theme.json").write_text(
+        theme_json(name="Aurora", background={"color": "#000000", "image": "assets/old.png"}),
+        encoding="utf-8",
+    )
+    (copy / "assets" / "old.png").write_bytes(png())
+    # (installed from the list as it was then: another SHA-256 than the one listed now)
+    record = {"aurora": {"sha256": "0" * 64}}
+    (isolated_home / "themes" / ".community.json").write_text(json.dumps(record), "utf-8")
+    with browser_page(app_url, "home/themes", allow=PICTURE) as page:
+        page.get_by_role("button", name=re.compile("^Community themes")).click()
+        card = page.locator(".community-card[data-community='aurora']")
+        update = card.get_by_role("button", name="Update “Aurora”")
+        expect(update).to_have_text("Update…")
+        expect(card.get_by_role("button", name="Install “Aurora”")).to_have_count(0)
+        update.click()
+        dialog = page.locator(".dialog")
+        expect(dialog).to_contain_text("Update “Aurora”?")
+        expect(dialog).to_contain_text(
+            "Your copy of “Aurora” is replaced by the version in the community. Changes you "
+            "made to your copy are lost."
+        )
+        dialog.get_by_role("button", name="Cancel").click()
+        assert (copy / "assets" / "old.png").is_file()
+        assert not any("/aurora.zip" in asked for asked in GitHub.asked)
+        update.click()
+        page.locator(".dialog").get_by_role("button", name="Replace").click()
+        expect(card.get_by_role("button", name="Show on the panel")).to_be_visible()
+        expect(page.locator(".toast", has_text="“Aurora” is updated")).to_have_count(1)
+        assert (copy / "assets" / "back.png").is_file()
+        assert not (copy / "assets" / "old.png").exists()
+        assert not (isolated_home / "themes" / "aurora-2").exists()
+
+
 def test_the_community_themes_follow_the_chosen_panel_and_one_of_yours_is_shared(
     app_url,  # noqa: F811
     isolated_home,

@@ -140,6 +140,7 @@ export const endpoints = {
   // as it would show on a panel of that model, adapted where it is made for another size
   communityLookUrl: (id, model) => withToken(`/api/community/themes/${enc(id)}/look?model=${enc(model)}`),
   installCommunityTheme: (id, model = "") => post("/api/community/install", model ? { id, model } : { id }),
+  updateCommunityTheme: (id) => post("/api/community/update", { id }),
   sensors: () => get("/api/sensors"),
   readings: (keys = [], history = []) =>
     get(`/api/readings?keys=${enc(keys.join(","))}&history=${enc(history.join(","))}`),

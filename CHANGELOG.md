@@ -54,6 +54,15 @@
   took 32.5 to 33.3.
 
 **New**
+- **A community theme you have is updated in place.** Where the community lists a newer version
+  of a theme you installed from it, its card says **Update…** instead of Install: the new
+  version goes into the same folder, so it keeps its name and every panel that shows it shows
+  the new version within a second. It is checked as an install is, adapted again where yours
+  was adapted to your panel, and put in place only once it is ready, so a download that fails
+  leaves your copy as it was. What you changed in your copy is lost, so it asks first. A copy
+  in the version listed shows *Show on the panel*. Your themes folder now keeps which themes
+  came from the list, and with which zip. A panel now also follows its theme's file on disk,
+  so a theme saved in Design shows on the panel without *To the panel*. Asked for in #54.
 - **A download that lost a part says so at once.** Where FFmpeg or Libre Panel's engine has
   gone from the folder of a download (a virus scanner sometimes takes such files away), the
   very first start says what is missing and what does not work without it, with a button to

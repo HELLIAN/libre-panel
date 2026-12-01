@@ -428,7 +428,7 @@ const ROUTES: &[Route] = &[
     }),
     // the themes the community shares: the list and the previews, from GitHub
     private("GET", "/api/community/themes", |s, x, _, _| {
-        x.json(&s.community.themes(), 200);
+        x.json(&s.community.themes(&s.home.places()), 200);
     }),
     picture(
         "GET",
@@ -443,6 +443,9 @@ const ROUTES: &[Route] = &[
     }),
     private("POST", "/api/community/install", |s, x, _, _| {
         community_install(s, x);
+    }),
+    private("POST", "/api/community/update", |s, x, _, _| {
+        community_update(s, x);
     }),
     picture("GET", "/api/across/picture", |s, x, _, _| {
         across_picture(s, x)
@@ -2418,6 +2421,33 @@ fn community_install(state: &State, exchange: &mut Exchange) {
     };
     let places = state.home.places();
     match state.community.install(&id, &model, &places, &env) {
+        Ok(told) => exchange.json(&Value::Dict(told), 200),
+        Err((status, why)) => exchange.error(&why, status, ""),
+    }
+}
+
+/// `{"id": "aurora"}`: a theme the community shares, installed among the person's themes in an
+/// older version, put in its place in the version listed (community.rs: checked as an install
+/// is, in the same folder).
+fn community_update(state: &State, exchange: &mut Exchange) {
+    let Some(payload) = exchange.read_json(MAX_JSON) else {
+        return;
+    };
+    let id = match &payload {
+        Value::Dict(payload) => payload.get("id").and_then(Value::as_str),
+        _ => None,
+    };
+    let Some(id) = id else {
+        return exchange.error(
+            "expected {\"id\": \"<the id of a theme in the community list>\"}",
+            400,
+            "",
+        );
+    };
+    let env = lp_theme::Env {
+        fonts_dir: state.home.fonts(),
+    };
+    match state.community.update(id, &state.home.places(), &env) {
         Ok(told) => exchange.json(&Value::Dict(told), 200),
         Err((status, why)) => exchange.error(&why, status, ""),
     }

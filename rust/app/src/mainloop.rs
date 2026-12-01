@@ -331,6 +331,11 @@ pub struct MainLoop {
     /// a panel beside the first in its look (`same_look`): the theme the first panel shows
     look: Option<Look>,
     look_watched: f64,
+    /// the theme on show and when its theme.json last changed, as it was read and looked at
+    /// since: one written anew on disk (a community theme updated, a change saved) is drawn
+    /// anew
+    on_disk: Option<(String, Option<std::time::SystemTime>)>,
+    on_disk_watched: f64,
     rotation: Rotation,
     /// the versions of themes looked up a moment ago (theme_name, every frame)
     versions: Versions,
@@ -694,6 +699,8 @@ impl MainLoop {
             across_watched: f64::NEG_INFINITY,
             look: None,
             look_watched: f64::NEG_INFINITY,
+            on_disk: None,
+            on_disk_watched: f64::NEG_INFINITY,
             rotation: Rotation::default(),
             versions: Versions::default(),
             snapshot: None,
@@ -1567,6 +1574,37 @@ impl MainLoop {
         }
     }
 
+    /// When the theme.json of the theme `name` last changed (None: it is not there).
+    fn theme_stamp(&self, name: &str) -> Option<std::time::SystemTime> {
+        let folder = versions::find_theme(name, &self.places).ok()?;
+        let file = folder.join(lp_theme::tables::THEME_FILENAME);
+        std::fs::metadata(file)
+            .and_then(|meta| meta.modified())
+            .ok()
+    }
+
+    /// The theme on show followed on disk: its theme.json written anew since it was read (the
+    /// theme put in its place: a community theme updated, a change saved) makes the renderer
+    /// again, of what is there now; where that could not be read, it is tried again at the
+    /// next. Looked at every [`WATCH_S`], as config.toml is; while the theme is not there (a
+    /// moment, as it is put in its place) the one on show stays.
+    fn follow_theme(&mut self, now: f64) {
+        if now - self.on_disk_watched < WATCH_S || self.shown.is_empty() {
+            return;
+        }
+        self.on_disk_watched = now;
+        let stamp = self.theme_stamp(&self.shown);
+        let written = matches!(&self.on_disk, Some((name, before))
+            if *name == self.shown && *before != stamp && stamp.is_some());
+        if written {
+            self.relook = true;
+            if (self.refused.as_ref()).is_some_and(|(theme, _)| *theme == self.shown) {
+                self.refused = None;
+            }
+        }
+        self.on_disk = Some((self.shown.clone(), stamp));
+    }
+
     /// _look: for a panel beside the first in its look, the theme the first panel shows now;
     /// None for any other panel, or while the first shows none.
     fn look_now(&self) -> Option<Look> {
@@ -2115,6 +2153,7 @@ impl MainLoop {
         self.follow_config(started);
         self.follow_across(started);
         self.follow_look(started);
+        self.follow_theme(started);
         for note in self.host.notes() {
             say(&note);
         }
@@ -2168,6 +2207,8 @@ impl MainLoop {
             let refused = (self.refused.as_ref())
                 .filter(|(theme, _)| *theme == name)
                 .map(|(_, why)| why.clone());
+            // (its theme.json as it is before it is read; not asked while it is refused)
+            let read = refused.is_none().then(|| self.theme_stamp(&name)).flatten();
             let made = match refused {
                 // (a theme whose frame could not be drawn, with none on show: the panel's
                 // own in its place, as for one that cannot be loaded; a panel does not stay
@@ -2229,6 +2270,12 @@ impl MainLoop {
                     self.refused = None;
                 }
                 self.shown = name;
+                // (a change from when it was read on is followed: follow_theme)
+                let read = match self.shown == due {
+                    true => read,
+                    false => self.theme_stamp(&self.shown),
+                };
+                self.on_disk = Some((self.shown.clone(), read));
                 self.relook = false;
                 self.next_sample = started; // (its readings at once)
                 if missing.is_empty() {

@@ -382,7 +382,8 @@ englisch).
 
 Themes, die andere Nutzer von Libre Panel gebaut haben, einen Klick entfernt: *Start → Themes →
 Themes der Community* zeigt zuerst die, die für dein Panel gemacht sind, und **Installieren**
-legt eins zu deinen. *Mit allen teilen …* auf der Karte deines eigenen Themes speichert es als
+legt eins zu deinen; wo eine neuere Version in der Liste steht, setzt **Aktualisieren …** sie an
+die Stelle deines. *Mit allen teilen …* auf der Karte deines eigenen Themes speichert es als
 eine `.zip` und öffnet das ausgefüllte Formular auf GitHub: Eine Prüfung zeichnet sein Bild,
 und nach einem Blick darauf steht es in der App aller. Die App holt die Liste und die Zips nur
 aus diesem Repository, prüft jede vor dem Entpacken gegen ihren SHA-256 und verrät GitHub

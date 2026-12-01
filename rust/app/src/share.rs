@@ -801,6 +801,169 @@ fn put_in_place(
     })
 }
 
+/// replace_theme: a shared theme (the bytes of its zip) put in place of the person's theme
+/// `folder` in `themes`, in that very folder (a community theme updated: its id stays). The new
+/// one is unpacked and checked beside it first, as an import is; only then do the two change
+/// places, so that whatever fails on the way leaves the theme there as it was. Where the folder
+/// cannot be moved (Windows, while a file in it is open: a font of the theme on show, a video
+/// ffmpeg plays), the new one is written into it file by file instead ([`written_over`]).
+pub fn replace_theme(
+    data: &[u8],
+    themes: &Path,
+    folder: &str,
+    places: &Places,
+    env: &Env,
+) -> Answer<Imported> {
+    let ways = Ways {
+        rename: &|from, to| std::fs::rename(from, to),
+        remove: &|path| std::fs::remove_file(path),
+    };
+    replace_with(data, themes, folder, places, env, &ways)
+}
+
+/// How a theme put in place of another moves a file or a folder to another name and removes a
+/// file: the system's ways, or a test's that refuses what Windows refuses while a file is open.
+struct Ways<'a> {
+    rename: &'a dyn Fn(&Path, &Path) -> std::io::Result<()>,
+    remove: &'a dyn Fn(&Path) -> std::io::Result<()>,
+}
+
+/// replace_theme in the `ways` given.
+fn replace_with(
+    data: &[u8],
+    themes: &Path,
+    folder: &str,
+    places: &Places,
+    env: &Env,
+    ways: &Ways,
+) -> Answer<Imported> {
+    let rename = ways.rename;
+    let target = themes.join(folder);
+    let beside = themes.join(format!(".update-{}", token_hex(6))); // hidden: no list shows it
+    let mut stranded = false;
+    let done = import_theme(data, &beside, places, env, "", folder).and_then(|made| {
+        let new = beside.join(&made.id);
+        let old = beside.join(".old");
+        let made = Imported {
+            id: folder.to_string(),
+            ..made
+        };
+        // (no import takes the folder's name while it is empty for a moment)
+        let _taking = TAKING.lock().unwrap_or_else(|e| e.into_inner());
+        if let Err(e) = rename(&target, &old) {
+            if !target.join(THEME_FILENAME).is_file() {
+                return Err(os_refused(&e, &target));
+            }
+            return written_over(&new, &target, ways).map(|()| made);
+        }
+        if let Err(e) = rename(&new, &target) {
+            let why = lp_theme::model::os_error_of(&e, &target).1;
+            if rename(&old, &target).is_err() {
+                // (the theme as it was is left where it is, not taken away with the rest)
+                stranded = true;
+                let at = old.display();
+                return Err(Refused::Os(format!(
+                    "{why} (the theme as it was is in {at})"
+                )));
+            }
+            return Err(Refused::Os(why));
+        }
+        Ok(made)
+    });
+    if !stranded && beside.exists() {
+        let _ = std::fs::remove_dir_all(&beside);
+    }
+    done
+}
+
+/// The files below `folder` (not those reached through a link), by their path inside it.
+fn files_below(folder: &Path) -> Vec<PathBuf> {
+    let mut folders = Vec::new();
+    walked(folder, &mut folders);
+    let mut found = Vec::new();
+    for place in folders {
+        for entry in std::fs::read_dir(&place).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if entry.file_type().is_ok_and(|kind| kind.is_file()) {
+                if let Ok(rel) = path.strip_prefix(folder) {
+                    found.push(rel.to_path_buf());
+                }
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+/// written_over: the theme in `new` put in place of the one in `target` file by file, where
+/// the folder cannot be moved. Each file of the new one is written over the one there by its
+/// content (or made): a file another program holds open with the usual sharing takes that on
+/// Windows too. theme.json comes last, whole (written beside and moved), so that until then
+/// the theme.json as it was is the one read, and the panel draws the theme anew once it is
+/// there (mainloop.rs, follow_theme). Then the files the new one has not go where they can: one
+/// held open stays, and the log names it. A failure on the way leaves theme.json as it was,
+/// with the files before the one that failed written anew and the others as they were.
+fn written_over(new: &Path, target: &Path, ways: &Ways) -> Answer<()> {
+    use std::io::Write;
+    let files = files_below(new);
+    let json = Path::new(THEME_FILENAME);
+    for rel in files.iter().filter(|rel| rel.as_path() != json) {
+        let (from, to) = (new.join(rel), target.join(rel));
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| os_refused(&e, parent))?;
+        }
+        let body = std::fs::read(&from).map_err(|e| os_refused(&e, &from))?;
+        // (one the same in both versions is left alone: the font the theme on show holds open
+        // is not written over under it)
+        if std::fs::read(&to).is_ok_and(|there| there == body) {
+            continue;
+        }
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&to)
+            .and_then(|mut file| file.write_all(&body))
+            .map_err(|e| os_refused(&e, &to))?;
+    }
+    let (part, json) = (
+        target.join(format!("{THEME_FILENAME}.tmp")),
+        target.join(THEME_FILENAME),
+    );
+    let from = new.join(THEME_FILENAME);
+    let body = std::fs::read(&from).map_err(|e| os_refused(&e, &from))?;
+    std::fs::write(&part, body).map_err(|e| os_refused(&e, &part))?;
+    if let Err(e) = (ways.rename)(&part, &json) {
+        let _ = std::fs::remove_file(&part);
+        return Err(os_refused(&e, &json));
+    }
+    for rel in files_below(target) {
+        if files.contains(&rel) {
+            continue;
+        }
+        if let Err(e) = (ways.remove)(&target.join(&rel)) {
+            crate::logs::log(
+                crate::logs::Level::Warning,
+                "libre_panel.theme.share",
+                &format!(
+                    "{} is left in {}: it is no file of the theme's new version, and cannot be \
+                     removed now ({e})",
+                    rel.display(),
+                    target.display()
+                ),
+            );
+        }
+    }
+    // (the folders emptied)
+    let mut places_in = Vec::new();
+    walked(target, &mut places_in);
+    places_in.sort_by(|a, b| b.as_os_str().cmp(a.as_os_str()));
+    for place in places_in.into_iter().filter(|place| place != target) {
+        let _ = std::fs::remove_dir(&place); // (only an empty one goes)
+    }
+    Ok(())
+}
+
 /// A folder of its own for a look at a shared theme (tempfile.TemporaryDirectory), gone when
 /// dropped.
 pub struct Place(pub PathBuf);
@@ -1025,5 +1188,232 @@ mod tests {
         assert!(whole_path("C:/x.jpg") && whole_path("a/../b") && !whole_path("a/b.png"));
         assert!(what_it_says("a.webp", b"RIFF\0\0\0\0WEBPVP8"));
         assert!(!what_it_says("a.mp4", b"\0\0\0\x18zzzz"));
+    }
+
+    /// A themes folder with "glow" in it (theme.json and assets/old.png) and the zip of its new
+    /// version (theme.json and assets/new.png), in a folder of the test's own.
+    struct Glow {
+        root: PathBuf,
+        themes: PathBuf,
+        folder: PathBuf,
+        places: Places,
+        env: Env,
+        zip: Vec<u8>,
+        new_theme: Vec<u8>,
+    }
+
+    const NEW_PICTURE: &[u8] = b"\x89PNG new";
+
+    fn glow() -> Glow {
+        let root = std::env::temp_dir().join(format!("lp-replace-{}", token_hex(6)));
+        let themes = root.join("themes");
+        let folder = themes.join("glow");
+        std::fs::create_dir_all(folder.join("assets")).unwrap();
+        let theme = |picture: &str| {
+            format!(
+                "{{\"format\": \"libre-panel-theme/1\", \"name\": \"Glow\", \"display\": \
+                 {{\"model\": \"custom\", \"width\": 480, \"height\": 320}}, \"background\": \
+                 {{\"color\": \"#000000\", \"image\": \"assets/{picture}\"}}, \"widgets\": []}}"
+            )
+        };
+        std::fs::write(folder.join(THEME_FILENAME), theme("old.png")).unwrap();
+        std::fs::write(folder.join("assets/old.png"), b"\x89PNG old").unwrap();
+        let new_theme = theme("new.png").into_bytes();
+        let mut zip = Writer::default();
+        for (name, data) in [
+            ("shared/theme.json", new_theme.as_slice()),
+            ("shared/assets/new.png", NEW_PICTURE),
+        ] {
+            zip.add(&Entry {
+                name,
+                date_time: [2026, 1, 1, 0, 0, 0],
+                external_attr: 0o600 << 16,
+                data,
+            });
+        }
+        Glow {
+            places: Places {
+                user: themes.clone(),
+                plugins: Vec::new(),
+                builtin: root.join("none"),
+            },
+            env: Env {
+                fonts_dir: Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/fonts"),
+            },
+            zip: zip.finish(),
+            root,
+            themes,
+            folder,
+            new_theme,
+        }
+    }
+
+    impl Glow {
+        /// theme.json, assets/old.png and assets/new.png as they are now.
+        fn files(&self) -> [Option<Vec<u8>>; 3] {
+            ["theme.json", "assets/old.png", "assets/new.png"]
+                .map(|rel| std::fs::read(self.folder.join(rel)).ok())
+        }
+
+        /// What else is in the themes folder: the hidden folders of an update, theme.json.tmp.
+        fn left(&self) -> Vec<String> {
+            let mut left = vec![];
+            for folder in [&self.themes, &self.folder] {
+                for entry in std::fs::read_dir(folder).unwrap().flatten() {
+                    let name = entry.file_name().to_string_lossy().into_owned();
+                    if name.starts_with('.') || name.ends_with(".tmp") {
+                        left.push(name);
+                    }
+                }
+            }
+            left
+        }
+    }
+
+    impl Drop for Glow {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+
+    #[test]
+    fn a_theme_put_in_place_of_another_keeps_its_folder_and_one_refused_leaves_it_as_it_was() {
+        let glow = glow();
+        let before = glow.files();
+        let refused = replace_theme(b"no zip", &glow.themes, "glow", &glow.places, &glow.env);
+        assert!(refused.is_err());
+        assert_eq!((glow.files(), glow.left()), (before, vec![]));
+        let done = replace_theme(&glow.zip, &glow.themes, "glow", &glow.places, &glow.env);
+        let done = done.unwrap();
+        assert_eq!((done.id.as_str(), done.name.as_str()), ("glow", "Glow"));
+        let new = [
+            Some(glow.new_theme.clone()),
+            None,
+            Some(NEW_PICTURE.to_vec()),
+        ];
+        assert_eq!((glow.files(), glow.left()), (new, vec![]));
+    }
+
+    /// The system's ways, but the theme's folder cannot be moved (Windows, while a file in it
+    /// is open) nor `held` removed; `moved` is told of each move made.
+    fn windows_ways<'a>(
+        glow: &'a Glow,
+        held: &'a Path,
+        moved: &'a dyn Fn(&Path, &Path),
+    ) -> (
+        impl Fn(&Path, &Path) -> std::io::Result<()> + 'a,
+        impl Fn(&Path) -> std::io::Result<()> + 'a,
+    ) {
+        let refused = || std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        let rename = move |from: &Path, to: &Path| {
+            if from == glow.folder {
+                return Err(refused());
+            }
+            moved(from, to);
+            std::fs::rename(from, to)
+        };
+        let remove = move |path: &Path| match path == held {
+            true => Err(refused()),
+            false => std::fs::remove_file(path),
+        };
+        (rename, remove)
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_moved_takes_the_new_version_file_by_file_theme_json_last() {
+        let glow = glow();
+        let old_theme = std::fs::read(glow.folder.join(THEME_FILENAME)).unwrap();
+        let seen = std::cell::RefCell::new(Vec::new());
+        // (as theme.json goes in: the new picture is there, and theme.json is the one before)
+        let moved = |_: &Path, to: &Path| {
+            if to == glow.folder.join(THEME_FILENAME) {
+                seen.borrow_mut().push(glow.files());
+            }
+        };
+        let (rename, remove) = windows_ways(&glow, Path::new(""), &moved);
+        let ways = Ways {
+            rename: &rename,
+            remove: &remove,
+        };
+        let done = replace_with(
+            &glow.zip,
+            &glow.themes,
+            "glow",
+            &glow.places,
+            &glow.env,
+            &ways,
+        );
+        assert_eq!(done.unwrap().id, "glow");
+        let then = [
+            Some(old_theme),
+            Some(b"\x89PNG old".to_vec()),
+            Some(NEW_PICTURE.to_vec()),
+        ];
+        assert_eq!(*seen.borrow(), vec![then]);
+        let new = [
+            Some(glow.new_theme.clone()),
+            None,
+            Some(NEW_PICTURE.to_vec()),
+        ];
+        assert_eq!((glow.files(), glow.left()), (new, vec![]));
+    }
+
+    #[test]
+    fn a_file_the_same_in_both_versions_is_not_written_over_file_by_file() {
+        // (the theme on show may hold it open: a font FreeType reads from as it draws)
+        let glow = glow();
+        let same = glow.folder.join("assets/new.png");
+        std::fs::write(&same, NEW_PICTURE).unwrap();
+        let long_ago = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1 << 30);
+        let file = std::fs::OpenOptions::new().write(true).open(&same).unwrap();
+        file.set_modified(long_ago).unwrap();
+        drop(file);
+        let (rename, remove) = windows_ways(&glow, Path::new(""), &|_, _| {});
+        let ways = Ways {
+            rename: &rename,
+            remove: &remove,
+        };
+        let done = replace_with(
+            &glow.zip,
+            &glow.themes,
+            "glow",
+            &glow.places,
+            &glow.env,
+            &ways,
+        );
+        assert_eq!(done.unwrap().id, "glow");
+        let modified = std::fs::metadata(&same).unwrap().modified().unwrap();
+        assert_eq!(modified, long_ago);
+        assert_eq!(std::fs::read(&same).unwrap(), NEW_PICTURE);
+        assert_eq!(
+            std::fs::read(glow.folder.join(THEME_FILENAME)).unwrap(),
+            glow.new_theme
+        );
+    }
+
+    #[test]
+    fn a_file_of_the_old_version_that_cannot_be_removed_stays_and_the_update_goes_on() {
+        let glow = glow();
+        let held = glow.folder.join("assets/old.png");
+        let (rename, remove) = windows_ways(&glow, &held, &|_, _| {});
+        let ways = Ways {
+            rename: &rename,
+            remove: &remove,
+        };
+        let done = replace_with(
+            &glow.zip,
+            &glow.themes,
+            "glow",
+            &glow.places,
+            &glow.env,
+            &ways,
+        );
+        assert_eq!(done.unwrap().id, "glow");
+        let new = [
+            Some(glow.new_theme.clone()),
+            Some(b"\x89PNG old".to_vec()),
+            Some(NEW_PICTURE.to_vec()),
+        ];
+        assert_eq!((glow.files(), glow.left()), (new, vec![]));
     }
 }

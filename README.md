@@ -369,12 +369,12 @@ their pictures and fonts and cannot run code ([every built-in theme](docs/THEMES
 ### Community themes
 
 Themes other Libre Panel users made, one click away: *Start → Themes → Community themes* shows
-first the ones made for your panel, and **Install** puts one among yours. *Share with
-everyone…* on your own theme's card saves it as one `.zip` and opens GitHub's form, filled in:
-a check draws its picture, and after a look it is in everyone's app. The app takes the list and
-the zips from this repository only, checks each against its SHA-256 before anything is
-unpacked, and tells GitHub nothing of you or your panel
-([sharing, step by step](community/themes/README.md)).
+first the ones made for your panel, and **Install** puts one among yours; where a newer version
+is listed, **Update…** puts it in place of yours. *Share with everyone…* on your own theme's
+card saves it as one `.zip` and opens GitHub's form, filled in: a check draws its picture, and
+after a look it is in everyone's app. The app takes the list and the zips from this repository
+only, checks each against its SHA-256 before anything is unpacked, and tells GitHub nothing of
+you or your panel ([sharing, step by step](community/themes/README.md)).
 
 <details>
 <summary><b>All 35 modules</b>: the building blocks of your own themes</summary>

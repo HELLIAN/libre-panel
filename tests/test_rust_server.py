@@ -4533,6 +4533,169 @@ def test_community_themes_are_listed_and_installed_as_community_py_does(
     assert sizes[0] == sizes[1] == (1920, 720)
 
 
+def test_a_community_theme_installed_before_is_updated_in_place_and_the_panel_shows_it(
+    community_site: Path, tmp_path: Path
+) -> None:
+    """Community themes, Update (issue 54 on GitHub): the list says which entries are installed
+    among your themes and whether in the version listed, after a restart too (a theme there
+    from before Libre Panel kept that, by the listed name it was given, counts as older). The
+    version listed is put in place of an older copy, in its folder: the same id, the old files
+    gone, its own there, adapted again where the copy was, and the panel that shows it shows it
+    without config.toml changing. A download that is not the listed file leaves the copy as it
+    was; an install of a theme not installed and an import by hand land as before."""
+    from community_github import png, zipped
+    from PIL import Image
+
+    home = tmp_path / "home"
+    home.mkdir()
+    themes = home / "themes"
+    red, blue, green = (255, 0, 0), (0, 0, 255), (0, 160, 0)
+
+    def made(name: str, colour: tuple[int, int, int], picture: str, size: str) -> bytes:
+        width, height = (int(side) for side in size.split("x"))
+        theme = {"format": "libre-panel-theme/1", "name": name,
+                 "display": {"model": "custom", "width": width, "height": height},
+                 "background": {"color": "#" + bytes(colour).hex(),
+                                "image": f"assets/{picture}"}, "widgets": []}  # fmt: skip
+        folder = name.lower()
+        return zipped({f"{folder}/theme.json": json.dumps(theme),
+                       f"{folder}/assets/{picture}": png(colour, (width, height))})  # fmt: skip
+
+    def listed(**zips: tuple[str, bytes]) -> None:
+        """The site's list: each theme by its id, with its size and its zip."""
+        entries = []
+        for id_, (size, data) in zips.items():
+            (community_site / id_).mkdir(exist_ok=True)
+            (community_site / id_ / f"{id_}.zip").write_bytes(data)
+            (community_site / id_ / "preview.png").write_bytes(png())
+            entries.append({"name": id_.title(), "author": "Someone", "description": "",
+                            "sizes": [size], "zip": f"{id_}/{id_}.zip",
+                            "preview": f"{id_}/preview.png",
+                            "sha256": hashlib.sha256(data).hexdigest()})  # fmt: skip
+        index = {"format": "libre-panel-community/1", "themes": entries}
+        (community_site / "index.json").write_text(json.dumps(index), encoding="utf-8")
+
+    def running(theme: str) -> Any:
+        (home / "config.toml").write_text(
+            f'theme = "{theme}"\nlanguage = "en"\nfps = 2\nrefresh_ms = 200\n[device]\n'
+            'driver = "virtual"\noutput = "panel.png"\n[sensors]\nproviders = []\n',
+            encoding="utf-8",
+        )
+        env = {**os.environ, "LIBRE_PANEL_HOME": str(home), "LIBRE_PANEL_DATA": str(DATA),
+               "no_proxy": "127.0.0.1", **_libraries()}  # fmt: skip
+        return subprocess.Popen([str(_program()), "start", "--port", "0", "--no-browser"],
+                                env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                encoding="utf-8")  # fmt: skip
+
+    def asker(program: Any) -> Any:
+        address = program.stdout.readline().split(" running at ")[1].split()[0]
+        port, token = int(address.split(":")[2].split("/")[0]), address.split("#token=")[1]
+
+        def ask(request: str | bytes) -> tuple[str, Any]:
+            text = request if isinstance(request, bytes) else request.encode("utf-8")
+            text = text.replace(b"{host}", f"localhost:{port}".encode())
+            status, _, body = _asked(port, text.replace(b"{token}", token.encode()))
+            return status.split()[1], json.loads(body)
+
+        return ask
+
+    def ended(program: Any) -> None:
+        program.send_signal(signal.SIGINT) if os.name == "posix" else program.terminate()
+        said = program.communicate(timeout=30)[1]
+        assert "panicked" not in said, said
+
+    def installed(ask: Any) -> dict[str, Any]:
+        status, told = ask(_get("/api/community/themes", WITH))
+        assert status == "200", told
+        return {entry["id"]: entry.get("installed") for entry in told["themes"]}
+
+    def files(id_: str) -> list[tuple[str, bytes]]:
+        folder = themes / id_
+        return sorted((p.relative_to(folder).as_posix(), p.read_bytes())
+                      for p in folder.rglob("*") if p.is_file())  # fmt: skip
+
+    def colour() -> Any:
+        try:
+            with Image.open(home / "panel.png") as frame:
+                return frame.convert("RGB").getpixel((5, 5))
+        except OSError:
+            return None
+
+    first = {"aurora": ("480x320", made("Aurora", red, "one.png", "480x320")),
+             "wide": ("800x480", made("Wide", red, "one.png", "800x480")),
+             "dusk": ("480x320", made("Dusk", red, "one.png", "480x320"))}  # fmt: skip
+    listed(**first)
+    program = running("slate")
+    try:
+        ask = asker(program)
+        assert installed(ask) == {"aurora": None, "wide": None, "dusk": None}
+        status, done = ask(_post("/api/community/install", {"id": "aurora"}))
+        assert (status, done) == ("200", {"id": "aurora", "name": "Aurora", "files": 1}), done
+        status, done = ask(_post("/api/community/install",
+                                 {"id": "wide", "model": "turing-2.1-usb"}))  # fmt: skip
+        assert status == "200" and done["id"] == "wide" and done["adapted"] == [480, 480], done
+        assert installed(ask) == {"aurora": "current", "wide": "current", "dusk": None}
+        # by hand, a number where the name is taken, as ever; not a copy the list knows
+        data = first["aurora"][1]
+        request = ("POST /api/themes/import?name=aurora.zip HTTP/1.1\r\nHost: {host}\r\n"
+                   f"{WITH}\r\nContent-Type: application/zip\r\n"
+                   f"Content-Length: {len(data)}\r\n\r\n").encode() + data  # fmt: skip
+        assert ask(request) == ("200", {"id": "aurora-2", "name": "Aurora", "files": 1})
+        not_installed = "This theme is not installed from the community: install it instead."
+        assert ask(_post("/api/community/update", {"id": "dusk"})) == (
+            "400", {"error": not_installed})  # fmt: skip
+        assert ask(_post("/api/community/update", {"id": "nope"})) == (
+            "400", {"error": "This theme is not in the community's list (any more)."})  # fmt: skip
+        assert ask(_post("/api/community/update", {"id": 5}))[0] == "400"
+    finally:
+        ended(program)
+    # a theme from before the list was kept: called as the list calls it, in the folder it names
+    (themes / "dusk").mkdir()
+    (themes / "dusk" / "theme.json").write_text(
+        json.dumps({"name": "Dusk", "display": {"model": "custom", "width": 480,
+                    "height": 320}, "widgets": []}), encoding="utf-8")  # fmt: skip
+    (themes / "noon").mkdir()  # (another theme of yours, of another name: not that one)
+    (themes / "noon" / "theme.json").write_text('{"name": "Mine"}', encoding="utf-8")
+    later = {"aurora": ("480x320", made("Aurora", blue, "two.png", "480x320")),
+             "wide": ("800x480", made("Wide", green, "two.png", "800x480")),
+             "dusk": first["dusk"], "noon": first["dusk"]}  # fmt: skip
+    listed(**later)
+    program = running("aurora")
+    try:
+        ask = asker(program)
+        assert _waited(lambda: colour() == red or None, 30), colour()
+        assert installed(ask) == {"aurora": "older", "wide": "older", "dusk": "older",
+                                  "noon": None}  # fmt: skip
+        config = (home / "config.toml").stat().st_mtime_ns
+        before = files("aurora")
+        (community_site / "aurora" / "aurora.zip").write_bytes(b"PK not the listed file")
+        status, told = ask(_post("/api/community/update", {"id": "aurora"}))
+        assert status == "400" and "its checksum differs" in told["error"], told
+        assert files("aurora") == before
+        (community_site / "aurora" / "aurora.zip").write_bytes(later["aurora"][1])
+        status, done = ask(_post("/api/community/update", {"id": "aurora"}))
+        assert (status, done) == ("200", {"id": "aurora", "name": "Aurora", "files": 1}), done
+        assert [name for name, _ in files("aurora")] == ["assets/two.png", "theme.json"]
+        assert sorted(p.name for p in themes.iterdir()) == [
+            ".community.json", "aurora", "aurora-2", "dusk", "noon", "wide"]  # fmt: skip
+        # the panel that shows it shows the new version, of its folder on disk
+        assert _waited(lambda: colour() == blue or None, 30), colour()
+        assert (home / "config.toml").stat().st_mtime_ns == config
+        # adapted again to the panel it was adapted to; the one from before, as it is listed
+        status, done = ask(_post("/api/community/update", {"id": "wide"}))
+        assert status == "200" and done["adapted"] == [480, 480], done
+        wide = json.loads((themes / "wide" / "theme.json").read_text(encoding="utf-8"))
+        assert wide["display"]["model"] == "turing-2.1-usb"
+        assert wide["background"]["color"] == "#00a000"
+        status, done = ask(_post("/api/community/update", {"id": "dusk"}))
+        assert status == "200" and done["id"] == "dusk" and "adapted" not in done, done
+        assert [name for name, _ in files("dusk")] == ["assets/one.png", "theme.json"]
+        assert installed(ask) == {"aurora": "current", "wide": "current", "dusk": "current",
+                                  "noon": None}  # fmt: skip
+    finally:
+        ended(program)
+
+
 def _upload(name: str, data: bytes | None) -> bytes:
     lines = [f"POST /api/player/media?name={name} HTTP/1.1", "Host: {host}", WITH,
              "Content-Type: application/octet-stream"]  # fmt: skip

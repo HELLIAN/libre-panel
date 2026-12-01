@@ -1141,11 +1141,13 @@
 }
 
 .community-card-install,
+.community-card-update,
 .community-card-look {
   gap: 6px;
 }
 
-/* Install, and for another panel's theme first how it looks on the chosen one */
+/* Install (Update for an older copy of yours), and for another panel's theme first how it
+   looks on the chosen one */
 .community-card-actions {
   display: flex;
   flex-wrap: wrap;
