@@ -423,7 +423,7 @@ Finde deins nach Name, Größe, Anschluss oder USB-ID mit dem
 | Marke | Verifiziert auf echten Panels | Unterstützt, noch nicht verifiziert | Verbunden als |
 |---|---|---|---|
 | **Turing / TURZX** | 8,8", 9,2", 12,3" | 1,6", 2,1" rund, 2,8" rund, 4,6", 5,2", 8" | USB, Videomodus |
-| **Turing Smart Screen** | 3,5", 8,8" | 2,1" rund, 5" | COM-Port |
+| **Turing Smart Screen** | 3,5", 8,8" | 2,1" rund, 5", 8" im Gehäuse Nox Hummer | COM-Port |
 | **JONSBO** | ZC-360, jedes Display ein eigenes Panel; DS339, DS916 | ZC-360 als ein Bild, TF3-360SC | USB, DS916 als COM-Port |
 | **Waveshare USB Monitor** | 2,8", als USB-Display | – | USB |
 | **UsbPCMonitor** | – | 3,5", 5", 7" | COM-Port |
@@ -629,7 +629,7 @@ Anfragen mit einem geheimen Token, der bei jedem Start neu ist.
 > *„Schreib's doch einfach in Rust neu!“* – der älteste Witz des Internets. Nur ist es keiner
 > mehr: Seit 0.9 ist **Libre Panel in Rust geschrieben**.
 
-Das Zeichnen, die Treiber aller 58 Panel-Modelle, die Sensoren, die Dienste, der Server der App,
+Das Zeichnen, die Treiber aller 59 Panel-Modelle, die Sensoren, die Dienste, der Server der App,
 ihr Fenster und Tray: rund 200.000 Zeilen Rust. Dein Panel zeigt dieselben Bilder, Pixel für
 Pixel; dein PC tut viel weniger dafür. Einstellungen und Themes bleiben, wie sie sind.
 

@@ -33,6 +33,15 @@ def test_usb_lookup():
     assert models_for_usb(None, None) == []
 
 
+def test_the_nox_hummer_cases_8_inch_is_a_rev_c_panel_known_by_its_own_ids():
+    # (issue 76 on GitHub: awake 1d6b:a080 without a serial number; asleep CT21INCH, as the 2.1")
+    assert [m.id for m in models_for_usb(0x1D6B, 0xA080)] == ["turing-8"]
+    assert "turing-8" in {m.id for m in models_for_usb(0x1A86, 0xCA21, "CT21INCH")}
+    model = get_model("turing-8")
+    assert (model.protocol, model.driver) == ("serial-c", "unverified")
+    assert model.size("landscape") == (1280, 800)
+
+
 def test_driver_status():
     assert {m.driver for m in MODELS if m.protocol == "usb-turing"} <= {"unverified", "supported"}
     assert get_model("turing-3.5").driver == "supported"  # rev. A, an owner's report

@@ -11,7 +11,8 @@ are listed as "unverified" in [HARDWARE.md](../HARDWARE.md).
 All of them run at 115200 baud with RTS/CTS flow control and show up as a
 serial port. Libre Panel finds the port by USB id and serial number
 (`device.port` names it if that is not enough). Each driver sends only
-display commands: no reset, no firmware, nothing the panel stores. The
+display commands: no reset, no firmware, nothing the panel stores (but the
+rev. C 8"'s OPTIONS, as its maker's program sends it, below). The
 drivers in `rust/devices/src/` (`serial_panel.rs`, `turing_rev_c.rs`) hold the
 byte-level details; `tests/test_rust_serial_drivers.py` holds them to the
 bytes the drivers of the Python app sent, on ports the test scripts.
@@ -20,7 +21,7 @@ bytes the drivers of the Python app sent, on ports the test scripts.
 |---|---|---|---|---|---|
 | rev. A (`RevA`) | Turing 3.5", UsbPCMonitor 3.5"/5"/7" | 1a86:5722 (`USB35INCHIPS…`) | 6-byte command, box packed 10 bits per number; RGB565 little endian | 110: 0 brightest – 255 darkest; 108/109 screen off/on | 101 reset, 102 clear, 103 |
 | rev. B (`RevB`) | XuanFang 3.5", flagship | 1a86:5722 (`2017-2-25`) | 10-byte packets framed by the command; box 16-bit big endian; RGB565 big endian; 50 ms pause after each | 0–255, or only on/off (HELLO says which) | 0xCD backplate LED |
-| rev. C (`RevC`) | Turing 2.1", 5", 8.8" (V0.x) | asleep 1a86:ca21 (`CT21INCH`, `USB7INCH`, `CT88INCH`); awake 0525:a4a7, 1d6b:0121/0106 (`20080411`) | 250-byte blocks; whole frames BGRA, boxes row by row at framebuffer offsets (BGR or BGRA by size and ROM) | 0–255 | RESTART, TURNOFF/TURNON, OPTIONS |
+| rev. C (`RevC`) | Turing 2.1", 5", 8", 8.8" (V0.x) | asleep 1a86:ca21 (`CT21INCH`, `USB7INCH`, `CT88INCH`); awake 0525:a4a7, 1d6b:0121/0106 (`20080411`), the 8" 1d6b:a080 (none) | 250-byte blocks; whole frames BGRA, boxes row by row at framebuffer offsets (BGR or BGRA by size and ROM) | 0–255 | RESTART, TURNOFF/TURNON, OPTIONS (but to the 8") |
 | rev. D (`RevD`) | Kipye Qiye 3.5" | 454d:4e41 | box x0, x1, y0, y1 big endian; RGB565 big endian in 64-byte packets (0x50 + 63) | 0–500, sent twice | fill colour, mirrored / upside-down modes |
 | WeAct (`WeAct`) | Display FS V1 3.5", 0.96" | 1a86:fe0c (`AB…` 3.5", `AD…` 0.96") | commands end with 0x0A; box 16-bit little endian; RGB565 little endian | 0–255 with a fade time | fill, sensor reports, release |
 
@@ -37,6 +38,17 @@ bytes the drivers of the Python app sent, on ports the test scripts.
   may have set in the vendor app. Rev. C turns frames in software, so
   Libre Panel leaves it out. If a rev. C panel stays dark without it,
   please report it.
+- **Rev. C 8".** The Nox Hummer case's 8" (1280×800, issue 76 on GitHub) is
+  not in the reference. Libre Panel drives it as Hummer, its maker's program,
+  does in its owner's USB captures: it is awake as 1d6b:a080 without a serial
+  number and says `chs_8inch`, which settles its size; after STOP_MEDIA come
+  `81 … 02` (what it sets is not known), the brightness at 255 and OPTIONS
+  `FF 00 00 01 00`; a whole frame has the brightness after START_DISPLAY_BITMAP,
+  DISPLAY_BITMAP `C8 EF 69 00 3E 80` (the pixels' size, nothing after it) and
+  goes twice; its framebuffer is 800 pixels a row (portrait), a landscape frame
+  in it a quarter turn anticlockwise; a box's row of one pixel has 0x80 on its
+  offset and no width. Hummer's once-a-second opening of 1a86:ca21 (no data)
+  is left out.
 - **Rev. C 8.8" in portrait.** For a box (not a whole frame) the reference
   computes the column from the panel's height, which leaves the 480 px wide
   framebuffer. Libre Panel puts the box where the whole frame's half turn

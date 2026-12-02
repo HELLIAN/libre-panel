@@ -86,6 +86,12 @@
   need the WinUSB driver, set once with Zadig (the hardware guide says how). Where a
   Valkyrie's serial number names another size than the panel chosen, the log and
   `libre-panel doctor` now say so once and name the panel of that size.
+- **Another panel: the Turing 8" of the Nox Hummer case** (1280×800, USB serial, `1d6b:a080`),
+  found by `auto`, driven as Hummer, the case's own program, drives it in its owner's USB
+  captures (#76), and not yet seen with Libre Panel. Until now Libre Panel took it for a
+  sleeping 2.1" or 5" (`CT21INCH`) and waited for it to wake up, which it never did. It now
+  takes the screen's own serial port, and the screen's answer settles its size. Close Hummer
+  while Libre Panel runs.
 
 **Changed**
 - The app's pictures of the turning fan weigh 2.8 MB instead of 3.8, with the same pixels

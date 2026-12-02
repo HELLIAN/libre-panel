@@ -219,6 +219,20 @@ MODELS: tuple[PanelModel, ...] = (
         usb_ids=((0x1CBE, 0x0080),),
     ),
     PanelModel(
+        # The Nox Hummer case's screen (issue 76 on GitHub): CT21INCH asleep, like the 2.1",
+        # and awake 1d6b:a080 without a serial number; asked, it says "chs_8inch". Its
+        # framebuffer lies portrait, 800 pixels a row.
+        "turing-8",
+        TURING,
+        "Turing",
+        8,
+        800,
+        1280,
+        "serial-c",
+        usb_ids=((0x1A86, 0xCA21), (0x1D6B, 0xA080)),
+        serial_numbers=("CT21INCH",),
+    ),
+    PanelModel(
         "turing-8.8",
         TURING,
         "Turing",

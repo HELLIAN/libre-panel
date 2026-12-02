@@ -58,6 +58,7 @@ motion (the video mode is for the TURZX USB panels). The panel test's speed chec
 | `turing-5` | 5" | 800×480 | USB serial, rev. C | unverified |
 | `turing-5.2-usb` | 5.2" | 1280×720 | USB, V1.x | unverified — stills as JPEG: it shows no PNG |
 | `turing-8-usb` | 8" | 1280×800 | USB, V1.x | unverified |
+| `turing-8` | 8" | 1280×800 | USB serial, rev. C | unverified — the Nox Hummer case's screen, driven as Hummer, its own program, drives it in its owner's USB captures (issue 76 on GitHub) |
 | `turing-8.8` | 8.8" | 1920×480 | USB serial, rev. C (V0.x) | **supported** — verified on the hardware: runs, as its owners report, the latest with a doctor report (#20) |
 | `turing-8.8-usb` | 8.8" | 1920×480 | USB, V1.x | **supported** — verified on the hardware: runs, as its owners report |
 | `turing-9.2-usb` | 9.2" | 1920×480 | USB, V1.x | **supported** — verified on the hardware: stills and video mode at 50 fps, for hours on end; an owner's doctor report, every check passed (#19) |
@@ -632,13 +633,13 @@ sudo udevadm control --reload-rules
 USB serial panels appear as `/dev/ttyACM*`; add yourself to the `dialout` (Debian,
 Ubuntu) or `uucp` (Arch) group.
 
-**USB serial panels** (Turing 2.1", 3.5", 5" and 8.8", UsbPCMonitor, XuanFang,
+**USB serial panels** (Turing 2.1", 3.5", 5", 8" and 8.8", UsbPCMonitor, XuanFang,
 Kipye, WeAct) need no driver on Windows 10/11 or Linux; they show up as a
 virtual COM port or `/dev/ttyACM*`. Libre Panel finds the port by the panel's
 USB ids (`libre-panel devices` lists what it sees). Only if several devices
 share those ids, name the port: `port = "COM5"` under `[device]`. Libre Panel
-sends display commands only: no reset, nothing the panel stores
-([serial protocols](protocol/serial.md)).
+sends display commands only: no reset, nothing the panel stores but what Hummer
+stores in the Turing 8" (below) ([serial protocols](protocol/serial.md)).
 
 The Turing 2.1", 5" and 8.8" (rev. C) sleep when no program uses them and
 then show up with other USB ids; Libre Panel wakes them the way the vendor
@@ -657,6 +658,18 @@ Unlike turing-smart-screen-python, Libre Panel does not send the rev. C
 `OPTIONS` command: it also stores the panel's start mode and sleep time. If
 a rev. C panel stays dark with Libre Panel, please report it with the
 `libre-panel doctor` result.
+
+The Turing 8" of the Nox Hummer case is two serial devices behind a USB hub of
+its own: `1a86:ca21` (`CT21INCH`), always there, and `1d6b:a080` (no serial
+number), there while the screen is on. Libre Panel drives it on `1d6b:a080` as
+Hummer, its maker's program, does in its owner's USB captures (issue 76 on
+GitHub): asked, it says `chs_8inch`, which settles its size; its opening is
+Hummer's, `OPTIONS` with Hummer's values among it; whole pictures go as Hummer
+sends them, its framebuffer lying portrait. Close Hummer while Libre Panel runs.
+Hummer also opens `1a86:ca21` once a second all the while and sends it nothing;
+Libre Panel opens it only to wake a screen that is off, as it wakes the others.
+Whether the screen needs Hummer's way to stay on is not known yet: if it turns
+off while Libre Panel runs, please report it.
 
 ## Check your panel
 

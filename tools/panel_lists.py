@@ -60,7 +60,8 @@ TURZX = ("turing-1.6-usb", '1.6"'), ("turing-2.1-usb", ('2.1" round', '2,1" rund
     "turing-5.2-usb", '5.2"'), ("turing-8-usb", '8"'), ("turing-8.8-usb", '8.8"'), (
     "turing-9.2-usb", '9.2"'), ("turing-12.3-usb", '12.3"')  # fmt: skip
 SMART_SCREEN = ("turing-2.1", ('2.1" round', '2,1" rund')), ("turing-3.5", '3.5"'), (
-    "turing-5", '5"'), ("turing-8.8", '8.8"')  # fmt: skip
+    "turing-5", '5"'), ("turing-8", ('8" in the Nox Hummer case', '8" im Gehäuse Nox Hummer')), (
+    "turing-8.8", '8.8"')  # fmt: skip
 UNIVERSAL = "Universal Screen"
 TROFEO = "Trofeo Vision"
 BEADAPANEL = tuple(f"beadapanel-{n}" for n in "2 2w 3 4 5 5s 6 7 7s 8 9 11".split())
