@@ -852,8 +852,11 @@ impl Driver for Ms9132 {
         std::mem::take(&mut self.notes)
     }
 
+    /// A6 07 turns the chip's output off, as the vendors' applications of the DS339 and the
+    /// VMAX 4.6" do (and the Python app did). A Valkyrie is sent nothing: none of its owners'
+    /// starts has it, and its brightness goes into its pixels, so dimmed to 0 it is black.
     fn screen_off(&mut self) -> bool {
-        if !self.is_open() {
+        if !self.is_open() || valkyrie(self.model) {
             return false;
         }
         self.keeper.stop();
@@ -1181,6 +1184,50 @@ mod tests {
         }
         for serial in [&b"MCVKC030360*0960S251901783"[..], &[0xFF; 29]] {
             assert!(vk03(&Chip::with_serial(serial)).notes().is_empty());
+        }
+    }
+
+    #[test]
+    fn a_panel_turned_off_is_powered_on_again_at_the_next_start_before_its_first_frame() {
+        let power_on = report(&[0xA6, 0x07, 0x01, 0x02]);
+        for id in [MODEL_ID, "vmax-4.6"] {
+            let chip = Chip::with_serial(b"MCVKC030360*0960S251901783");
+            let mut driver = Ms9132::new(find_model(id)).without_pauses();
+            driver.open_on(Box::new(chip.clone())).expect("it starts");
+            let (w, h) = driver.size;
+            let frame = Image::new(Mode::RGB, w as usize, h as usize, &[10, 200, 30]);
+            driver.show(&frame, None).unwrap();
+            chip.seen();
+            assert!(driver.screen_off());
+            // (read back on the VMAX, not on the DS339, as its other reports that only write)
+            let read = id != MODEL_ID;
+            assert_eq!(reports(&chip.seen()), [(report(&[0xA6, 0x07]), read)], "{id}");
+            // (nothing more goes to a panel turned off: not its last frame a second later)
+            std::thread::sleep(Duration::from_millis(1100));
+            let after = chip.seen();
+            assert!(after.is_empty(), "{id}: {after:?}");
+            driver.close();
+            let mut again = Ms9132::new(find_model(id)).without_pauses();
+            again.open_on(Box::new(chip.clone())).expect("it starts again");
+            again.show(&frame, None).unwrap();
+            let seen = chip.seen();
+            let on = seen.iter().position(|s| *s == Seen::Report(power_on));
+            let shown = seen.iter().position(|s| matches!(s, Seen::Bulk(_)));
+            assert!(on.expect("powered on") < shown.expect("a frame"), "{id}");
+            again.close();
+        }
+    }
+
+    #[test]
+    fn a_valkyrie_is_not_turned_off_its_frames_dimmed_to_black_instead() {
+        for id in [VK03_ID, "valkyrie-b360gt-vk-ms9132"] {
+            let chip = Chip::with_serial(b"MCVKC030360*0960S251901783");
+            let mut driver = Ms9132::new(find_model(id)).without_pauses();
+            driver.open_on(Box::new(chip.clone())).expect("it starts");
+            chip.seen();
+            assert!(!driver.screen_off(), "{id}");
+            assert!(reports(&chip.seen()).is_empty(), "{id}");
+            driver.close();
         }
     }
 

@@ -394,3 +394,86 @@ impl Drop for Beada {
         self.close();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use super::*;
+    use crate::usb_link::{InterfaceInfo, UsbResult};
+
+    /// A BeadaPanel the test makes up: what went to each endpoint, in order. It says it is a
+    /// 2.1" round one (480x480) with its backlight up to 100.
+    #[derive(Clone, Default)]
+    struct Panel(Arc<Mutex<Sent>>);
+
+    /// Each write: its endpoint and its bytes.
+    type Sent = Vec<(u8, Vec<u8>)>;
+
+    impl Panel {
+        fn taken(&self) -> Sent {
+            std::mem::take(&mut self.0.lock().unwrap())
+        }
+    }
+
+    impl UsbIo for Panel {
+        fn product(&mut self) -> String {
+            "BeadaPanel".into()
+        }
+        fn interfaces(&self) -> Vec<InterfaceInfo> {
+            Vec::new()
+        }
+        fn claim(&mut self, _: &[u8]) -> UsbResult<()> {
+            Ok(())
+        }
+        fn write(&mut self, endpoint: u8, data: &[u8], _: u64) -> UsbResult<()> {
+            self.0.lock().unwrap().push((endpoint, data.to_vec()));
+            Ok(())
+        }
+        fn read(&mut self, _: u8, _: usize, _: u64) -> UsbResult<Vec<u8>> {
+            let mut info = [0u8; INFO];
+            info[5] = 17;
+            info[70..74].copy_from_slice(&[0xE0, 0x01, 0xE0, 0x01]);
+            info[78] = 100;
+            let mut answer = status_message(GET_INFO, &[]);
+            answer.extend_from_slice(&info);
+            Ok(answer)
+        }
+        fn control_out(&mut self, _: u8, _: u8, _: u16, _: u16, _: &[u8], _: u64) -> UsbResult<()> {
+            Ok(())
+        }
+        fn control_in(&mut self, _: u8, _: u8, _: u16, _: u16, _: u16, _: u64) -> UsbResult<Vec<u8>> {
+            Ok(Vec::new())
+        }
+        fn release(&mut self) {}
+    }
+
+    fn opened(panel: &Panel) -> Beada {
+        let mut driver = Beada::new(None, 60);
+        driver.settle_s = 0.0;
+        driver.open_on(Box::new(panel.clone())).expect("it starts");
+        driver
+    }
+
+    #[test]
+    fn a_backlight_turned_off_is_set_again_at_the_next_opening_before_the_stream_begins() {
+        let backlight = |level: u8| (STATUS_OUT, status_message(SET_BACKLIGHT, &[level]));
+        let frame = Image::new(Mode::RGB, 480, 480, &[200, 40, 40]);
+        let panel = Panel::default();
+        let mut driver = opened(&panel);
+        driver.show(&frame, None).unwrap();
+        panel.taken();
+        driver.set_brightness(0).unwrap();
+        assert!(driver.screen_off());
+        driver.close();
+        assert_eq!(panel.taken()[..2], [backlight(0), backlight(0)]);
+        // the next start: the backlight at [device] brightness before the stream's start tag
+        let mut driver = opened(&panel);
+        driver.show(&frame, None).unwrap();
+        driver.close();
+        let sent = panel.taken();
+        let lit = sent.iter().position(|sent| *sent == backlight(60));
+        let stream = sent.iter().position(|(endpoint, _)| *endpoint == MEDIA_OUT);
+        assert!(lit.expect("its backlight set") < stream.expect("its stream"));
+    }
+}

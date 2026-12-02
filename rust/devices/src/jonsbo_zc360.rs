@@ -526,3 +526,93 @@ impl Drop for Zc360 {
         self.close();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use super::*;
+    use crate::usb_link::{InterfaceInfo, UsbResult};
+
+    /// A screen the test makes up: each write that went to it, in order; it answers nothing.
+    #[derive(Clone, Default)]
+    struct Made(Arc<Mutex<Vec<Vec<u8>>>>);
+
+    impl Made {
+        fn taken(&self) -> Vec<Vec<u8>> {
+            std::mem::take(&mut self.0.lock().unwrap())
+        }
+    }
+
+    impl UsbIo for Made {
+        fn product(&mut self) -> String {
+            "ZC-360".into()
+        }
+        fn interfaces(&self) -> Vec<InterfaceInfo> {
+            Vec::new()
+        }
+        fn claim(&mut self, _: &[u8]) -> UsbResult<()> {
+            Ok(())
+        }
+        fn write(&mut self, _: u8, data: &[u8], _: u64) -> UsbResult<()> {
+            self.0.lock().unwrap().push(data.to_vec());
+            Ok(())
+        }
+        fn read(&mut self, _: u8, _: usize, _: u64) -> UsbResult<Vec<u8>> {
+            Err(UsbError::Timeout)
+        }
+        fn control_out(&mut self, _: u8, _: u8, _: u16, _: u16, _: &[u8], _: u64) -> UsbResult<()> {
+            Ok(())
+        }
+        fn control_in(&mut self, _: u8, _: u8, _: u16, _: u16, _: u16, _: u64) -> UsbResult<Vec<u8>> {
+            Ok(Vec::new())
+        }
+        fn release(&mut self) {}
+    }
+
+    /// The ZC-360 opened on the three `screens`, at the brightness 60.
+    fn opened(screens: &[Made]) -> Zc360 {
+        let candidates = screens
+            .iter()
+            .enumerate()
+            .map(|(n, screen)| Candidate {
+                io: Box::new(screen.clone()),
+                serial: format!("{n}"),
+                place: format!("usb:dark-test.{n}"),
+                position: ("1".into(), vec![n as u8], n as u8),
+            })
+            .collect();
+        let mut driver = Zc360::new(None, "", 60);
+        driver.pauses = false;
+        driver.open_among(candidates).expect("it starts");
+        driver
+    }
+
+    #[test]
+    fn screens_turned_off_have_their_brightness_set_again_at_the_next_opening_before_a_frame() {
+        let level = |percent: u8| command_packet(CMD_BRIGHTNESS, percent);
+        let frame = Image::new(Mode::RGB, WIDTH * SCREENS, HEIGHT, &[200, 40, 40]);
+        let screens = [Made::default(), Made::default(), Made::default()];
+        let mut driver = opened(&screens);
+        driver.show(&frame, None).unwrap();
+        for screen in &screens {
+            screen.taken();
+        }
+        driver.set_brightness(0).unwrap();
+        assert!(driver.screen_off());
+        driver.close();
+        for screen in &screens {
+            assert_eq!(screen.taken(), [level(0), level(0)]);
+        }
+        // the next start: each screen's brightness at [device] brightness before its frame
+        let mut driver = opened(&screens);
+        driver.show(&frame, None).unwrap();
+        driver.close();
+        for screen in &screens {
+            let sent = screen.taken();
+            let start = [command_packet(CMD_INIT, 0), level(60), command_packet(CMD_ROTATION, 0)];
+            assert_eq!(sent[..3], start);
+            assert_eq!(sent.len(), 3 + RECORDS / PER_WRITE);
+        }
+    }
+}

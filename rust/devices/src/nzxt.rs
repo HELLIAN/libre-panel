@@ -647,3 +647,121 @@ impl Drop for Kraken {
         self.close();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::VecDeque;
+    use std::sync::{Arc, Mutex};
+
+    use super::*;
+    use crate::usb_link::{EndpointInfo, InterfaceInfo, HID_CLASS};
+
+    const HID_OUT: u8 = 0x01;
+    const HID_IN: u8 = 0x81;
+
+    /// What went to the cooler: a report to its HID interface (its first 8 bytes), or a bulk
+    /// transfer of so many bytes.
+    #[derive(Debug, PartialEq)]
+    enum Sent {
+        Report(Vec<u8>),
+        Bulk(usize),
+    }
+
+    /// A Kraken the test makes up: what went to it, in order. Each report is answered with
+    /// its id + 1 and its sub-command, the rest zeros: what the driver waits for.
+    #[derive(Clone, Default)]
+    struct Cooler {
+        sent: Arc<Mutex<Vec<Sent>>>,
+        answers: Arc<Mutex<VecDeque<Vec<u8>>>>,
+    }
+
+    impl Cooler {
+        fn taken(&self) -> Vec<Sent> {
+            std::mem::take(&mut self.sent.lock().unwrap())
+        }
+    }
+
+    impl UsbIo for Cooler {
+        fn product(&mut self) -> String {
+            "Kraken".into()
+        }
+        fn interfaces(&self) -> Vec<InterfaceInfo> {
+            let endpoint = |address, interrupt| EndpointInfo {
+                address,
+                max_packet: 64,
+                interrupt,
+            };
+            vec![
+                InterfaceInfo {
+                    number: BULK_INTERFACE,
+                    class: 255,
+                    endpoints: vec![endpoint(BULK_OUT, false)],
+                },
+                InterfaceInfo {
+                    number: 1,
+                    class: HID_CLASS,
+                    endpoints: vec![endpoint(HID_OUT, true), endpoint(HID_IN, true)],
+                },
+            ]
+        }
+        fn claim(&mut self, _: &[u8]) -> UsbResult<()> {
+            Ok(())
+        }
+        fn write(&mut self, endpoint: u8, data: &[u8], _: u64) -> UsbResult<()> {
+            let mut sent = self.sent.lock().unwrap();
+            if endpoint != HID_OUT {
+                sent.push(Sent::Bulk(data.len()));
+                return Ok(());
+            }
+            sent.push(Sent::Report(data[..8].to_vec()));
+            let mut answer = vec![0u8; REPORT];
+            answer[..2].copy_from_slice(&[data[0].wrapping_add(1), data[1]]);
+            self.answers.lock().unwrap().push_back(answer);
+            Ok(())
+        }
+        fn read(&mut self, _: u8, _: usize, _: u64) -> UsbResult<Vec<u8>> {
+            let answer = self.answers.lock().unwrap().pop_front();
+            answer.ok_or(UsbError::Timeout)
+        }
+        fn control_out(&mut self, _: u8, _: u8, _: u16, _: u16, _: &[u8], _: u64) -> UsbResult<()> {
+            Ok(())
+        }
+        fn control_in(&mut self, _: u8, _: u8, _: u16, _: u16, _: u16, _: u64) -> UsbResult<Vec<u8>> {
+            Ok(Vec::new())
+        }
+        fn release(&mut self) {}
+    }
+
+    /// A Kraken 2023 opened on `cooler`, at the brightness 60.
+    fn opened(cooler: &Cooler) -> Kraken {
+        let mut driver = Kraken::new(None, 60);
+        driver.hidraw = false;
+        driver.pauses = false;
+        let location = ("1".to_string(), 2);
+        let io = Box::new(cooler.clone());
+        driver.open_on(io, KRAKEN_2023, location).expect("it starts");
+        driver
+    }
+
+    #[test]
+    fn a_screen_turned_off_has_its_brightness_set_again_at_the_next_opening_before_a_picture() {
+        let level = |percent: u8| Sent::Report(vec![0x30, 0x02, 0x01, percent, 0, 0, 0x01, 0]);
+        let frame = Image::new(Mode::RGB, 240, 240, &[200, 40, 40]);
+        let cooler = Cooler::default();
+        let mut driver = opened(&cooler);
+        driver.show(&frame, None).unwrap();
+        cooler.taken();
+        driver.set_brightness(0).unwrap();
+        assert!(driver.screen_off());
+        assert_eq!(cooler.taken(), [level(0), level(0)]);
+        driver.close();
+        // the next start: the brightness at [device] brightness before the first picture
+        let mut driver = opened(&cooler);
+        driver.show(&frame, None).unwrap();
+        driver.close();
+        let sent = cooler.taken();
+        let lit = sent.iter().position(|sent| *sent == level(60));
+        let shown = sent.iter().position(|sent| matches!(sent, Sent::Bulk(_)));
+        assert!(lit.expect("its brightness set") < shown.expect("a picture"));
+    }
+}

@@ -126,6 +126,14 @@
   a panel that is simply not plugged in is one line, as before.
 
 **Fixed**
+- **Dark when Libre Panel quits turns the Turing 3.5" off again.** With it on, the panel only
+  went to its lowest brightness when Libre Panel quit, and its screen stayed lit (#83): since
+  0.9.0, the first release of the Rust app, the panel was sent the brightness 0 alone. It goes
+  dark as 0.6.7 made it again: its light off, then its screen off with the panel's own command
+  on the Turing 3.5" and the UsbPCMonitor panels, and the next start turns the screen on again.
+  The JONSBO DS339 and the other panels on its display chip are turned off again too, and the
+  panels that take a picture quickly get a black one first, as before 0.9.0. *Dark while the
+  computer sleeps* goes dark the same way.
 - **The MAJESTY 9.16" gets its pictures as its maker's application sends them.** Its owner
   read the maker's MAJESTY AIO MONITOR and tried it out on the panel (firmware 3.1, #81): the
   end marker Libre Panel sent after every picture stops the panel's stream, which they name

@@ -962,6 +962,17 @@ impl Display {
         }
     }
 
+    /// screen_off: the panel's own command that turns its screen off, where its driver has one
+    /// (Turing rev. A, BeadaPanel and others: Driver::screen_off); whether it did. A TURZX USB
+    /// panel and the Hongtai family have none here, as in the Python app: their light goes
+    /// off alone. The next opening turns the screen on again.
+    pub fn screen_off(&mut self) -> bool {
+        match &mut self.panel {
+            Panel::Other { driver, .. } => driver.screen_off(),
+            _ => false,
+        }
+    }
+
     /// What the panel's driver counted since it was opened (none for the PNG file).
     pub fn counters(&self) -> lp_devices::base::Counters {
         match &self.panel {

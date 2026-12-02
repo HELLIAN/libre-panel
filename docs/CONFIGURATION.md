@@ -151,8 +151,10 @@ jpeg_quality = 90              # ... and how much of each picture's detail its J
                                # Panel → Picture quality); lower only where the display
                                # says its JPEGs may have fewer bytes
 dark_on_quit = false           # true: black and its light off when Libre Panel quits
-                               # (Windows shutting down too); lit again at the next start;
-                               # Turing 3.5" and UsbPCMonitor turn their screen off too
+                               # (Windows shutting down too; no black picture on a USB
+                               # serial panel, which takes half a minute for one); lit again
+                               # at the next start; Turing 3.5" and UsbPCMonitor turn their
+                               # screen off too
 dark_on_sleep = true           # dark while the computer sleeps (Windows; Linux with logind),
                                # lit when it wakes
 night = false                  # true: a brightness of its own at night, from night_from to

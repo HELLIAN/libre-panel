@@ -1185,6 +1185,107 @@ def test_it_shows_video_on_a_turzx_panel_through_the_engine(rig: Rig) -> None:
 
 
 @draws
+def test_a_turzx_panel_is_left_black_and_unlit_as_libre_panel_quits_with_dark_on_quit(
+    rig: Rig,
+) -> None:
+    """`[device] dark_on_quit` (app.py's go_dark): a black picture, then the light off; the
+    picture left on the panel is the black one. A TURZX USB panel has no command of its own
+    that turns its screen off (nor had it in the Python app)."""
+    rig.config(VIDEO.replace("brightness = 70\n", "brightness = 70\ndark_on_quit = true\n"))
+    done = rig.run("run", "--demo", "--frames", "30")
+    fake = rig.fake
+    assert done.returncode == 0, done.stderr
+    assert fake.brightness == [71, 71, 0], done.stderr
+    assert fake.commands[-3:] == [123, 15, 102]
+    left = fake.frames[-1].convert("RGB")
+    assert left.size == (480, 1920) and left.getextrema() == ((0, 0), (0, 0), (0, 0))
+    assert "the panel went dark: Libre Panel quits" in done.stderr
+
+
+class _SerialPanel:
+    """A Turing 3.5" on a pseudo-terminal: the port's name, and every byte the program sends
+    it, read as it comes. It says nothing, as a Turing 3.5" says nothing to HELLO."""
+
+    def __init__(self) -> None:
+        import pty
+
+        self._panel, held = pty.openpty()
+        self.port = os.ttyname(held)
+        # (the port held open here too: between two runs the panel's end is read on, without
+        # the error a pseudo-terminal that nobody has open gives)
+        self._held = held
+        self._got = bytearray()
+        self._lock = threading.Lock()
+        self._reading = True
+        self._reader = threading.Thread(target=self._read, daemon=True)
+        self._reader.start()
+
+    def _read(self) -> None:
+        import select
+
+        while self._reading:
+            if select.select([self._panel], [], [], 0.05)[0]:
+                data = os.read(self._panel, 65536)
+                with self._lock:
+                    self._got += data
+
+    def taken(self) -> bytes:
+        """What it got since it was last asked, once no more comes."""
+        size = -1
+        while True:
+            time.sleep(0.3)
+            with self._lock:
+                if size == len(self._got):
+                    got, self._got = bytes(self._got), bytearray()
+                    return got
+                size = len(self._got)
+
+    def close(self) -> None:
+        self._reading = False
+        self._reader.join(1)
+        os.close(self._panel)
+        os.close(self._held)
+
+
+def _rev_a(command: int, x: int = 0) -> bytes:
+    """A Turing rev. A command (turing_rev_a.py's header): its box all 0 but ``x``."""
+    return bytes([x >> 2, (x & 3) << 6, 0, 0, 0, command])
+
+
+@draws
+@pytest.mark.skipif(os.name == "nt", reason="a pseudo-terminal stands in for the serial port")
+def test_a_turing_3_5_turns_its_screen_off_as_libre_panel_quits_and_on_at_the_next_start(
+    tmp_path: Path,
+) -> None:
+    """`[device] dark_on_quit` on a Turing 3.5" (issue 83 on GitHub, as 0.6.7 had it): its
+    light to 0, then its screen off with the panel's own command, and no black picture (on a
+    serial port a whole one takes half a minute); the next start turns its screen on before
+    anything else is shown. Without dark_on_quit the panel is left as it is."""
+    hello, screen_on, screen_off = bytes([69] * 6), _rev_a(109), _rev_a(108)
+    light_off = _rev_a(110, 255)  # (0 %: 255, the darkest on the panel's scale)
+    bus = tmp_path / "bus"
+    bus.write_text("", encoding="utf-8")  # (nothing else on the bus)
+    panel = _SerialPanel()
+    try:
+        device = f'[device]\nmodel = "turing-3.5"\nport = "{panel.port}"\n'
+        (tmp_path / "config.toml").write_text(device + "dark_on_quit = true\n", encoding="utf-8")
+        done = _run(tmp_path, "run", "--demo", "--frames", "2", LP_TEST_BUS=str(bus))
+        sent = panel.taken()
+        assert done.returncode == 0, done.stderr
+        assert sent[:12] == hello + screen_on and len(sent) > 100_000, done.stderr
+        assert sent.endswith(light_off + screen_off), sent[-24:]
+        assert "the panel went dark, its screen off: Libre Panel quits" in done.stderr
+        (tmp_path / "config.toml").write_text(device, encoding="utf-8")
+        done = _run(tmp_path, "run", "--demo", "--frames", "2", LP_TEST_BUS=str(bus))
+        sent = panel.taken()
+        assert done.returncode == 0, done.stderr
+        assert sent[:12] == hello + screen_on, done.stderr
+        assert not sent.endswith(screen_off) and "went dark" not in done.stderr
+    finally:
+        panel.close()
+
+
+@draws
 def test_frames_go_to_the_engine_as_their_layers_and_it_composes_them_as_the_app_would(
     rig: Rig,
 ) -> None:

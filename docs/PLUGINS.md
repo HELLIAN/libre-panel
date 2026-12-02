@@ -1034,7 +1034,8 @@ panel; a `DeviceError` (or any other error) closes it, and the app opens it agai
 does its own panels. `describe()` says what the frames go to (the log, the editor), `model`,
 once the driver knows it, is the panel's model from the catalog (`libre-panel models`), and
 what the driver adds to `self.counters` (`bytes`, `usb_errors`, ...) shows in the panel's
-diagnostics. With `[device] dark_on_quit` its brightness goes to 0 when Libre Panel quits.
+diagnostics. With `[device] dark_on_quit` it gets a black frame (not with `slow = True`), then
+the brightness 0, when Libre Panel quits.
 
 The driver runs in the plugin host, each panel's on a thread of its own. Of each frame the app
 sends there only the box that changed (or all of it where the driver streams), through a pipe;

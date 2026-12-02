@@ -709,3 +709,81 @@ impl Family for WeAct {
         ctx.write_chunks(&rgb565(image, true)?, (width * 4) as usize, &[])
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use super::*;
+
+    /// A port the test makes up: each write that went out, in order. The panel answers
+    /// nothing, as a Turing 3.5" says nothing to HELLO.
+    #[derive(Clone, Default)]
+    struct Port(Arc<Mutex<Vec<Vec<u8>>>>);
+
+    impl Link for Port {
+        fn write(&mut self, data: &[u8]) -> Result<()> {
+            self.0.lock().unwrap().push(data.to_vec());
+            Ok(())
+        }
+        fn read(&mut self, _size: usize) -> Result<Vec<u8>> {
+            Ok(Vec::new())
+        }
+        fn drain_input(&mut self) {}
+        fn close(&mut self) {}
+    }
+
+    impl Port {
+        fn taken(&self) -> Vec<Vec<u8>> {
+            std::mem::take(&mut self.0.lock().unwrap())
+        }
+    }
+
+    /// A Turing 3.5" opened on `port`, as config.toml names it.
+    fn rev_a(port: &Port) -> SerialPanel<RevA> {
+        let model = find_model("turing-3.5");
+        let found = FoundPort {
+            device: "COM9".into(),
+            model: model.expect("in the catalog"),
+            serial_number: None,
+            candidates: Vec::new(),
+        };
+        let mut panel = SerialPanel::new(RevA, model, true, "");
+        let link = Box::new(port.clone());
+        panel.open_on(link, &found, String::new()).unwrap();
+        panel
+    }
+
+    #[test]
+    fn a_rev_a_screen_turned_off_is_turned_on_at_the_next_opening_before_anything_is_shown() {
+        let frame = Image::new(Mode::RGB, 320, 480, &[200, 40, 40]);
+        let port = Port::default();
+        let mut panel = rev_a(&port);
+        panel.show(&frame, None).unwrap();
+        port.taken();
+        // (going dark, as Libre Panel quits: the light to 0, then the panel's own screen off)
+        panel.set_brightness(0).unwrap();
+        assert!(panel.screen_off());
+        panel.close();
+        let light_off = rev_a_header(A_SET_BRIGHTNESS, 255, 0, 0, 0);
+        assert_eq!(
+            port.taken(),
+            [light_off.to_vec(), rev_a_header(A_SCREEN_OFF, 0, 0, 0, 0).to_vec()]
+        );
+        // the next start: HELLO, then the screen on, before the light, the orientation and
+        // the picture
+        let mut panel = rev_a(&port);
+        panel.set_brightness(60).unwrap();
+        panel.show(&frame, None).unwrap();
+        let sent = port.taken();
+        assert_eq!(
+            sent[..3],
+            [
+                vec![A_HELLO; 6],
+                rev_a_header(A_SCREEN_ON, 0, 0, 0, 0).to_vec(),
+                rev_a_header(A_SET_BRIGHTNESS, rev_a_level(60), 0, 0, 0).to_vec(),
+            ]
+        );
+        assert!(sent[3..].iter().any(|out| out.get(5) == Some(&A_DISPLAY_BITMAP)));
+    }
+}

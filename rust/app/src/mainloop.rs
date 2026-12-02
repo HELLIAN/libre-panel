@@ -2687,6 +2687,17 @@ impl MainLoop {
         if let Some(mut more) = self.more.take() {
             more.close(ending);
         }
+        // (dark while the renderer and the panel are still there, as app.py's loop went dark
+        // before it closed)
+        let device = &self.config.device;
+        let dark = match ending {
+            Ending::Quit => device.dark_on_quit,
+            Ending::Sleep => device.dark_on_sleep,
+            Ending::No => false,
+        };
+        if dark {
+            self.go_dark(ending);
+        }
         if self.beside.is_some() {
             let owner = self.owner();
             self.hub().forget(owner);
@@ -2723,19 +2734,60 @@ impl MainLoop {
         if let Some(renderer) = &mut self.renderer {
             renderer.close();
         }
-        let device = &self.config.device;
-        let dark = match ending {
-            Ending::Quit => device.dark_on_quit,
-            Ending::Sleep => device.dark_on_sleep,
-            Ending::No => false,
-        };
-        if dark {
-            if let Some(panel) = &mut self.panel {
-                let _ = panel.set_brightness(0);
-            }
-        }
         self.close_panel();
     }
+
+    /// go_dark: the panel of this loop dark as it ends (`darken`), at the size of the frame it
+    /// was sent last, and the log says so ("the panel went dark, its screen off: Libre Panel
+    /// quits") or why not. The quitting goes on either way.
+    fn go_dark(&mut self, ending: Ending) {
+        let shown = self.status.lock().ok().and_then(|status| status.size);
+        let size = shown.or_else(|| self.panel_size());
+        let now = self.clock();
+        let Some(panel) = &mut self.panel else {
+            return;
+        };
+        let why = match ending {
+            Ending::Sleep => "the computer goes to sleep",
+            _ => "Libre Panel quits",
+        };
+        match darken(panel, size, now) {
+            Some(Ok(off)) => {
+                let off = if off { ", its screen off" } else { "" };
+                say(&format!("the panel went dark{off}: {why}"));
+            }
+            Some(Err(failed)) => say(&format!("the panel did not go dark: {failed}")),
+            None => {}
+        }
+    }
+}
+
+/// darken: a panel dark as Libre Panel quits or the computer goes to sleep (app.py's
+/// go_dark): a black picture of `size`, its light off, and its screen off where its driver has
+/// a command for that (Display::screen_off); the next start lights it again. A slow panel (USB
+/// serial) gets no black picture: a whole one takes it up to half a minute. A black picture
+/// that does not go is noted, and the light goes off all the same. Whether its screen went
+/// off, or why its light did not go off; None for the PNG file that stands in for a panel,
+/// which is left as it is.
+fn darken(panel: &mut Display, size: Option<(i64, i64)>, now: f64) -> Option<Result<bool, String>> {
+    if !panel.on_panel() {
+        return None;
+    }
+    if let (false, Some((width, height))) = (panel.slow(), size) {
+        // (it stays: a TURZX panel keeps the frame of pixels sent last, not the frame of layers
+        // before it, TurzxVideo::keep_last)
+        let black = Image::new(
+            lp_pixels::Mode::RGB,
+            width as usize,
+            height as usize,
+            &[0, 0, 0],
+        );
+        if let Err(Failed::Frame(why) | Failed::Panel(why)) = panel.show(Rc::new(black), now) {
+            let said = format!("no black picture before going dark: {why}");
+            crate::logs::log(crate::logs::Level::Debug, "libre_panel.app", &said);
+        }
+    }
+    Some(panel.set_brightness(0).map(|()| panel.screen_off()))
 }
 
 /// shine_kinds: the kinds of moving light a panel shows (render/shine.py): those `[shine]` has
@@ -2805,6 +2857,125 @@ mod failure_tests {
         assert_eq!(failure_line(9, "try 9", "try 8", MORE_REASONS), None);
         // (a new run of failures begins with the first line again, whatever was said before)
         assert!(failure_line(0, "x", "x", MORE_REASONS).is_some());
+    }
+}
+
+#[cfg(test)]
+mod dark_tests {
+    use std::sync::{Arc, Mutex};
+
+    use lp_devices::base::{Counters, DeviceError};
+    use lp_devices::driver::{Driver, Region};
+
+    use super::*;
+
+    /// A panel's driver the test makes up: what it was asked, in order.
+    #[derive(Default)]
+    struct Made {
+        asked: Arc<Mutex<Vec<String>>>,
+        /// a USB serial panel's slow link
+        slow: bool,
+        /// a command of its own that turns its screen off
+        off: bool,
+        /// its pictures fail, its light fails
+        broken_pictures: bool,
+        broken_light: bool,
+    }
+
+    impl Driver for Made {
+        fn model(&self) -> Option<&'static PanelModel> {
+            None
+        }
+        fn describe(&self) -> String {
+            "made up".into()
+        }
+        fn show(&mut self, frame: &Image, _: Option<Region>) -> lp_devices::base::Result<()> {
+            let black = frame.as_bytes().iter().all(|&byte| byte == 0);
+            let (w, h) = (frame.width(), frame.height());
+            let shown = format!("{w}x{h} {}", if black { "black" } else { "lit" });
+            self.asked.lock().unwrap().push(shown);
+            match self.broken_pictures {
+                true => Err(DeviceError("the picture did not go".into())),
+                false => Ok(()),
+            }
+        }
+        fn set_brightness(&mut self, percent: i64) -> lp_devices::base::Result<()> {
+            self.asked.lock().unwrap().push(format!("light {percent}"));
+            match self.broken_light {
+                true => Err(DeviceError("the panel is gone".into())),
+                false => Ok(()),
+            }
+        }
+        fn counters(&self) -> Counters {
+            Counters::default()
+        }
+        fn slow(&self) -> bool {
+            self.slow
+        }
+        fn screen_off(&mut self) -> bool {
+            self.asked.lock().unwrap().push("screen off".into());
+            self.off
+        }
+        fn close(&mut self) {}
+    }
+
+    /// `made` darkened, a frame of 320x480 shown last: what came of it and what it was asked.
+    fn darkened(made: Made) -> (Option<Result<bool, String>>, Vec<String>) {
+        let asked = Arc::clone(&made.asked);
+        let mut panel = Display::of_driver(Box::new(made));
+        let went = darken(&mut panel, Some((320, 480)), 1.0);
+        let asked = asked.lock().unwrap().clone();
+        (went, asked)
+    }
+
+    #[test]
+    fn a_panel_goes_dark_with_a_black_picture_then_its_light_off_then_its_screen_off() {
+        let off = || Made {
+            off: true,
+            ..Made::default()
+        };
+        let (went, asked) = darkened(off());
+        assert_eq!(went, Some(Ok(true)));
+        assert_eq!(asked, ["320x480 black", "light 0", "screen off"]);
+        // a slow panel (USB serial, Turing rev. A among them) gets no picture
+        let (went, asked) = darkened(Made {
+            slow: true,
+            ..off()
+        });
+        assert_eq!(went, Some(Ok(true)));
+        assert_eq!(asked, ["light 0", "screen off"]);
+        // a panel without a command of its own: its light off alone
+        let (went, asked) = darkened(Made::default());
+        assert_eq!(went, Some(Ok(false)));
+        assert_eq!(asked, ["320x480 black", "light 0", "screen off"]);
+    }
+
+    #[test]
+    fn a_picture_that_does_not_go_leaves_the_light_to_go_off_and_a_light_that_fails_is_said() {
+        let broken = Made {
+            off: true,
+            broken_pictures: true,
+            ..Made::default()
+        };
+        let (went, asked) = darkened(broken);
+        assert_eq!(went, Some(Ok(true)));
+        assert_eq!(asked, ["320x480 black", "light 0", "screen off"]);
+        let broken = Made {
+            off: true,
+            broken_light: true,
+            ..Made::default()
+        };
+        let (went, asked) = darkened(broken);
+        assert_eq!(went, Some(Err("the panel is gone".to_string())));
+        assert_eq!(asked, ["320x480 black", "light 0"]);
+    }
+
+    #[test]
+    fn the_picture_file_that_stands_in_for_a_panel_is_left_as_it_is() {
+        let path = std::env::temp_dir().join(format!("lp-dark-{}.png", std::process::id()));
+        let mut file = Display::file(&lp_config::DeviceConfig::default(), path.clone());
+        assert_eq!(darken(&mut file, Some((320, 480)), 1.0), None);
+        assert!(!path.exists());
     }
 }
 
