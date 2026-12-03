@@ -638,8 +638,8 @@ Kipye, WeAct) need no driver on Windows 10/11 or Linux; they show up as a
 virtual COM port or `/dev/ttyACM*`. Libre Panel finds the port by the panel's
 USB ids (`libre-panel devices` lists what it sees). Only if several devices
 share those ids, name the port: `port = "COM5"` under `[device]`. Libre Panel
-sends display commands only: no reset, nothing the panel stores but what Hummer
-stores in the Turing 8" (below) ([serial protocols](protocol/serial.md)).
+sends display commands only: no reset, nothing the panel stores
+([serial protocols](protocol/serial.md)).
 
 The Turing 2.1", 5" and 8.8" (rev. C) sleep when no program uses them and
 then show up with other USB ids; Libre Panel wakes them the way the vendor
@@ -664,7 +664,8 @@ its own: `1a86:ca21` (`CT21INCH`), always there, and `1d6b:a080` (no serial
 number), there while the screen is on. Libre Panel drives it on `1d6b:a080` as
 Hummer, its maker's program, does in its owner's USB captures (issue 76 on
 GitHub): asked, it says `chs_8inch`, which settles its size; its opening is
-Hummer's, `OPTIONS` with Hummer's values among it; whole pictures go as Hummer
+Hummer's but for `OPTIONS`, which stores the panel's settings (Hummer stores the same
+values at each of its starts); whole pictures go as Hummer
 sends them, its framebuffer lying portrait. Close Hummer while Libre Panel runs.
 Hummer also opens `1a86:ca21` once a second all the while and sends it nothing;
 Libre Panel opens it only to wake a screen that is off, as it wakes the others.

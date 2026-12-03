@@ -14,8 +14,10 @@
 //!   query. A box whose data would end where the panel loses it goes out as two; a panel that
 //!   asks for it again ("needReSend:1") gets the whole next frame.
 //! - The 8" (the Nox Hummer case's screen, issue 76 on GitHub) goes as Hummer, its maker's
-//!   program, drives it in its owner's USB captures: after STOP_MEDIA, 0x81 with 2, the
-//!   brightness at full and OPTIONS; its framebuffer lies portrait (800 pixels a row, a
+//!   program, drives it in its owner's USB captures: after STOP_MEDIA, 0x81 with 2 and the
+//!   brightness at full (not Hummer's OPTIONS after them: it stores the panel's settings, and
+//!   what a panel stores is tried on one first, docs/RELEASING.md; Hummer stores the same values
+//!   at each of its starts); its framebuffer lies portrait (800 pixels a row, a
 //!   landscape frame in it a quarter turn anticlockwise); a whole frame with the brightness
 //!   before DISPLAY_BITMAP, whose header ends with the pixels' size, and sent twice; a row of
 //!   one pixel in its short form (0x80 on the offset, no width).
@@ -50,12 +52,6 @@ const EIGHT: &str = "turing-8";
 /// What Hummer sends the 8" after STOP_MEDIA, before the brightness, each time it opens it.
 /// What it sets is not known (the family's other drivers never send 0x81).
 const EIGHT_81: [u8; 11] = [0x81, 0xEF, 0x69, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x02];
-/// OPTIONS as Hummer sends it to the 8" after the brightness, each time it opens it: the
-/// reference library's layout would read it as FF (where it has 2D), start mode 0, flip 1,
-/// sleep 0. It stores settings in the panel; Libre Panel sends the family's others no OPTIONS.
-const EIGHT_OPTIONS: [u8; 15] = [
-    0x7D, 0xEF, 0x69, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x01, 0x00,
-];
 const WAKE_TRIES: usize = 15;
 const HELLO_TRIES: usize = 3;
 
@@ -438,7 +434,8 @@ impl Family for RevC {
             Self::command(ctx, &EIGHT_81, 0, 0)?;
             self.level = 255;
             Self::command(ctx, &brightness(self.level), 0, 0)?;
-            Self::command(ctx, &EIGHT_OPTIONS, 0, 0)?;
+            // (Hummer's OPTIONS, 7D … FF 00 00 01 00, comes here in its captures: not sent, as
+            // to the family's others, for it stores the panel's settings)
         }
         Ok(())
     }
@@ -768,14 +765,13 @@ mod tests {
         assert_eq!(panel.model().map(|m| m.id), Some("turing-8"));
         assert_eq!(panel.family.rom, 90);
         // the opening as the capture has it, write by write: HELLO, STOP_VIDEO, STOP_MEDIA,
-        // 81 with 02, the brightness at FF, OPTIONS with FF 00 00 01
+        // 81 with 02, the brightness at FF; not the OPTIONS after them (it stores settings)
         let opening = sent(&[
             &[0x01, 0xEF, 0x69, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0xC5, 0xD3],
             &[0x79, 0xEF, 0x69, 0x00, 0x00, 0x00, 0x01],
             &[0x96, 0xEF, 0x69, 0x00, 0x00, 0x00, 0x01],
             &[0x81, 0xEF, 0x69, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x02],
             &[0x7B, 0xEF, 0x69, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0xFF],
-            &[0x7D, 0xEF, 0x69, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x01],
         ]);
         assert_eq!(made.written(), opening);
     }

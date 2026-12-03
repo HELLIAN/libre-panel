@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.9.8 — 2026-12-03
+
+Two more panels: the Turing 8" of the Nox Hummer case and Valkyrie's B360-GT VK with the
+MS9132 chip. Readings from more than one MQTT broker at once, and a community theme you have is
+updated in place. Also fixed: the MAJESTY 9.16" gets its pictures as its maker's application
+sends them, a change of the brightness no longer opens the panel again, the Turing 3.5" turns
+off again when Libre Panel quits, plugins get what their guide promises, and with
+administrator rights Libre Panel trusts only what other programs cannot change.
 
 **Website**
 - **The panel on the website is Libre Panel itself.** The page no longer shows a clip on top:
@@ -90,8 +97,9 @@
   found by `auto`, driven as Hummer, the case's own program, drives it in its owner's USB
   captures (#76), and not yet seen with Libre Panel. Until now Libre Panel took it for a
   sleeping 2.1" or 5" (`CT21INCH`) and waited for it to wake up, which it never did. It now
-  takes the screen's own serial port, and the screen's answer settles its size. Close Hummer
-  while Libre Panel runs.
+  takes the screen's own serial port, and the screen's answer settles its size. Hummer's one
+  command that stores the screen's settings is left out, as for the family's other panels.
+  Close Hummer while Libre Panel runs.
 
 **Changed**
 - The app's pictures of the turning fan weigh 2.8 MB instead of 3.8, with the same pixels
