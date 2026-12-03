@@ -496,6 +496,20 @@ fn session(shared: &Shared, options: &Options, client: &str) -> Result<(), Strin
     }
 }
 
+/// What a broker's failure adds where its port and `tls` do not go together as brokers mostly
+/// have them: 1883 without TLS, 8883 with it (issue #54: `tls = true` on 1883, and the broker
+/// never answered).
+fn port_hint(port: u16, tls: bool) -> &'static str {
+    match (port, tls) {
+        (1883, true) => {
+            " (1883 is MQTT's port without TLS: leave tls out, or give the broker's \
+                         TLS port, mostly 8883)"
+        }
+        (8883, false) => " (8883 is MQTT's port with TLS: tls = true?)",
+        _ => "",
+    }
+}
+
 fn run(shared: &Shared, options: &Options) {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -514,7 +528,8 @@ fn run(shared: &Shared, options: &Options) {
                         "" => format!("{}:{}", options.host, options.port),
                         name => name.to_string(),
                     };
-                    shared.note(format!("MQTT: {place}: {why}"));
+                    let hint = port_hint(options.port, options.tls);
+                    shared.note(format!("MQTT: {place}: {why}{hint}"));
                     failed = true;
                 }
             }
@@ -806,6 +821,22 @@ mod tests {
             named("21.5", ""),
             [row("mqtt.home.kitchen", "home/kitchen")]
         );
+    }
+
+    #[test]
+    fn a_port_and_tls_that_do_not_go_together_are_said_with_the_failure() {
+        assert_eq!(
+            port_hint(1883, true),
+            " (1883 is MQTT's port without TLS: leave tls out, or give the broker's TLS port, \
+             mostly 8883)"
+        );
+        assert_eq!(
+            port_hint(8883, false),
+            " (8883 is MQTT's port with TLS: tls = true?)"
+        );
+        for (port, tls) in [(1883, false), (8883, true), (8884, true), (1884, false)] {
+            assert_eq!(port_hint(port, tls), "");
+        }
     }
 
     #[test]

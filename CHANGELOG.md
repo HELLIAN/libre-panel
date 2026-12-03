@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+**Changed**
+- **The MAJESTY 9.16" as 0.9.8 drives it is seen on its panel** (firmware 3.1): two hours lit,
+  one with a picture that changes every second and one that stands still, the brightness
+  followed eight times without the panel being opened again, and Libre Panel and the maker's
+  application each took the panel over from the other 12 seconds after it was let go, its
+  owner's tests in #81.
+
+**Fixed**
+- **The MAJESTY 9.16" rests also when its port failed.** On one owner's panel Windows refused
+  a write after 20 minutes (#54); Libre Panel opened the panel again 2 seconds later, it went
+  dark at once and came back only after its rest, 13 seconds in all. Where the port failed
+  and the end marker did not go out, the panel now rests as when Libre Panel lets it go, and
+  is opened again 10 seconds later.
+- **A broker on port 1883 with `tls = true`** (or on 8883 without) is said so in the log
+  with its failure: brokers mostly take MQTT without TLS on 1883 and with it on 8883 (#54).
+
 ## 0.9.8 — 2026-12-03
 
 Two more panels: the Turing 8" of the Nox Hummer case and Valkyrie's B360-GT VK with the

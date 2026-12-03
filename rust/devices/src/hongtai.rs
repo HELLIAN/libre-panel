@@ -509,8 +509,8 @@ fn revive(port: &str) -> bool {
     true
 }
 
-/// The ports whose MAJESTY was let go with the end marker: until when it rests, and how long
-/// an opening waited for it.
+/// The ports whose MAJESTY was let go (with the end marker, or where its port had failed):
+/// until when it rests, and how long an opening waited for it.
 type Resting = BTreeMap<String, (Instant, Duration)>;
 
 fn resting() -> MutexGuard<'static, Resting> {
@@ -993,7 +993,9 @@ impl<L: Link + 'static> HongtaiDisplay<L> {
 
     /// close: the keeping thread stopped, 21 (the panel shows its own animation again), the
     /// link let go. The MAJESTY is let go as its maker's application lets it go, with the end
-    /// marker alone, and left to rest (Timing.rest).
+    /// marker alone, and left to rest (Timing.rest), also where the end marker did not go out:
+    /// its port had failed, and what the panel is about then is not known (issue #54: opened
+    /// again 2 s after a write had failed, it went dark at once, and the rest came after that).
     pub fn close(&mut self) {
         self.stop_keeper();
         {
@@ -1001,7 +1003,8 @@ impl<L: Link + 'static> HongtaiDisplay<L> {
             if let Some(link) = state.link.as_mut() {
                 if !self.majesty() {
                     let _ = link.write(&frame(CMD_CLOSE, &[]).expect("(21 is sent)"));
-                } else if link.write(&END).is_ok() {
+                } else {
+                    let _ = link.write(&END);
                     let until = Instant::now() + self.timing.rest;
                     resting().insert(self.port.clone(), (until, Duration::ZERO));
                 }
@@ -1684,6 +1687,58 @@ mod majesty {
                 .unwrap();
         assert!(let_go.elapsed() < rest);
         family.close();
+    }
+
+    /// A made-up MAJESTY whose port fails from a moment on, as the one of issue #54 did after
+    /// 20 minutes ("serial write failed: ... (os error 22)").
+    struct Failing {
+        made: Made,
+        broken: Arc<std::sync::atomic::AtomicBool>,
+    }
+
+    impl Link for Failing {
+        fn write(&mut self, data: &[u8]) -> Result<()> {
+            if self.broken.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err(DeviceError("serial write failed (os error 22)".into()));
+            }
+            self.made.write(data)
+        }
+        fn read(&mut self, size: usize) -> Result<Vec<u8>> {
+            self.made.read(size)
+        }
+        fn drain_input(&mut self) {
+            self.made.drain_input();
+        }
+        fn waiting(&mut self) -> Option<usize> {
+            self.made.waiting()
+        }
+        fn close(&mut self) {}
+    }
+
+    #[test]
+    fn a_majesty_whose_port_failed_rests_too_before_it_is_opened_again() {
+        let rest = Duration::from_millis(400);
+        let timing = Timing { rest, ..TIMING };
+        let port = "a port that failed";
+        let broken = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let made = Made::new(Some("3.1"), MODEL);
+        let link = Failing { made: made.clone(), broken: broken.clone() };
+        let (mut display, _) =
+            HongtaiDisplay::open(link, Kind::Majesty, None, port, timing).unwrap();
+        broken.store(true, std::sync::atomic::Ordering::SeqCst);
+        let failed = Instant::now();
+        display.close();
+        // (the end marker did not go out)
+        assert_ne!(made.writes().last(), Some(&END.to_vec()));
+        let made = Made::new(Some("3.1"), MODEL);
+        let (mut again, _) =
+            HongtaiDisplay::open(made.clone(), Kind::Majesty, None, port, timing).unwrap();
+        let (first, _) = made.writes.lock().unwrap()[0].clone();
+        assert!(first.duration_since(failed) >= rest);
+        assert!(again.notes()[0].starts_with(&format!(
+            "the panel on {port} was let go less than 0.4 s before: opened after 0."
+        )));
+        again.close();
     }
 
     #[test]
