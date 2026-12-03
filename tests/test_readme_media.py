@@ -1028,11 +1028,11 @@ def test_only_the_files_something_names_are_written_and_the_others_are_told(
     assert any("tiny.webm" in line and "old one removed" in line for line in said)
 
 
-def test_into_docs_media_only_what_check_pages_keeps_is_written(
+def test_into_docs_media_only_what_something_names_is_written(
     cli, encode, tiny, tmp_path, monkeypatch
 ):
     monkeypatch.setattr(cli, "MEDIA", tmp_path / "out")  # (the repository's folder, here)
-    monkeypatch.setattr(cli.check_pages, "kept", lambda: {("media", "tiny.gif"),
+    monkeypatch.setattr(cli.check_pages, "named", lambda: {("media", "tiny.gif"),
                                                           ("images", "tiny.png")})  # fmt: skip
     said, status = run(cli, encode, tmp_path)
     assert status == 0 and [p.name for p in (tmp_path / "out").iterdir()] == ["tiny.gif"]

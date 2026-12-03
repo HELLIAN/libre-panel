@@ -198,62 +198,18 @@ def named(root: Path = ROOT) -> set[tuple[str, str]]:
     return found
 
 
-# The pictures and clips that stay although nothing here names them: the README on main showed
-# them until November 2026, and pages and posts elsewhere may still show them by their address
-# on main (raw.githubusercontent.com/.../main/docs/...), where a picture that is gone breaks
-# without anyone here seeing it. They stay until the project's owner says they may go; then
-# the entry and the file go together. (No videos: a page does not embed one from there.)
-SHOWN_ELSEWHERE = {
-    "media": (
-        "agents.gif", "agents.png", "ai-card.gif", "ai-card.png", "card-turns.gif",
-        "card-turns.png", "close-up-curves.gif", "close-up-curves.png", "encore-v2.gif",
-        "encore-v2.png", "game-entrance.gif", "player.gif", "player.png", "screen-monitor.gif",
-        "screen-monitor.png", "terra.gif", "terra.png", "theme-tube.gif", "theme-tube.png",
-        "themes-tour.gif", "themes-tour.png", "video-mode.gif", "video-mode.png",
-        "volume-band.png",
-    ),
-    "images": (
-        "almanac-analog.png", "editor-drag.png", "editor.png", "icon-layers.svg",
-        "icon-palette.svg", "icon-pulse.svg", "module-layouts-more.png", "module-layouts.png",
-        "module-sizes.png", "more-panels.png", "palette.png", "settings.png", "start.png",
-        "tile-app.png", "tile-sizes.png", "weather-sizes.png",
-    ),
-}  # fmt: skip
-
-
-def _elsewhere(table: dict[str, tuple[str, ...]]) -> set[tuple[str, str]]:
-    return {(folder, name) for folder, names in table.items() for name in names}
-
-
-def kept(
-    root: Path = ROOT, elsewhere: dict[str, tuple[str, ...]] = SHOWN_ELSEWHERE
-) -> set[tuple[str, str]]:
-    """What may be in docs/media and docs/images, as (folder, file): what something names
-    (:func:`named`) and what pages elsewhere may show (:data:`SHOWN_ELSEWHERE`). The one rule
-    of :func:`check_named` and of what tools/readme_media.py writes there."""
-    return named(root) | _elsewhere(elsewhere)
-
-
-def check_named(
-    root: Path = ROOT, elsewhere: dict[str, tuple[str, ...]] = SHOWN_ELSEWHERE
-) -> list[str]:
-    """A line for every file of docs/media and docs/images that nothing names and that is not
-    one pages elsewhere may show: a clip a page stopped showing, a picture no page took up.
-    Each is in every clone of the repository and every new version of it too, so it goes (or a
-    page names it). And a line for every entry of ``elsewhere`` whose file is gone or that is
-    named after all, so that the table holds only what it is for."""
-    names, table, problems = named(root), _elsewhere(elsewhere), []
+def check_named(root: Path = ROOT) -> list[str]:
+    """A line for every file of docs/media and docs/images that nothing names (:func:`named`,
+    the rule tools/readme_media.py writes there by too): a clip a page stopped showing, a
+    picture no page took up. Each is in every clone of the repository and every new version of
+    it too, so it goes (or a page names it)."""
+    names, problems = named(root), []
     for folder in FOLDERS:
         for path in sorted((root / "docs" / folder).glob("*")):
-            if path.is_file() and (folder, path.name) not in names | table:
+            if path.is_file() and (folder, path.name) not in names:
                 problems.append(
                     f"docs/{folder}/{path.name} is named by nothing: remove it or name it"
                 )
-    for folder, name in sorted(table):
-        if not (root / "docs" / folder / name).is_file():
-            problems.append(f"SHOWN_ELSEWHERE: docs/{folder}/{name} is not there: take it out")
-        elif (folder, name) in names:
-            problems.append(f"SHOWN_ELSEWHERE: docs/{folder}/{name} is named: take it out")
     return problems
 
 
@@ -354,9 +310,8 @@ def later(pack: Path) -> dict[str, int]:
 def build(root: Path, out: Path) -> None:
     """The website as it is published: site/, in images/ and media/ the pictures and clips its
     pages name (of docs/images and docs/media, not the others: :func:`check_site` says which
-    one a page names that is not there) and those pages elsewhere may show by their address
-    here (:data:`SHOWN_ELSEWHERE`: the website had them too), the icon and the fonts the
-    stylesheet names, and beside the live panel's data what it names to be fetched later.
+    one a page names that is not there), the icon and the fonts the stylesheet names, and
+    beside the live panel's data what it names to be fetched later.
     Raises FileNotFoundError when docs/media, a font or one of those is missing."""
     if out.exists():
         shutil.rmtree(out)
@@ -368,7 +323,6 @@ def build(root: Path, out: Path) -> None:
     wanted: set[tuple[str, str]] = set()
     for page in _texts(root, "site"):  # (the social preview by the site's own address too)
         wanted |= _names(page.read_text(encoding="utf-8", errors="replace"), alone=False)
-    wanted |= _elsewhere(SHOWN_ELSEWHERE)
     for folder in FOLDERS:
         (out / folder).mkdir()
     for folder, name in sorted(wanted):

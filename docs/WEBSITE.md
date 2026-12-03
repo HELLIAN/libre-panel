@@ -181,11 +181,9 @@ beginning, and the clip stands in where it cannot run.
 - Words: in both `site/index.html` and `site/de/index.html`.
 - A picture or clip: one a recipe makes (`tools/readme_images.py`, `tools/readme_media.py`),
   named in both pages; `python tools/check_pages.py` says what is missing. The site takes
-  from `docs/images` and `docs/media` only what its pages name, and what `SHOWN_ELSEWHERE`
-  in `tools/check_pages.py` keeps for pages elsewhere that may show it (docs/RELEASING.md).
-  A file there that nothing names any more (no page, document, test or tool) and that the
-  table does not keep, the check reports, to be removed; `tools/readme_media.py` does not
-  write such a clip's files there.
+  from `docs/images` and `docs/media` only what its pages name (docs/RELEASING.md). A file
+  there that nothing names any more (no page, document, test or tool) the check reports, to
+  be removed; `tools/readme_media.py` does not write such a clip's files there.
 - A theme or panel in the live console: the `live-offer` block of both pages (every built-in
   theme is in the data; a new one after `--only data`).
 - The two download buttons on top (`.hero .actions`, each link with its `data-asset`) are the

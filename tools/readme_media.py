@@ -10,8 +10,8 @@ panel as a monitor below the desk's). For each, a GIF for the README and forums 
 autoplay loop muted playsinline>`` (the GIF is its fallback) and a poster PNG. ``--gif-only``
 makes only the GIFs. OUT is docs/media unless given; ``--list`` says what there is. Needs ffmpeg
 for the videos; without it Pillow writes the GIFs. Into docs/media it writes only the files that
-something names or that pages elsewhere may show (tools/check_pages.py's ``kept``, the rule its
-check holds the folder to), and says which it leaves out; into another folder, all of them.
+something names (tools/check_pages.py's ``named``, the rule its check holds the folder to), and
+says which it leaves out; into another folder, all of them.
 
 Which theme a clip shows is a parameter: ``--theme video-mode=NAME`` (two names, comma between,
 for a clip that goes from one theme to another; an app clip opens the app with the theme). A
@@ -38,7 +38,7 @@ import media_encode as encode  # noqa: E402
 import media_panel  # noqa: E402
 import media_scene  # noqa: E402
 
-# The repository's folder of clips, where only what check_pages keeps is written.
+# The repository's folder of clips, where only what something names is written (check_pages).
 MEDIA = Path(__file__).resolve().parent.parent / "docs" / "media"
 
 Clip = (
@@ -153,10 +153,10 @@ def make(
 ) -> int:
     """Record and publish the clips ``names`` into ``out``; returns the program's exit status
     (1 if a clip failed: a GIF too large for a forum, an app clip that could not run). Into
-    docs/media only the files check_pages keeps, unless ``wanted`` names them."""
+    docs/media only the files something names (check_pages), unless ``wanted`` names them."""
     known, themes, failed = clips(), themes or {}, 0
     if wanted is None and out.resolve() == MEDIA.resolve():
-        wanted = {name for folder, name in check_pages.kept() if folder == "media"}
+        wanted = {name for folder, name in check_pages.named() if folder == "media"}
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="readme-media-frames-") as scratch:
         for name in names:

@@ -324,14 +324,12 @@ the pictures (`--only tile-cards.png panels-at-once.png`).
 makes (and that every link of theirs leads to a file or a heading), and that every file of
 `docs/images` and `docs/media` is named by something: a page, a document in `docs/`, a link of
 the release notes to `docs/` (not one to the tag), or a test or tool that reads it by its path
-(`docs/media/x.gif`, `("media", "x.png")`). The rest is in every clone and goes. Pictures and
-GIFs that the README on main showed until November 2026 stay, because pages elsewhere may still
-show them by their address on main: `SHOWN_ELSEWHERE` in `tools/check_pages.py` lists them, until
-the project's owner says they may go (then the entry and the file go together); the check also
-says when an entry's file is gone or named after all. `readme_media.py` holds to the same rule
-(check_pages' `kept`): into `docs/media` it writes only the files of a clip that something names
-or that table lists, removes an old one that neither does, and says which it left out (into
-another folder, for a forum, it writes them all). `tests/test_pages.py` runs the same checks in
+(`docs/media/x.gif`, `("media", "x.png")`). The rest is in every clone and goes, also when the
+README on main showed it once: what links to a picture of the README from elsewhere breaks then,
+so the release notes take theirs from the tag. `readme_media.py` holds to the same rule
+(check_pages' `named`): into `docs/media` it writes only the files of a clip that something
+names, removes an old one that nothing does, and says which it left out (into another folder,
+for a forum, it writes them all). `tests/test_pages.py` runs the same checks in
 CI. Rename a clip or a picture and the test says
 which page still names the old one.
 
