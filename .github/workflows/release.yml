@@ -24,6 +24,8 @@ jobs:
   test:
     timeout-minutes: 30
     runs-on: ubuntu-latest
+    outputs:
+      published: ${{ steps.published.outputs.published }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -41,6 +43,21 @@ jobs:
             exit 1
           fi
           grep -q "^## $version" CHANGELOG.md || { echo "::error::CHANGELOG.md has no section $version"; exit 1; }
+      - name: A release published with its files keeps them
+        # (a draft this workflow made, published on its page: publishing makes the tag, which
+        # starts this run; the files the draft's run built, tried and signed for stay as they
+        # were published, and SHA256SUMS with them, so nothing is built or uploaded again)
+        id: published
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          names=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft,assets \
+                  --jq 'select(.isDraft == false) | .assets[].name' 2>/dev/null || true)
+          if printf '%s\n' "$names" | grep -qx SHA256SUMS; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::$GITHUB_REF_NAME is published with its files: they stay as they are"
+          fi
 
   app:
     # Libre Panel in Rust, built and tried as CI builds and tries it on every push (ci.yml): the
@@ -51,8 +68,9 @@ jobs:
     # both jobs), after every comparison (with the app's snapshots, Pillow and Python's library)
     # and every test
     needs: test
-    # (not where a draft carries the downloads of a CI run that built and tried them: from_run)
-    if: ${{ !inputs.from_run }}
+    # (not where a draft carries the downloads of a CI run that built and tried them: from_run,
+    # nor where the tag's release is published with its files already)
+    if: ${{ !inputs.from_run && needs.test.outputs.published != 'true' }}
     # (what its job `changes` asks for: a called workflow gets no more than this job grants)
     permissions:
       contents: read
@@ -67,7 +85,7 @@ jobs:
     timeout-minutes: 15
     needs: [test, app]
     if: >-
-      !cancelled() && needs.test.result == 'success' &&
+      !cancelled() && needs.test.result == 'success' && needs.test.outputs.published != 'true' &&
       (needs.app.result == 'success' || (inputs.from_run && needs.app.result == 'skipped')) &&
       (startsWith(github.ref, 'refs/tags/v') || inputs.draft != '')
     runs-on: ubuntu-latest

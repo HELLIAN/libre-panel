@@ -73,6 +73,22 @@ def test_the_release_fetches_before_it_builds_and_checks_the_built_folder():
     assert "if:" not in appimage[appimage.rindex("- name:", 0, check) : check]
 
 
+def test_a_tag_whose_release_is_published_with_its_files_leaves_them_as_they_are():
+    """Publishing a draft this workflow made makes its tag, and the tag starts release.yml:
+    where the tag's release is published with its files (SHA256SUMS among them), the run
+    builds and uploads nothing, so the files and their sums stay as people downloaded them
+    (0.9.7's were built anew and put in place of the published ones 50 minutes after)."""
+    release = read(".github", "workflows", "release.yml")
+    test = job(release, "test")
+    assert "published: ${{ steps.published.outputs.published }}" in test
+    step = test[test.index("- name: A release published with its files keeps them") :]
+    assert "id: published" in step and "if: startsWith(github.ref, 'refs/tags/v')" in step
+    assert "select(.isDraft == false) | .assets[].name" in step
+    assert "grep -qx SHA256SUMS" in step and 'echo "published=true" >> "$GITHUB_OUTPUT"' in step
+    assert "needs.test.outputs.published != 'true'" in job(release, "app")
+    assert "needs.test.outputs.published != 'true'" in job(release, "github-release")
+
+
 def test_a_release_builds_from_the_sources_alone_with_nothing_a_run_before_kept():
     """The DLLs and the compiled Rust dependencies go into the downloads, and nothing pins what
     a run before kept of them (where fetch_tools.py holds a kept file to its SHA-256): a

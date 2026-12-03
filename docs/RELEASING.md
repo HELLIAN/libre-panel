@@ -93,7 +93,12 @@ its wheels (`pipx install "libre-panel @ https://github.com/syntensa/libre-panel
 
 Without git: on github.com, *Releases → Draft a new release*, tag `v0.1.0`
 (*Create new tag on publish*, target `main`), then *Publish release*; the
-workflow fills that release in.
+workflow fills that release in. A draft this workflow made (*Version for a draft release*,
+below) keeps its files when *Publish release* on its page makes it public: the tag that
+publishing makes starts `release.yml` again, which finds the release published with its files
+and builds and uploads nothing, so the files and their `SHA256SUMS` stay as the draft's run
+built, tried and signed for them (0.9.7's were built anew and put in their place 50 minutes
+after it was published).
 
 The tag starts `release.yml`: it checks that the tag matches the version and
 that CHANGELOG.md has its section, then runs CI (`ci.yml`) whole: every test, every
