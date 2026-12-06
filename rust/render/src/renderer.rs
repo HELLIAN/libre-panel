@@ -756,7 +756,8 @@ impl Renderer {
 
     /// _reads: the sensor keys (and patterns) the widgets read: their sensors, marks and fine
     /// courses, what their conditions read (a switch of the theme is none), a weather widget's
-    /// field, a list's items and the pictures an image widget takes from a source.
+    /// field, the readings a text names, a list's items with the readings its formats name and
+    /// the pictures an image widget takes from a source.
     pub fn reads(&self) -> std::collections::HashSet<String> {
         let mut keys = std::collections::HashSet::new();
         for w in self.widgets.iter() {
@@ -776,7 +777,11 @@ impl Renderer {
                 "weather" => {
                     keys.insert(format!("weather.{}", widget::text(w, "field")));
                 }
-                "list" => keys.extend(list::read_keys(widget::text(w, "items"))),
+                "text" => {
+                    let named = crate::formatting::text_keys(widget::text(w, "text"));
+                    keys.extend(named.into_iter().map(String::from));
+                }
+                "list" => keys.extend(list::reads_of(w)),
                 "image" => {
                     // (_live_pictures: "@media.cover" as its src or on a line of its slides)
                     let slides = lp_py::splitlines(widget::text(w, "slides"));
@@ -1403,7 +1408,7 @@ impl Renderer {
     /// _missing: whether a widget is left out: a condition of its needs that does not hold, or
     /// (hide_if_missing) its reading has no value: a weather widget's field, the code a
     /// weather icon follows, else its sensor's; a graph without a course published whole and
-    /// with fewer than two values in its history.
+    /// with fewer than two values in its history; a text, any of the readings it names.
     pub(crate) fn missing(&self, w: &Dict, snapshot: &Snapshot) -> bool {
         let needs = widget::text(w, "needs");
         if needs_of(needs).any(|need| !self.holds(need, snapshot)) {
@@ -1424,6 +1429,13 @@ impl Renderer {
                     return false;
                 }
                 return snapshot.history.get(sensor).map_or(0, Vec::len) < 2;
+            }
+            "text" => {
+                let keys = crate::formatting::text_keys(widget::text(w, "text"));
+                if !keys.is_empty() {
+                    return keys.iter().any(|key| snapshot.value(key) == Value::None);
+                }
+                sensor.to_string()
             }
             _ => sensor.to_string(),
         };
@@ -3024,5 +3036,125 @@ mod plugin_tests {
         // nothing drawn: nothing kept
         assert!(matches!(r.plugin_piece(&plain, None), Drawn::Nothing));
         assert!(r.plugin_pieces.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod named_tests {
+    use super::*;
+    use crate::snapshot::Reading;
+
+    /// A renderer of a theme of these widgets, on an opaque ground (where it changed is known).
+    fn renderer(widgets: &str) -> Renderer {
+        let fonts_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/fonts");
+        let env = Env { fonts_dir };
+        let data = lp_py::json::loads(&format!(
+            r##"{{"format": "libre-panel-theme/1", "name": "t", "background": {{"color": "#000000"}},
+                "display": {{"width": 200, "height": 60}}, "widgets": {widgets}}}"##
+        ))
+        .expect("a theme's data");
+        let theme = lp_theme::parse_theme(&data, None, &env).expect("a theme");
+        Renderer::new(theme, &env, Options::default()).expect("a renderer")
+    }
+
+    fn snapshot(readings: &[(&str, Value, &str)]) -> Snapshot {
+        let mut snapshot = Snapshot::default();
+        for (key, value, unit) in readings {
+            let reading = Reading {
+                unit: unit.to_string(),
+                ..Reading::of(value.clone())
+            };
+            snapshot.readings.insert(key.to_string(), reading);
+        }
+        snapshot
+    }
+
+    fn piece(r: &Renderer, id: &str) -> Rc<Piece> {
+        Rc::clone(&r.cache[id].1)
+    }
+
+    #[test]
+    fn a_text_is_drawn_anew_when_its_readings_make_another_text_and_not_otherwise() {
+        let mut r = renderer(
+            r#"[{"type": "text", "id": "vm", "font_size": 14,
+                 "text": "{mqtt.vm.name} · {mqtt.vm.state} · {mqtt.vm.cpu:.0f} %"},
+                {"type": "text", "id": "title", "y": 30, "font_size": 14, "text": "VMs"}]"#,
+        );
+        let vm = Rc::clone(&r.widgets[0]);
+        let at = |cpu: f64, load: f64| {
+            snapshot(&[
+                ("mqtt.vm.name", "web".into(), ""),
+                ("mqtt.vm.state", "running".into(), ""),
+                ("mqtt.vm.cpu", Value::Float(cpu), "%"),
+                ("cpu.load", Value::Float(load), "%"),
+            ])
+        };
+        r.render(at(12.4, 5.0), 1000.0).expect("a frame");
+        assert_eq!(r.text_of(&vm), "web · running · 12 %");
+        let (text, title) = (piece(&r, "vm"), piece(&r, "title"));
+        // a reading it does not name, and one it names to the same text: nothing drawn anew,
+        // nothing of the frame changed
+        r.render(at(12.3, 80.0), 1001.0).expect("a frame");
+        assert!(Rc::ptr_eq(&text, &piece(&r, "vm")));
+        assert!(Rc::ptr_eq(&title, &piece(&r, "title")));
+        assert_eq!(r.changed.as_deref().map(<[_]>::len), Some(0));
+        // its text changed: drawn anew, there alone
+        r.render(at(13.0, 80.0), 1002.0).expect("a frame");
+        assert_eq!(r.text_of(&vm), "web · running · 13 %");
+        assert!(!Rc::ptr_eq(&text, &piece(&r, "vm")));
+        assert!(Rc::ptr_eq(&title, &piece(&r, "title")));
+        assert!(r.changed.as_deref().is_some_and(|areas| !areas.is_empty()));
+        // what it reads, for the sources that read on demand
+        let reads = r.reads();
+        assert!(["mqtt.vm.name", "mqtt.vm.state", "mqtt.vm.cpu"]
+            .iter()
+            .all(|key| reads.contains(*key)));
+    }
+
+    #[test]
+    fn a_missing_reading_shows_dashes_or_leaves_out_a_text_that_hides_then() {
+        let mut r = renderer(
+            r#"[{"type": "text", "id": "shown", "text": "{gpu.load} · {cpu.load}"},
+                {"type": "text", "id": "hidden", "text": "{gpu.load} · {cpu.load}",
+                 "hide_if_missing": true},
+                {"type": "text", "id": "plain", "text": "GPU", "hide_if_missing": true}]"#,
+        );
+        let some = snapshot(&[("cpu.load", Value::Float(45.2), "%")]);
+        r.render(some.clone(), 1000.0).expect("a frame");
+        let (shown, hidden, plain) = (
+            Rc::clone(&r.widgets[0]),
+            Rc::clone(&r.widgets[1]),
+            Rc::clone(&r.widgets[2]),
+        );
+        assert_eq!(r.text_of(&shown), "-- · 45%");
+        assert!(!r.missing(&shown, &some));
+        assert!(r.missing(&hidden, &some));
+        assert!(!r.missing(&plain, &some)); // (it names none: shown as before)
+        let all = snapshot(&[
+            ("cpu.load", Value::Float(45.2), "%"),
+            ("gpu.load", Value::Float(7.0), "%"),
+        ]);
+        assert!(!r.missing(&hidden, &all));
+    }
+
+    #[test]
+    fn capitals_apply_to_the_text_made_and_a_text_without_readings_stays_as_written() {
+        let mut r = renderer(
+            r#"[{"type": "text", "id": "a", "text": "{mqtt.vm.name}: {mqtt.vm.state}",
+                 "translate": true, "uppercase": true},
+                {"type": "text", "id": "b", "text": "{value} {{x}} {1.5}", "translate": true}]"#,
+        );
+        let some = snapshot(&[
+            ("mqtt.vm.name", "web".into(), ""),
+            ("mqtt.vm.state", "running".into(), ""),
+        ]);
+        r.render(some, 1000.0).expect("a frame");
+        let widgets = Rc::clone(&r.widgets);
+        let texts: Vec<String> = widgets.iter().map(|w| r.text_of(w)).collect();
+        assert_eq!(texts, ["WEB: RUNNING", "{value} {{x}} {1.5}"]);
+        assert!(!r
+            .reads()
+            .iter()
+            .any(|key| key.contains("value") || key == "1.5"));
     }
 }

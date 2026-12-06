@@ -550,13 +550,20 @@ impl Renderer {
         Ok(layer)
     }
 
-    /// _draw_text: a title, in the panel's language where it asks, in capitals where it asks.
+    /// _draw_text: a title, in the panel's language where it asks, in capitals where it asks;
+    /// with the readings it names in braces written in (formatting::text_parts), of the frame's
+    /// snapshot. Such a text is never translated: the translations know texts as they are
+    /// written, not one with a reading's number in it, nor one that names readings.
     pub(crate) fn text_of(&self, w: &Dict) -> String {
         let text = widget::text(w, "text");
-        let text = if widget::flag(w, "translate", false) {
-            lp_i18n::t(text)
-        } else {
-            text.to_string()
+        let text = match crate::formatting::text_parts(text) {
+            Some(parts) => {
+                let snapshot = self.snapshot.as_deref();
+                let find = |key: &str| snapshot.and_then(|s| crate::metric::named(s, key));
+                crate::formatting::filled(&parts, find)
+            }
+            None if widget::flag(w, "translate", false) => lp_i18n::t(text),
+            None => text.to_string(),
         };
         if widget::flag(w, "uppercase", false) {
             lp_py::upper(&text)

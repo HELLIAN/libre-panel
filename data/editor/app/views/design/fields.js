@@ -21,22 +21,46 @@ const UNIT_RANGE = new Set(["opacity", "glow", "alpha"]);
 const RANGES = { digits_seconds: [0.01, 1] };
 const PX = new Set(["x", "y", "w", "h", "size", "font_size", "radius", "thickness", "line_width", "glow_radius", "shadow_offset", "shadow_blur", "outline_width", "letter_spacing", "max_width", "segment_gap", "backdrop_blur"]);
 
+const hintPart = (code, text) => html`<span class="hint-part"><code>${code}</code> ${text}</span>`;
+const joined = (parts) => parts.map((item, at) => (at ? html`\u00a0· ${item}` : item));
+
+// The modules whose entries are a list's, in the module's format where it has one, else in
+// this one (rust/theme/src/modules/lists.rs: build_values, build_temps, build_drives)
+export const LIST_FORMATS = { values: "auto", temps: "{value:.0f}°C", drives: "{value:.0f}%" };
+
+/** Whether a format is a list's: one that names other readings too, and those beside each
+ * entry's (rust/render/src/formatting.rs: format_readings). */
+const listFormat = (widget) => widget?.type === "list" || (widget?.type === "module" && widget.module in LIST_FORMATS);
+
 /** The format field's help: Python's format syntax, what its parts say, and the whole list
  * (each part kept on one line, a line ending at a "·", never starting with one). */
-function formatHint() {
-  const part = (code, text) => html`<span class="hint-part"><code>${code}</code> ${text}</span>`;
+function formatHint(widget) {
   const parts = [
-    part("{value}", t("the reading")), part("{unit}", t("its unit")), part("{label}", t("its name")),
-    part("{value:.0f}", t("no decimal places")), part("{value:.1f}", t("one decimal place")),
-    part("{value:bytes}/s", t("a data rate")),
+    hintPart("{value}", t("the reading")), hintPart("{unit}", t("its unit")), hintPart("{label}", t("its name")),
+    hintPart("{value:.0f}", t("no decimal places")), hintPart("{value:.1f}", t("one decimal place")),
+    hintPart("{value:bytes}/s", t("a data rate")),
+    ...(listFormat(widget)
+      ? [hintPart("{cpu.load}", t("another reading")), hintPart("{.cpu}", t("the reading beside each entry's"))]
+      : []),
     html`<a href=${FORMAT_DOCS} target="_blank" rel="noopener noreferrer">${t("every format")}</a>`,
   ];
-  return html`${t("Python's format syntax:")} ${parts.map((item, at) => (at ? html`\u00a0· ${item}` : item))}`;
+  return html`${t("Python's format syntax:")} ${joined(parts)}`;
+}
+
+/** A text's help: the readings it may name in braces, each as a format names its reading. */
+function textHint() {
+  const parts = [
+    hintPart("{cpu.load}", t("as Libre Panel writes it")),
+    hintPart("{cpu.load:.0f}", t("in a format")),
+    html`<a href=${FORMAT_DOCS} target="_blank" rel="noopener noreferrer">${t("every format")}</a>`,
+  ];
+  return html`${t("Readings in braces:")} ${joined(parts)}`;
 }
 
 /** A short help text under a field, where the field needs one. */
 export function hintFor(widget, key, kind) {
-  if (kind === "format") return formatHint();
+  if (kind === "format") return formatHint(widget);
+  if (key === "text" && widget?.type === "text") return textHint();
   if (key === "format" && widget?.type === "clock") return t("strftime, e.g. {examples}", { examples: "%H:%M · %H:%M:%S · %A %d %B" });
   if (key === "scale") return t("sqrt/log keep small values visible (network rates)");
   if (key === "max" && widget?.type === "graph") return t("empty: as high as the highest value it shows (a rate or a speed has no fixed top)");

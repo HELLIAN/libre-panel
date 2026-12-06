@@ -9,7 +9,9 @@
 //! number as auto_format writes it, without the unit: 7.3, 83). Where the app says
 //! amounts of data in MB alone (`data_unit = "mb"`, lp_i18n::data_in_mb), `bytes` and `rate`
 //! say a count of bytes in MB too. Whether a format shows its value as a number (counts(),
-//! which the modules ask) is lp-theme's modules::counts.
+//! which the modules ask) is lp-theme's modules::counts. A text widget names readings in
+//! braces (`{cpu.load}`, `{cpu.load:.0f}`: text_parts), and a list's format may too, by their
+//! keys or beside the entry's (`{.cpu}`: format_readings), each in the specs above.
 
 use lp_py::format::{self as py, FmtError, Kind};
 use lp_py::Value;
@@ -338,6 +340,235 @@ fn made(fmt: &str, value: &Value, unit: &str, label: &str) -> Result<String, For
     }
 }
 
+// -- readings named in a text and in a list's format (issue 54 on GitHub) ----------------------
+
+/// What stands where a reading named in a text or a list's format has no value.
+pub const MISSING: &str = "--";
+
+/// A reading's value and unit, as a text or a list's format names it (None: it has no value).
+pub type Named = Option<(Value, String)>;
+
+/// A part of a text that names readings (text_parts): text as it is to be shown, or a reading
+/// by its key with its spec ("": none).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part<'a> {
+    Text(&'a str),
+    Reading(&'a str, &'a str),
+}
+
+/// Whether a field's name is a reading's key: a dot in it, a letter first and no dot last, no
+/// space ("cpu.load", "mqtt.rack.pve1.vms.101.name"). A field of a format's own reading
+/// (`{value.real}`) is none: it stays refused, as attribute access is.
+fn is_key(name: &str) -> bool {
+    let head = name.split('.').next().unwrap_or("");
+    name.contains('.')
+        && name.chars().next().is_some_and(char::is_alphabetic)
+        && !name.ends_with('.')
+        && !name.contains(char::is_whitespace)
+        && !["value", "unit", "label"].contains(&head)
+}
+
+/// Whether a field of a list's format names a reading: by its key, or with a dot first the one
+/// beside the entry's (`{.cpu}`).
+fn is_list_key(name: &str) -> bool {
+    match name.strip_prefix('.') {
+        Some(beside) => !beside.is_empty() && !beside.contains(char::is_whitespace),
+        None => is_key(name),
+    }
+}
+
+/// text_parts: a text widget's text cut at the readings it names in braces (`{cpu.load}`,
+/// `{cpu.load:.0f}`), `{{` and `}}` a brace; None where it names none, so that such a text is
+/// drawn as it is written, braces and all. A brace that opens no key stays as it is written:
+/// no text a theme had before readings could be named changes.
+pub fn text_parts(text: &str) -> Option<Vec<Part<'_>>> {
+    if !text.contains('{') {
+        return None;
+    }
+    let bytes = text.as_bytes();
+    let (mut parts, mut start, mut at, mut named) = (Vec::new(), 0, 0, false);
+    while at < bytes.len() {
+        let brace = bytes[at];
+        if (brace == b'{' || brace == b'}') && bytes.get(at + 1) == Some(&brace) {
+            parts.push(Part::Text(&text[start..=at]));
+            at += 2;
+            start = at;
+            continue;
+        }
+        match (brace == b'{').then(|| field_at(text, at + 1)).flatten() {
+            Some((name, spec, end)) => {
+                parts.push(Part::Text(&text[start..at]));
+                parts.push(Part::Reading(name, spec));
+                (named, at, start) = (true, end, end);
+            }
+            None => at += 1,
+        }
+    }
+    parts.push(Part::Text(&text[start..]));
+    parts.retain(|part| *part != Part::Text(""));
+    named.then_some(parts)
+}
+
+/// The reading a text names just after a "{" at `from`: its key, its spec and where the text
+/// goes on after its "}"; None where no key is named there (a spec holds no brace).
+fn field_at(text: &str, from: usize) -> Option<(&str, &str, usize)> {
+    let rest = &text[from..];
+    let end = rest.find(|c: char| matches!(c, '{' | '}' | ':' | '!') || c.is_whitespace())?;
+    let name = &rest[..end];
+    if !is_key(name) {
+        return None;
+    }
+    match rest.as_bytes()[end] {
+        b'}' => Some((name, "", from + end + 1)),
+        b':' => {
+            let close = end + 1 + rest[end + 1..].find(['{', '}'])?;
+            (rest.as_bytes()[close] == b'}')
+                .then(|| (name, &rest[end + 1..close], from + close + 1))
+        }
+        _ => None,
+    }
+}
+
+/// The keys of the readings a text names (text_parts), in their order.
+pub fn text_keys(text: &str) -> Vec<&str> {
+    let parts = text_parts(text).unwrap_or_default();
+    (parts.into_iter())
+        .filter_map(|part| match part {
+            Part::Reading(key, _) => Some(key),
+            Part::Text(_) => None,
+        })
+        .collect()
+}
+
+/// A reading's text in a field: in `spec` where it has one, else as Libre Panel writes it by
+/// itself, with its unit (auto_format: 45%, 61°C); where the spec refuses the value, a text as
+/// it is and anything else as MISSING, as a metric shows it.
+pub fn reading_text(value: &Value, unit: &str, spec: &str) -> String {
+    let made = if spec.is_empty() {
+        auto_format(value, unit)
+    } else {
+        format_field(value, spec, unit)
+    };
+    match made {
+        Ok(text) => text.chars().take(MAX_OUTPUT).collect(),
+        Err(_) => match value {
+            Value::Str(text) => text.clone(),
+            _ => MISSING.into(),
+        },
+    }
+}
+
+/// The text of `parts` (text_parts), each reading written in (reading_text) as `find` gives it
+/// by its key, MISSING for one that has no value.
+pub fn filled(parts: &[Part], find: impl Fn(&str) -> Named) -> String {
+    let mut out = String::new();
+    for part in parts {
+        match *part {
+            Part::Text(text) => out.push_str(text),
+            Part::Reading(key, spec) => match find(key) {
+                Some((value, unit)) => out.push_str(&reading_text(&value, &unit, spec)),
+                None => out.push_str(MISSING),
+            },
+        }
+    }
+    out
+}
+
+/// Whether a list's format names a reading (format_readings): a field's name with a dot in it,
+/// found without reading the format whole where none has (the formats of every list so far:
+/// `{value:.0f}°C`, whose dot is its spec's).
+pub fn names_readings(fmt: &str) -> bool {
+    let dotted = fmt.split('{').skip(1).any(|field| {
+        let name = field.split(['}', ':', '!', '{']).next().unwrap_or("");
+        name.contains('.')
+    });
+    dotted && !format_keys(fmt).is_empty()
+}
+
+/// The fields of a list's format that name readings (as written: `.cpu` for the one beside the
+/// entry's), in their order; none of a format Python cannot read.
+pub fn format_keys(fmt: &str) -> Vec<String> {
+    (py::pieces(fmt).map_while(Result::ok))
+        .filter_map(|piece| piece.field.map(|(name, _, _)| name))
+        .filter(|name| is_list_key(name))
+        .collect()
+}
+
+/// safe_format of a list's format that names readings (names_readings): `{value}`, `{unit}`
+/// and `{label}` as there, and a reading by its key (`{cpu.load}`) or, with a dot first, the
+/// one beside the entry's (`{.cpu:.0f}`), each written as in a text (reading_text): `find`
+/// gives it by the name as written. Its texts are not kept: they hang on more than one reading.
+pub fn format_readings(
+    fmt: &str,
+    value: &Value,
+    unit: &str,
+    label: &str,
+    find: &dyn Fn(&str) -> Named,
+) -> Result<String, FormatError> {
+    match fields_made(fmt, value, unit, label, find, 2) {
+        Ok(text) => Ok(text.chars().take(MAX_OUTPUT).collect()),
+        Err(e) if matches!(e.kind, Kind::Value | Kind::Type) => Err(FormatError::Format(e.msg)),
+        Err(e) => Err(FormatError::Uncaught(e.kind, e.msg)),
+    }
+}
+
+/// vformat's way through a format (each field's name, conversion, spec, at most two specs
+/// within one another), with the fields of format_readings.
+fn fields_made(
+    fmt: &str,
+    value: &Value,
+    unit: &str,
+    label: &str,
+    find: &dyn Fn(&str) -> Named,
+    depth: i32,
+) -> Result<String, FmtError> {
+    if depth < 0 {
+        return Err(refused("Max string recursion exceeded"));
+    }
+    let mut out = String::new();
+    for piece in py::pieces(fmt) {
+        let piece = piece?;
+        out.push_str(&piece.literal);
+        let Some((name, spec, conversion)) = piece.field else {
+            continue;
+        };
+        let (field, reading) = if is_list_key(&name) {
+            match find(&name) {
+                Some((value, unit)) => (value, Some(unit)),
+                None => {
+                    out.push_str(MISSING);
+                    continue;
+                }
+            }
+        } else {
+            let field = match name.as_str() {
+                "value" => value.clone(),
+                "unit" => Value::Str(unit.into()),
+                "label" => Value::Str(label.into()),
+                _ => {
+                    return Err(refused(format!(
+                        "unknown field {{{name}}}; use value, unit, label or a reading's key"
+                    )))
+                }
+            };
+            (field, None)
+        };
+        let field = match conversion {
+            None => field,
+            Some('s') => Value::Str(py::str_of(&field)),
+            Some('r') => Value::Str(py::repr_of(&field)),
+            Some('a') => Value::Str(py::ascii_of(&field)),
+            Some(other) => return Err(refused(format!("Unknown conversion specifier {other}"))),
+        };
+        let spec = fields_made(&spec, value, unit, label, find, depth - 1)?;
+        out.push_str(&match reading {
+            Some(own) => reading_text(&field, &own, &spec),
+            None => format_field(&field, &spec, unit)?,
+        });
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -402,5 +633,150 @@ mod tests {
         assert_eq!(count(f(f64::NAN)), "nan");
         assert!(format_field(&Value::Str("x".into()), "count", "").is_err());
         assert!(crate::formatting::safe_format("{value:count}", &f(5.0), "", "").is_ok());
+    }
+
+    /// Readings by key, as a snapshot would give them (a VM's of issue 54, and a CPU's).
+    fn readings(key: &str) -> Named {
+        let (value, unit) = match key {
+            "mqtt.pve.vms.101.name" => (Value::Str("web".into()), ""),
+            "mqtt.pve.vms.101.status" => (Value::Str("running".into()), ""),
+            "mqtt.pve.vms.101.cpu" => (Value::Float(12.4), "%"),
+            "mqtt.pve.vms.101.memory" => (Value::int(2_147_483_648i64), "B"),
+            "cpu.load" => (Value::Float(45.2), "%"),
+            "cpu.temp" => (Value::Float(61.4), "°C"),
+            _ => return None,
+        };
+        Some((value, unit.to_string()))
+    }
+
+    fn text(text: &str) -> Option<String> {
+        text_parts(text).map(|parts| filled(&parts, readings))
+    }
+
+    #[test]
+    fn a_text_names_readings_with_and_without_a_spec() {
+        // without a spec as a list's `auto` writes it, with its unit; with one in that spec
+        assert_eq!(text("{cpu.load}").as_deref(), Some("45%"));
+        assert_eq!(
+            text("CPU {cpu.temp} · {cpu.load:.1f} %").as_deref(),
+            Some("CPU 61°C · 45.2 %")
+        );
+        let vm = "{mqtt.pve.vms.101.name} · {mqtt.pve.vms.101.status} · \
+                  {mqtt.pve.vms.101.cpu:.0f} % · {mqtt.pve.vms.101.memory:bytes}";
+        assert_eq!(text(vm).as_deref(), Some("web · running · 12 % · 2.1 GB"));
+        // every spec of `{value:…}`, a text's own refused (the text as it is) and a number's
+        // ("--"), as a metric shows them
+        assert_eq!(
+            text("{cpu.load:auto}{cpu.load:upper}").as_deref(),
+            Some("4545.2")
+        );
+        assert_eq!(text("{mqtt.pve.vms.101.name:.0f}").as_deref(), Some("web"));
+        assert_eq!(
+            text("{cpu.load:duration} {cpu.load:q}").as_deref(),
+            Some("0m --")
+        );
+        assert_eq!(text("{cpu.load:9999}").as_deref(), Some("--"));
+        assert_eq!(
+            text_keys("{cpu.load} and {mqtt.pve.vms.101.cpu:.0f}"),
+            ["cpu.load", "mqtt.pve.vms.101.cpu"]
+        );
+    }
+
+    #[test]
+    fn a_reading_that_is_missing_shows_dashes_in_its_place() {
+        assert_eq!(text("{gpu.load} · {cpu.load}").as_deref(), Some("-- · 45%"));
+        assert_eq!(text("{gpu.load:.0f}%").as_deref(), Some("--%"));
+    }
+
+    #[test]
+    fn doubled_braces_are_braces_in_a_text_that_names_readings() {
+        assert_eq!(text("{{{cpu.load}}}").as_deref(), Some("{45%}"));
+        assert_eq!(
+            text("{{cpu.load}} is {cpu.load}").as_deref(),
+            Some("{cpu.load} is 45%")
+        );
+        assert_eq!(text("{cpu.load}}}").as_deref(), Some("45%}"));
+    }
+
+    #[test]
+    fn a_text_that_names_no_reading_stays_as_it_is_written() {
+        // (None: drawn as it is written, its braces too)
+        for written in [
+            "CPU",
+            "{value}",
+            "{value:.0f}",
+            "{{cpu.load}}",
+            "{1.5}",
+            "{.cpu}",
+            "{cpu.}",
+            "{cpu. load}",
+            "{value.real}",
+            "{label.x}",
+            "{cpu.load!r}",
+            "{cpu.load:{x}}",
+            "{cpu.load",
+            "a { b } c",
+            "",
+        ] {
+            assert_eq!(text_parts(written), None, "{written}");
+        }
+        // a brace that opens no key stays as it is beside one that does
+        assert_eq!(
+            text("{x} {1.5} {cpu.load} {value} } {").as_deref(),
+            Some("{x} {1.5} 45% {value} } {")
+        );
+        assert_eq!(
+            text("{日本.語} {cpu.temp:>6}").as_deref(),
+            Some("--   61.4")
+        );
+    }
+
+    #[test]
+    fn a_list_entry_of_three_readings_by_leading_dots() {
+        // (the entry mqtt.pve.vms.101.status: its readings beside it by a dot first)
+        let entry = |name: &str| match name.strip_prefix('.') {
+            Some(beside) => readings(&format!("mqtt.pve.vms.101.{beside}")),
+            None => readings(name),
+        };
+        let status = Value::Str("running".into());
+        let fmt = "{value} · {.cpu:.0f} % · {.memory:bytes}";
+        assert!(names_readings(fmt));
+        assert_eq!(format_keys(fmt), [".cpu", ".memory"]);
+        let made = format_readings(fmt, &status, "", "web", &entry);
+        assert_eq!(made, Ok("running · 12 % · 2.1 GB".into()));
+        // a key whole, the entry's own fields as before, one beside it that is missing
+        let fmt = "{label}: {value:upper} {.disk} {cpu.load:.0f}{unit}{{x}}";
+        assert_eq!(
+            format_readings(fmt, &status, "", "web", &entry),
+            Ok("web: RUNNING -- 45{x}".into())
+        );
+        // the format's own refusals, as safe_format's: its fallback shows
+        for refused in [
+            "{x} {.cpu}",
+            "{value:9999} {.cpu}",
+            "{.cpu!x}",
+            "{.cpu",
+            "{} {.cpu}",
+        ] {
+            let made = format_readings(refused, &status, "", "web", &entry);
+            assert!(matches!(made, Err(FormatError::Format(_))), "{refused}");
+        }
+    }
+
+    #[test]
+    fn a_list_s_format_of_its_own_readings_is_read_as_before() {
+        for fmt in [
+            "",
+            "auto",
+            "{value:.0f}°C",
+            "{value:.1f}%",
+            "{value:.0f} {unit}",
+            "{value}",
+            "{label}: {value:bytes}",
+            "{value.real}",
+            "x.y {{a.b}}",
+        ] {
+            assert!(!names_readings(fmt), "{fmt}");
+        }
     }
 }

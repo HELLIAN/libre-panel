@@ -245,7 +245,7 @@ the font smaller, `ellipsis` cuts the text with "…" (for hardware names).
 
 | Type | Fields | |
 |---|---|---|
-| `text` | `text`, `translate`, `uppercase`, `glow_area` | static label, may contain line breaks; with `translate` one of Libre Panel's own words (`Nothing playing`, `Week`) is shown in the panel's language (Es läuft nichts, KW), a text it does not know stays as it is; `uppercase` sets it in capitals; `glow_area` see [Look and finish](#look-and-finish) |
+| `text` | `text`, `translate`, `uppercase`, `glow_area` | a label, may contain line breaks, and readings named in braces: each as Libre Panel writes it by itself, with its unit (`{cpu.load}` 45%, `{cpu.temp}` 61°C), or in a spec of a [format](#format-strings) (`{cpu.load:.0f}`, `{mqtt.nas.memory:bytes}`), so `{mqtt.pve.vms.101.name} · {mqtt.pve.vms.101.status} · {mqtt.pve.vms.101.cpu:.0f} %` is one line of three readings (`web · running · 12 %`), drawn anew when the text they make changes; only a name with a dot in it is a reading, `{{` and `}}` are braces there, and any other brace stays as it is written; a reading without a value shows `--`, and `hide_if_missing` hides the text while any of them has none; with `translate` one of Libre Panel's own words (`Nothing playing`, `Week`) is shown in the panel's language (Es läuft nichts, KW), a text it does not know stays as it is (one that names readings is not translated: the translations know texts as they are written, a weather's word in it is in the panel's language as a value's); `uppercase` sets it in capitals, the readings' texts too; `glow_area` see [Look and finish](#look-and-finish) |
 | `metric` | `sensor`, `format`, `fallback`, `smooth`, `glide_ms`, `color_rules`, `glow_area` | a sensor value as text; with `smooth` the number glides between readings together with the sensor's bars and rings (give `format` a precision, e.g. `{value:.0f}`); `glide_ms` gives a smooth widget a glide of its own instead of the theme's `smoothing_ms`; the volume's (`audio.volume`) go their own way on every screen: a number follows each step at once and says MUTE in the `crit` colour while muted (unless its `needs` mention `audio.muted`, for a screen that shows muting itself), a bar or ring glides for 320 ms |
 | `bar` | `sensor`, `w`, `h`, `min`, `max`, `scale`, `color`, `color2`, `background`, `radius`, `direction`, `segments`, `segment_gap`, `rising`, `smooth`, `glide_ms`, `color_rules`, `glow_area`, `mark`, `mark_color`, `mark_width`, `end_dot` | progress bar; `color2` makes a gradient along the track, `segments` an LED-style bar; `rising` (0 to 1) lets the segments rise as levels on a mixer, as the volume's message shows them: the first that share of the bar's thickness, the last all of it, standing on its lower edge (its left one, upright; flat finish); `glow_area` see [Look and finish](#look-and-finish); `mark` names a second reading that is drawn as a thin line across the bar, at its value on the bar's own scale (the average of earlier rounds, a limit), `mark_width` px wide (2) in `mark_color`, reaching a fifth of the bar's thickness beyond it on both sides; it lies over the bar in any finish, and is gone with the bar or while its reading has no number; `end_dot` (a radius in px, 0: none) gives the bar a head, a dot of its colour at its end, placed in quarter pixels; on `time.second` (0 to 60, `smooth` off) a bar runs through the minute, as Studio's seconds run |
 | `gauge` | `sensor`, `w`, `h`, `min`, `max`, `scale`, `start_angle`, `end_angle`, `thickness`, `color`, `color2`, `background`, `cap`, `ticks`, `tick_color`, `smooth`, `glide_ms`, `color_rules` | ring; angles clockwise from 3 o'clock, default 135→405; `cap` round or flat |
@@ -313,6 +313,14 @@ the sensor's label.
 - `format` `auto` shows a value the usual way for its unit (`45%`, `61°C`,
   `2.4 MB/s`, `3h 5m`); `detail` names a reading beside each one to show
   after its name (`free` for `disk.1.free`) with `detail_format`
+- `format` and `detail_format` may name other readings too: one by its key
+  (`{cpu.load}`), and with a dot first the reading beside each entry's, as
+  `detail` finds it (`{.cpu}` beside `mqtt.pve.vms.101.status` is
+  `mqtt.pve.vms.101.cpu`), each as Libre Panel writes it or in a spec
+  (`{.cpu:.0f}`); one without a value shows `--`. With
+  `"items": "mqtt.pve.vms.*.status"`, `"format": "{value} · {.cpu:.0f} % · {.memory:bytes}"`
+  shows every virtual machine the pattern finds as one entry of three readings
+  (`running · 12 % · 2.1 GB`)
 - `min`/`max` give the bars' range; `max` at or below `min` lets the largest
   value fill its bar. `levels` off shows numbers only. `smooth` (on unless
   turned off) lets the bars glide to a new reading on the panel, as a bar's
@@ -614,7 +622,7 @@ processor's name, temperature and power; 3×1 or 2×2 a history graph.
 | `processes` | the programs that use the most processor time, or memory (`sort`: `cpu` or `memory`); a program's processes count once | |
 | `netinfo` | IP address, ping, download, upload, today's traffic, as many as fit; the ping's history when big | |
 | `battery` | a battery filled to its charge, charging or not, the time left; its history when wide or big; "No battery" on a desktop | |
-| `values` | readings of your choice as tiles: a small dashboard (`items`, default CPU, GPU, RAM, temperatures, download) | `items` |
+| `values` | readings of your choice as tiles: a small dashboard (`items`, default CPU, GPU, RAM, temperatures, download), each in `format` where it has one (a list's: `{value} · {.cpu:.0f} %` makes a tile of two readings for each entry) | `items`, `format` |
 | `sun` | sunrise and sunset under the day's arc, the moon's phase beside or below; daylight and the next full moon when big. Needs the place in `[weather]` (latitude, longitude) for the sun; without it the moon alone | |
 | `moon` | the moon as it is lit tonight, large: its phase, how much of it is lit, and the days until the next full moon and new moon; it needs no place | |
 | `earth` | the earth as it is now: the globe (the [`earth` widget](#widgets)), and beside or under it whether it is day or night at your place, the sunrise and sunset and the day's length; it turns once in three minutes where the panel moves (`moving` off: it faces your place). Without a place (`[weather]` latitude and longitude) the globe faces your time zone and stands alone. A [card](#cards) too | `moving` |
@@ -665,6 +673,10 @@ processor's name, temperature and power; 3×1 or 2×2 a history graph.
 - `items` (temps, drives, values): the readings to show, written as for a
   [list](#lists); empty shows the module's own. For `world` the places, for
   `image` the pictures, for `cards` the cards.
+- `format` (temps, drives, values): the entries' format, written as for a
+  [list](#lists), with the readings beside each entry's (`{.cpu}`); empty: the
+  module's own (`{value:.0f}°C`, `{value:.0f}%`, `auto`). The fans of `temps`
+  keep theirs. For a module of a `sensor` its number's, see `source` above.
 - `timezone` (analog), `target` (countdown), `seconds` (image): see the table.
 - `time` (playback, music): the time at the right of the progress, `total` (the track's
   length, `3:47`; the default) or `remaining` (what is left, `-2:24`).
@@ -943,8 +955,12 @@ kept.
 
 ## Format strings
 
-`format` uses Python format syntax with exactly three fields: `{value}`,
-`{unit}` and `{label}`.
+`format` uses Python format syntax with the fields `{value}`, `{unit}` and
+`{label}`: the reading, its unit and its name. A list's `format` and
+`detail_format` (and a list module's `format`) may also name other readings, by
+their keys and beside each entry's ([Lists](#lists)), and a `text` names readings
+in braces ([Widgets](#widgets)), each in any of these specs: `{cpu.load:.0f}`,
+`{mqtt.nas.memory:bytes}`.
 
 | Format | Result |
 |---|---|

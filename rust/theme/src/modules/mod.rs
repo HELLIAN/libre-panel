@@ -1532,6 +1532,64 @@ mod tests {
     }
 
     #[test]
+    fn the_list_modules_take_their_own_format_where_they_have_one() {
+        let fonts_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/fonts");
+        let env = Env { fonts_dir };
+        // (the dashboard, the temperatures with their fans beside them and the drives)
+        let lists = |format: &str| -> Vec<(String, String)> {
+            let module = |id: &str, kind: &str, col: i64, cols: i64| {
+                format!(
+                    r#"{{"type": "module", "id": "{id}", "module": "{kind}", "col": {col},
+                        "row": 0, "cols": {cols}, "rows": 2, "format": "{format}"}}"#
+                )
+            };
+            let widgets = [
+                module("dash", "values", 0, 2),
+                module("heat", "temps", 2, 4),
+                module("disks", "drives", 6, 2),
+            ];
+            let data = lp_py::json::loads(&format!(
+                r#"{{"format": "libre-panel-theme/1", "name": "t",
+                    "display": {{"width": 1920, "height": 480}},
+                    "grid": {{"columns": 8, "rows": 2}}, "widgets": [{}]}}"#,
+                widgets.join(", ")
+            ))
+            .expect("a theme's data");
+            let theme = crate::model::parse_theme(&data, None, &env).expect("a theme");
+            let expanded = expand(&theme, &env).expect("its widgets");
+            (expanded.widgets.iter())
+                .filter(|w| w.get("type") == Some(&Value::from("list")))
+                .map(|w| {
+                    let text = |k: &str| w.get(k).map(Value::str).unwrap_or_default();
+                    (text("id"), text("format"))
+                })
+                .collect()
+        };
+        let pair = |id: &str, format: &str| (id.to_string(), format.to_string());
+        // none: as they were (the fans' own format stays theirs)
+        assert_eq!(
+            lists(""),
+            [
+                pair("dash/values", "auto"),
+                pair("heat/temps", "{value:.0f}°C"),
+                pair("heat/fans", "{value:.0f}"),
+                pair("disks/drives", "{value:.0f}%"),
+            ]
+        );
+        // one of their own, readings beside each entry's in it: the list's
+        let own = "{value} · {.cpu:.0f} % · {.memory:bytes}";
+        assert_eq!(
+            lists(own),
+            [
+                pair("dash/values", own),
+                pair("heat/temps", own),
+                pair("heat/fans", "{value:.0f}"),
+                pair("disks/drives", own),
+            ]
+        );
+    }
+
+    #[test]
     fn formats_that_count() {
         for (fmt, want) in [
             ("{value:.0f}%", true),

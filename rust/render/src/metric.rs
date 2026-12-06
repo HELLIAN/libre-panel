@@ -8,7 +8,7 @@
 
 use lp_py::{Dict, Value};
 
-use crate::formatting::{safe_format, FormatError};
+use crate::formatting::{safe_format, FormatError, Named};
 use crate::motion::{grid, RATE};
 use crate::piece::{Failed, Result};
 use crate::renderer::{spring_key, Renderer, INEXACT, NAN_RULE};
@@ -59,6 +59,23 @@ pub(crate) fn rules_of(w: &Dict) -> Option<Vec<(Value, String)>> {
         }
     });
     Some(rules)
+}
+
+/// A reading a text or a list's format names by its key: its value, a state's text in the
+/// panel's language as a metric shows it, and its unit; None where it has no value. What a
+/// condition reads that no source publishes (`time.second`) is there too, without a unit.
+pub(crate) fn named(snapshot: &Snapshot, key: &str) -> Named {
+    let (value, unit) = match snapshot.readings.get(key) {
+        Some(reading) => (reading.value.clone(), reading.unit.clone()),
+        None => (snapshot.value(key), String::new()),
+    };
+    match value {
+        Value::None => None,
+        Value::Str(text) if TRANSLATED_READINGS.contains(&key) => {
+            Some((Value::Str(lp_i18n::t(&text)), unit))
+        }
+        value => Some((value, unit)),
+    }
 }
 
 /// Whether the widget has colour rules (they fade where things move).

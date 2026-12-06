@@ -543,6 +543,93 @@ def test_frames_of_texts_that_just_fit_as_python_fits_them(tmp_path: Path) -> No
     assert exact > 40  # (widths that are whole: there it is the max_width to the pixel)
 
 
+# the readings texts and lists name (issue 54 on GitHub): two virtual machines of a Proxmox
+# host over MQTT, one of them stopped, the processor's, the weather's; and each machine's line
+# as a reading of its own, which a list that names no readings shows as it is
+NAMED_READINGS: list[Reading] = [
+    Reading("mqtt.pve.vms.101.status", "running"),
+    Reading("mqtt.pve.vms.101.name", "web"),
+    Reading("mqtt.pve.vms.101.cpu", 12.4, "%"),
+    Reading("mqtt.pve.vms.101.memory", 2_147_483_648, "B"),
+    Reading("mqtt.pve.vms.101.uptime", 277_500, "s"),
+    Reading("mqtt.pve.vms.102.status", "stopped"),
+    Reading("mqtt.pve.vms.102.name", "db"),
+    Reading("cpu.load", 45.2, "%", "CPU Total"),
+    Reading("cpu.temp", 61.4, "°C", "CPU Package"),
+    Reading("weather.description", "Overcast"),
+    Reading("lines.101.value", "running · 12 % · 2.1 GB"),
+    Reading("lines.101.name", "web"),
+    Reading("lines.102.value", "stopped · -- % · --"),
+    Reading("lines.102.name", "db"),
+]
+
+# a text that names readings, and the text it is to make written out: a reading as Libre Panel
+# writes it, in a spec, one that is missing, braces, capitals; in German, where a text that
+# names readings is not translated (a weather's word in it is, as a metric's) and one that names
+# none is, as before
+NAMED_TEXTS: list[tuple[dict[str, Any], dict[str, Any]]] = [
+    ({"text": "{mqtt.pve.vms.101.name} · {mqtt.pve.vms.101.status} · "
+              "{mqtt.pve.vms.101.cpu:.0f} %"}, {"text": "web · running · 12 %"}),
+    ({"text": "CPU {cpu.temp} {cpu.load:.1f}%"}, {"text": "CPU 61°C 45.2%"}),
+    ({"text": "{gpu.load} · {{x}} {mqtt.pve.vms.101.memory:bytes}"}, {"text": "-- · {x} 2.1 GB"}),
+    ({"text": "{mqtt.pve.vms.101.name}: up {mqtt.pve.vms.101.uptime:duration}",
+      "uppercase": True}, {"text": "WEB: UP 3D 5H"}),
+    ({"text": "Week {weather.description}", "translate": True}, {"text": "Week Bedeckt"}),
+    ({"text": "Week", "translate": True}, {"text": "KW"}),
+    ({"text": "{value} {1.5} {{cpu.load}}"}, {"text": "{value} {1.5} {{cpu.load}}"}),
+]  # fmt: skip
+
+# a list (and the dashboard, a module of one) whose format names the readings beside each entry's
+# by a leading dot, and the same of the lines written out
+NAMED_LISTS: list[tuple[dict[str, Any], dict[str, Any]]] = [
+    ({"type": "list", "items": "mqtt.pve.vms.*.status", "style": "rows", "levels": False,
+      "format": "{value} · {.cpu:.0f} % · {.memory:bytes}"},
+     {"type": "list", "items": "lines.*.value", "style": "rows", "levels": False,
+      "format": "{value}"}),
+    ({"type": "module", "module": "values", "items": "mqtt.pve.vms.*.status",
+      "format": "{value} · {.cpu:.0f} % · {.memory:bytes}"},
+     {"type": "module", "module": "values", "items": "lines.*.value", "format": "{value}"}),
+]  # fmt: skip
+
+
+def test_texts_and_lists_that_name_readings_are_drawn_as_the_texts_they_make(
+    tmp_path: Path,
+) -> None:
+    readings = {r.key: {"v": _typed(r.value), "unit": r.unit, "label": r.label, "origin": ""}
+                for r in NAMED_READINGS}  # fmt: skip
+    given = {"readings": readings, "images": {}, "now": [2026, 12, 6, 9, 5, 9, 0]}
+    looks = [({"type": "text", "x": 4, "y": 4, "font_size": 16, "color": "#e0e0e0", **named},
+              {"type": "text", "x": 4, "y": 4, "font_size": 16, "color": "#e0e0e0", **plain})
+             for named, plain in NAMED_TEXTS]  # fmt: skip
+    for named, plain in NAMED_LISTS:
+        place = ({"x": 4, "y": 4, "w": 312, "h": 72} if named["type"] == "list"
+                 else {"col": 0, "row": 0, "cols": 1, "rows": 1})  # fmt: skip
+        looks.append(({**place, **named}, {**place, **plain}))
+    cases = []
+    for n, pair in enumerate(looks):
+        for m, widget in enumerate(pair):
+            folder = tmp_path / f"t{n}-{m}"
+            folder.mkdir()
+            data = {"format": THEME_FORMAT, "name": "named",
+                    "display": {"width": 320, "height": 80},
+                    "palette": {name: "#808080" for name in PALETTE},
+                    "background": {"color": "#101418"},
+                    "widgets": [{"id": "w", **widget}]}  # fmt: skip
+            if widget["type"] == "module":
+                data["grid"] = {"columns": 1, "rows": 1}
+            (folder / "theme.json").write_text(json.dumps(data), encoding="utf-8")
+            cases.append({"folder": str(folder), "snapshot": given, "dither": False})
+    [ours] = run([{"op": "render_frame", "frames": cases, "fonts_dir": str(fonts.FONT_DIR),
+                   "language": "de", "locale": str(i18n.LOCALE_DIR)}], checked=False)  # fmt: skip
+    frames = ours["frames"]
+    for n in range(len(looks)):
+        named, plain = frames[2 * n], frames[2 * n + 1]
+        assert "sha256" in named and not named["warnings"], (n, named)
+        assert named["sha256"] == plain["sha256"], (n, looks[n])
+    # (and a text that makes another text is another frame: the comparison sees the texts)
+    assert len({frame["sha256"] for frame in frames}) == len(looks)
+
+
 def test_frames_with_the_grid_look_as_python_draws_them(tmp_path: Path) -> None:
     # (look.grid: thin lines every `spacing` px, every `major`-th one stronger, in the colours
     # set, the palette's grid colours or a breath away from the ground, faded by its alpha;

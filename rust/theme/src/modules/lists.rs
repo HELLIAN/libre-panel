@@ -80,12 +80,17 @@ pub fn build_temps(b: &mut Build, _src: &Source) -> Result<()> {
         b.iw as f64,
         b.ih as f64 - top,
     );
+    // (in the module's format where it has one, as the drives and the dashboard: a list's,
+    // which may name readings beside each entry's, `{value:.0f}° · {.crit:.0f}°`)
     let temps = |b: &Build| -> Fields {
         vec![
             ("min", 20.into()),
             ("max", 100.into()),
             ("color_rules", heat_rules(b, 75, 88)),
-            ("format", "{value:.0f}°C".into()),
+            (
+                "format",
+                or(b.ms("format"), || "{value:.0f}°C".into()).into(),
+            ),
             ("empty", t("No temperature readings").into()),
         ]
     };
@@ -348,7 +353,10 @@ pub fn build_drives(b: &mut Build, _src: &Source) -> Result<()> {
     let kw: Fields = vec![
         ("detail", "free".into()),
         ("detail_format", t("{value:.0f} GB free").into()),
-        ("format", "{value:.0f}%".into()),
+        (
+            "format",
+            or(b.ms("format"), || "{value:.0f}%".into()).into(),
+        ),
         ("color_rules", heat_rules(b, 85, 95)),
         ("uppercase", false.into()),
     ];
@@ -461,7 +469,9 @@ pub fn build_values(b: &mut Build, _src: &Source) -> Result<()> {
             "background",
             mix(&b.c("track"), &b.c("surface"), 0.35)?.into(),
         ),
-        ("format", "auto".into()),
+        // (the module's format where it has one: a tile of several readings, `{value} ·
+        // {.cpu:.0f} %` for each virtual machine its items find)
+        ("format", or(b.ms("format"), || "auto".into()).into()),
         ("empty", t("Add readings in the settings").into()),
     ];
     let (x, w) = (b.ix as f64, b.iw as f64);

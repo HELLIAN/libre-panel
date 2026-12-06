@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+**New**
+- **Several readings in one text.** A text names readings in braces, each as Libre Panel
+  writes it by itself (`{cpu.load}` is 45%, `{cpu.temp}` 61°C) or in a format's spec
+  (`{mqtt.pve.vms.101.cpu:.0f}`, `{mqtt.pve.vms.101.memory:bytes}`), so a virtual machine's
+  name, state and load are one line: `web · running · 12 %`. A list's format names readings
+  too, and with a dot first the one beside each entry's:
+  `{value} · {.cpu:.0f} % · {.memory:bytes}` shows every machine a pattern finds as one
+  entry of three readings. The Dashboard, Temperatures and Drives modules take such a
+  `format` of their own. A reading without a value shows `--`. Such a text is drawn anew when
+  the text it makes changes, not every frame; a text that names none is drawn as before,
+  braces and all. In Design the Text's field and a list's Format say what may go in. Asked
+  for in #54.
+
 **Changed**
 - **The MAJESTY 9.16" as 0.9.8 drives it is seen on its panel** (firmware 3.1): two hours lit,
   one with a picture that changes every second and one that stands still, the brightness

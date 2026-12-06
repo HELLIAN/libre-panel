@@ -13,7 +13,7 @@ import { useSelector } from "../../core/store.js";
 import { toast } from "../../ui/toast.js";
 import { inspectorState } from "./inspector-state.js";
 import { ColorSwatches } from "./color.js";
-import { FieldRow, FontControl, AssetControl, FinishTiles, enumOptions } from "./fields.js";
+import { FieldRow, FontControl, AssetControl, FinishTiles, LIST_FORMATS, enumOptions, hintFor } from "./fields.js";
 import {
   activeLook,
   align,
@@ -660,6 +660,12 @@ function ModuleInspector({ widget }) {
             <//>`
           : null}
         ${items}
+        ${widget.module in LIST_FORMATS
+          ? html`<${Field} label=${label("format")} hint=${hintFor(widget, "format", "format")}>
+              <${TextField} mono label=${label("format")} value=${widget.format} placeholder=${LIST_FORMATS[widget.module]}
+                onChange=${change("format")} />
+            <//>`
+          : null}
         ${widget.module === "cores"
           ? html`${String(widget.items || "").trim()
               ? null /* (the readings named above are shown, every thread or not) */

@@ -18,7 +18,9 @@ use lp_py::{Dict, Value};
 use crate::bar;
 use crate::compose::paste;
 use crate::fan;
-use crate::formatting::{auto_format, safe_format, FormatError};
+use crate::formatting::{
+    auto_format, format_keys, format_readings, names_readings, safe_format, text_keys, FormatError,
+};
 use crate::piece::{Failed, Piece, Result};
 use crate::renderer::Renderer;
 use crate::shapes::{self, ink, lerp, SUPERSAMPLE};
@@ -86,12 +88,34 @@ pub(crate) fn read_keys(text: &str) -> impl Iterator<Item = String> {
         .map(|e| e.pattern)
 }
 
+/// What a list reads (for the sources that read on demand): its items' keys and patterns, and
+/// the readings its formats name, by their keys and beside its items' (`{.cpu}` beside
+/// `vm.*.status` reads `vm.*.cpu`).
+pub(crate) fn reads_of(w: &Dict) -> Vec<String> {
+    let items: Vec<String> = read_keys(widget::text(w, "items")).collect();
+    let mut keys = items.clone();
+    for field in ["format", "detail_format"] {
+        let fmt = widget::text(w, field);
+        if !names_readings(fmt) {
+            continue;
+        }
+        for name in format_keys(fmt) {
+            match name.strip_prefix('.') {
+                Some(beside) => keys.extend(items.iter().map(|item| sibling(item, beside))),
+                None => keys.push(name),
+            }
+        }
+    }
+    keys.retain(|key| !key.is_empty());
+    keys
+}
+
 /// unsampled: the keys of `live` that a theme names (`texts`: every text of its JSON, read as
-/// a list's lines) and the demo's readings `demo` have no sample of, so that Design's picture
-/// shows them with this PC's readings: a sensor of a source the demo cannot know (a JSON file's,
-/// an MQTT topic's). A key named whole, or the keys a pattern matches where it matches none of
-/// the demo's (a pattern the demo answers stays the demo's: its fans are not joined by this
-/// PC's).
+/// a list's lines, and the readings named in braces in it, as a text names them) and the demo's
+/// readings `demo` have no sample of, so that Design's picture shows them with this PC's
+/// readings: a sensor of a source the demo cannot know (a JSON file's, an MQTT topic's). A key
+/// named whole, or the keys a pattern matches where it matches none of the demo's (a pattern
+/// the demo answers stays the demo's: its fans are not joined by this PC's).
 pub fn unsampled<'a, R>(
     texts: impl IntoIterator<Item = &'a str>,
     demo: &indexmap::IndexMap<String, R>,
@@ -99,6 +123,11 @@ pub fn unsampled<'a, R>(
 ) -> Vec<String> {
     let mut found = indexmap::IndexSet::new();
     for text in texts {
+        for key in text_keys(text) {
+            if !demo.contains_key(key) && live.contains_key(key) {
+                found.insert(key.to_string());
+            }
+        }
         for pattern in read_keys(text) {
             if !pattern.contains(['*', '?', '[']) {
                 if !demo.contains_key(&pattern) && live.contains_key(&pattern) {
@@ -702,6 +731,12 @@ impl Renderer {
                 .fold(lo + 1e-9, py_max);
         }
         let format = widget::text(w, "format");
+        let detail_format = widget::text(w, "detail_format");
+        // (formats that name readings: by their keys, or beside each entry's reading)
+        let (named, detail_named) = (names_readings(format), names_readings(detail_format));
+        let snapshot = (named || detail_named)
+            .then(|| self.snapshot.clone())
+            .flatten();
         // (the bars glide to a new reading, with the other bars and rings of its sensor)
         let glide = widget::truthy(w, "smooth")
             && widget::truthy(w, "levels")
@@ -709,6 +744,20 @@ impl Renderer {
         let mut rows = Vec::new();
         for item in &items {
             let reading = &item.reading;
+            let find = |name: &str| {
+                let snapshot = snapshot.as_deref()?;
+                match name.strip_prefix('.') {
+                    Some(beside) => crate::metric::named(snapshot, &sibling(&item.key, beside)),
+                    None => crate::metric::named(snapshot, name),
+                }
+            };
+            let made = |fmt: &str, named: bool, extra: &Reading| {
+                if named {
+                    format_readings(fmt, &extra.value, &extra.unit, &item.name, &find)
+                } else {
+                    safe_format(fmt, &extra.value, &extra.unit, &item.name)
+                }
+            };
             // (auto_format raises no FormatError: what it raises, Python does not catch; of
             // safe_format's errors it catches FormatError, the text itself or "--" shown)
             let fallback = || match &reading.value {
@@ -718,7 +767,7 @@ impl Renderer {
             let text = if format.is_empty() || format == "auto" {
                 auto_format(&reading.value, &reading.unit).map_err(|e| Failed(e.msg))?
             } else {
-                match safe_format(format, &reading.value, &reading.unit, &item.name) {
+                match made(format, named, reading) {
                     Ok(text) => text,
                     Err(FormatError::Format(_)) => fallback(),
                     Err(FormatError::Uncaught(_, msg)) => return Err(Failed(msg)),
@@ -726,8 +775,7 @@ impl Renderer {
             };
             let mut detail = String::new();
             if let Some(extra) = item.detail.as_ref().filter(|d| d.value != Value::None) {
-                let detail_format = widget::text(w, "detail_format");
-                detail = match safe_format(detail_format, &extra.value, &extra.unit, &item.name) {
+                detail = match made(detail_format, detail_named, extra) {
                     Ok(text) => text,
                     Err(FormatError::Format(_)) => String::new(),
                     Err(FormatError::Uncaught(_, msg)) => return Err(Failed(msg)),
@@ -1485,4 +1533,99 @@ fn list_layout(w: &Dict, count: usize) -> (usize, f64, i64, f64, bool) {
         }
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn renderer() -> Renderer {
+        let fonts_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/fonts");
+        let env = lp_theme::Env { fonts_dir };
+        let data = lp_py::json::loads(
+            r#"{"format": "libre-panel-theme/1", "name": "t",
+                "display": {"width": 400, "height": 200}, "widgets": []}"#,
+        )
+        .expect("a theme's data");
+        let theme = lp_theme::parse_theme(&data, None, &env).expect("a theme");
+        Renderer::new(theme, &env, crate::Options::default()).expect("a renderer")
+    }
+
+    /// Two virtual machines of a Proxmox host over MQTT (issue 54), one of them stopped.
+    fn machines() -> Snapshot {
+        let mut snapshot = Snapshot::default();
+        let readings = [
+            ("101.status", Value::Str("running".into()), ""),
+            ("101.name", Value::Str("web".into()), ""),
+            ("101.cpu", Value::Float(12.4), "%"),
+            ("101.memory", Value::int(2_147_483_648i64), "B"),
+            ("102.status", Value::Str("stopped".into()), ""),
+            ("102.name", Value::Str("db".into()), ""),
+        ];
+        for (key, value, unit) in readings {
+            let reading = Reading {
+                unit: unit.into(),
+                ..Reading::of(value)
+            };
+            (snapshot.readings).insert(format!("mqtt.pve.vms.{key}"), reading);
+        }
+        snapshot
+    }
+
+    fn widget(text: &str) -> Dict {
+        match lp_py::json::loads(text).expect("a widget") {
+            Value::Dict(dict) => dict,
+            other => panic!("no widget: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_entry_of_three_readings_by_leading_dots_for_each_entry_found() {
+        let mut r = renderer();
+        let snapshot = machines();
+        r.snapshot = Some(Rc::new(snapshot.clone()));
+        let w = widget(
+            r#"{"type": "list", "id": "vms", "items": "mqtt.pve.vms.*.status", "style": "rows",
+                "w": 400, "h": 200, "levels": false, "detail": "name",
+                "format": "{value} · {.cpu:.0f} % · {.memory:bytes}",
+                "detail_format": "{value} ({.cpu})"}"#,
+        );
+        let items = pick(&w, &snapshot).expect("its entries");
+        let (_, rows, _) = r.list_rows(&w, items, &[]).expect("its rows");
+        let shown: Vec<[&str; 3]> = (rows.iter())
+            .map(|row| [row.name.as_str(), row.text.as_str(), row.detail.as_str()])
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ["web", "running · 12 % · 2.1 GB", "web (12%)"],
+                ["db", "stopped · -- % · --", "db (--)"],
+            ]
+        );
+        // what it reads: its entries and the readings beside them
+        assert_eq!(
+            reads_of(&w),
+            [
+                "mqtt.pve.vms.*.status",
+                "mqtt.pve.vms.*.cpu",
+                "mqtt.pve.vms.*.memory",
+                "mqtt.pve.vms.*.cpu",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_format_of_the_entry_s_own_reading_is_as_before() {
+        let mut r = renderer();
+        let snapshot = machines();
+        r.snapshot = Some(Rc::new(snapshot.clone()));
+        let w = widget(
+            r#"{"type": "list", "id": "cpu", "items": "mqtt.pve.vms.*.cpu", "style": "rows",
+                "w": 400, "h": 200, "format": "{value:.1f}{unit} {label}"}"#,
+        );
+        let items = pick(&w, &snapshot).expect("its entries");
+        let (_, rows, _) = r.list_rows(&w, items, &[]).expect("its rows");
+        assert_eq!(rows[0].text, "12.4% web");
+        assert_eq!(reads_of(&w), ["mqtt.pve.vms.*.cpu"]);
+    }
 }

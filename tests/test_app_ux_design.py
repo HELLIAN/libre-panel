@@ -156,6 +156,24 @@ def test_a_format_field_says_what_it_takes_and_links_every_format(app_url, isola
         expect(link).to_have_attribute("target", "_blank")
 
 
+def test_a_text_and_a_list_say_which_readings_they_may_name(app_url, isolated_home):  # noqa: F811
+    """Several readings in one text (issue 54): a text's field says it names readings in
+    braces; a list's formats say they name other readings too, and those beside each entry's.
+    A value's format names its own reading alone, as before (the test above)."""
+    choose_theme(isolated_home, "lumen")
+    with browser_page(app_url) as page:
+        js(page, "window.libre.doc.setSelection(['legend-cpu'])")
+        hint = page.locator(".inspector .field-hint", has_text="Readings in braces")
+        expect(hint.locator("code")).to_have_text(["{cpu.load}", "{cpu.load:.0f}"])
+        expect(hint.get_by_role("link", name="every format")).to_have_count(1)
+        js(page, "window.libre.doc.setSelection(['fans'])")
+        page.locator(".inspector .details-button").click()
+        hints = page.locator(".inspector .field-hint", has_text="Python's format syntax")
+        expect(hints).to_have_count(2)  # (its format and its detail's)
+        for at in range(2):
+            expect(hints.nth(at).locator("code")).to_contain_text(["{cpu.load}", "{.cpu}"])
+
+
 def test_the_themes_settings_keep_to_the_theme_and_lead_to_look(app_url, isolated_home):  # noqa: F811
     """With nothing selected the inspector showed a 48 × 48 grid of numbers to a newcomer, and
     its fine-tuning had Look's grid background a second time. The colour world

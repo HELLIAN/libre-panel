@@ -3600,6 +3600,15 @@ def test_a_list_modules_settings(page):
     page.wait_for_function(
         f"window.libre.doc.widgetById({first!r}).items === 'cpu.load = CPU\\nfan.*'"
     )
+    # its tiles in a format of its own (issue 54), which may name other readings and those
+    # beside each entry's; empty, the module's own
+    field = page.locator(".inspector .field", has_text="Python's format syntax")
+    expect(field.locator("input")).to_have_attribute("placeholder", "auto")
+    expect(field.locator(".field-hint code")).to_contain_text(["{cpu.load}", "{.cpu}"])
+    field.locator("input").fill("{value} · {.cpu:.0f} %")
+    page.wait_for_function(
+        f"window.libre.doc.widgetById({first!r}).format === '{{value}} · {{.cpu:.0f}} %'"
+    )
 
 
 def test_an_instruments_own_readings(page):
