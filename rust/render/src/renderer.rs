@@ -3089,21 +3089,29 @@ mod named_tests {
                 ("cpu.load", Value::Float(load), "%"),
             ])
         };
+        // (the pieces, where this system's FreeType is at hand to draw them: the crates' tests on
+        // Windows have none, and draw no text; the comparisons through lp-check draw them there)
+        let drawn = lp_text::freetype_version().is_ok();
         r.render(at(12.4, 5.0), 1000.0).expect("a frame");
         assert_eq!(r.text_of(&vm), "web · running · 12 %");
-        let (text, title) = (piece(&r, "vm"), piece(&r, "title"));
+        let pieces = drawn.then(|| (piece(&r, "vm"), piece(&r, "title")));
         // a reading it does not name, and one it names to the same text: nothing drawn anew,
         // nothing of the frame changed
         r.render(at(12.3, 80.0), 1001.0).expect("a frame");
-        assert!(Rc::ptr_eq(&text, &piece(&r, "vm")));
-        assert!(Rc::ptr_eq(&title, &piece(&r, "title")));
-        assert_eq!(r.changed.as_deref().map(<[_]>::len), Some(0));
+        assert_eq!(r.text_of(&vm), "web · running · 12 %");
+        if let Some((text, title)) = &pieces {
+            assert!(Rc::ptr_eq(text, &piece(&r, "vm")));
+            assert!(Rc::ptr_eq(title, &piece(&r, "title")));
+            assert_eq!(r.changed.as_deref().map(<[_]>::len), Some(0));
+        }
         // its text changed: drawn anew, there alone
         r.render(at(13.0, 80.0), 1002.0).expect("a frame");
         assert_eq!(r.text_of(&vm), "web · running · 13 %");
-        assert!(!Rc::ptr_eq(&text, &piece(&r, "vm")));
-        assert!(Rc::ptr_eq(&title, &piece(&r, "title")));
-        assert!(r.changed.as_deref().is_some_and(|areas| !areas.is_empty()));
+        if let Some((text, title)) = &pieces {
+            assert!(!Rc::ptr_eq(text, &piece(&r, "vm")));
+            assert!(Rc::ptr_eq(title, &piece(&r, "title")));
+            assert!(r.changed.as_deref().is_some_and(|areas| !areas.is_empty()));
+        }
         // what it reads, for the sources that read on demand
         let reads = r.reads();
         assert!(["mqtt.vm.name", "mqtt.vm.state", "mqtt.vm.cpu"]
