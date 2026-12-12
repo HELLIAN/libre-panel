@@ -1039,8 +1039,11 @@ Agents others have written put what a machine does onto MQTT:
 [synology-mqtt-monitor](https://github.com/wwdaher/synology-mqtt-monitor) for a Synology NAS,
 by the author of the community theme *Triple monitor*, which shows two such machines beside
 this PC (it reads `mqtt.macos.<name>.system.*` and `mqtt.nas.<name>.system.*`: give `topics`
-`macos/#` and `nas/#`). They are not part of Libre Panel, and Libre Panel does not check
-them: read what one does before you run it.
+`macos/#` and `nas/#`), and his
+[Proxmox-mqtt-broker](https://github.com/wwdaher/Proxmox-mqtt-broker), which runs on a Proxmox
+host itself and sends what it and its machines do to the topics you give it (such as
+`proxmox/pve1/state`: give `topics` `proxmox/#`). They are not part of Libre Panel, and Libre
+Panel does not check them: read what one does before you run it.
 
 **Game frame rate** (`game.*`, Windows): Intel's
 [PresentMon](https://github.com/GameTechDev/PresentMon/releases) counts the

@@ -174,8 +174,8 @@ fn cooler_screen(model: &PanelModel) -> bool {
 
 /// own_turn: how far a model's pictures are turned clockwise before they go, where its glass
 /// sits turned on the chip: the TX360's a quarter (its owner saw them a quarter turn
-/// anticlockwise with the B360-GT VK's revision's model, issue 82 on GitHub). What `rotate`
-/// turns adds to it: the frames come turned so.
+/// anticlockwise with the B360-GT VK's revision's model, issue 82 on GitHub; with this turn,
+/// in 0.9.9, upright). What `rotate` turns adds to it: the frames come turned so.
 pub fn own_turn(model: &PanelModel) -> i64 {
     if model.id == TX360_ID {
         90

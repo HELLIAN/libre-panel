@@ -3,6 +3,9 @@
 ## Unreleased
 
 **Changed**
+- **The JONSBO TX360's picture stands upright on its panel** with 0.9.9's model and
+  `rotate = 0`, its owner found (Windows 11, beside a DS916, #82): the turn its model gives
+  each picture was the right way round.
 - **The names beside a module's readings are one size.** Where one name in a column did not
   fit at the size of the others, it was made smaller alone: *Cost this month* in Power use
   stood far smaller than *Today* above it, the Agents' *5 hours* smaller than *7 days*. The

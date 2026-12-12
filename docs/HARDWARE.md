@@ -224,7 +224,8 @@ as it goes; `rotate` turns it on top of that. The brightness goes into the pixel
 turns its screen off: dimmed to 0 it is black. On Windows both of its USB interfaces need the
 WinUSB driver, set once with Zadig as for the DS339 (interface 3, the video, and interface 0);
 on Linux, `libre-panel system-setup --linux` gives your user access to it. **Supported**, on its
-owner's report: the same driver and start ran on it; its own quarter turn comes after 0.9.8.
+owner's reports: the same driver and start ran on it, and with 0.9.9 its picture stands upright
+with `rotate = 0` (Windows 11, beside a DS916).
 
 ## Hongtai / Jungle Leopard
 
