@@ -14,6 +14,18 @@
   of the Ring and Stat modules (a CPU's temperature and power, a drive's used and total), the
   System module's names and the Agents' windows; where all fit, nothing changes.
 
+**Fixed**
+- **A network drive that does not answer no longer stops the panel.** On Windows, with a
+  mapped drive whose server was gone and the `psutil` source on, the panel stood still for
+  10 to 16 seconds at a time, at the start and again about every half minute, with gaps in
+  the graphs: Windows waits for a drive's answer however long it takes, and the drives were
+  asked on the panel's own thread (#88). They are now asked on threads of their own, four at
+  most, and the panel shows what they said last: the other drives go on, and the one that
+  hangs keeps its last numbers until Windows gives up, then drops out, as a drive that is
+  gone does. It is not asked again before it answered. (So too a network share on Linux
+  whose server is gone.) Right after the start the drives come a second or two after the
+  panel's first picture.
+
 ## 0.9.9 — 2026-12-08
 
 One more panel: the JONSBO TX360's screen. The picture turns by quarters on every panel, and

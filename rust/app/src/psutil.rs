@@ -18,7 +18,8 @@ use lp_render::Reading;
 use lp_sensors::netlink;
 use lp_sensors::service::{wanted, Wanted};
 
-use crate::osinfo::{self, Entries};
+use crate::drives::Drives;
+use crate::osinfo::{self, Entries, Usage};
 use crate::sensors::{Readings, Source};
 use crate::system;
 
@@ -262,9 +263,11 @@ pub struct System {
     cores: Option<Vec<(f64, f64)>>,
     /// the bytes received and sent, read and written, and when
     rates: Option<(Instant, [f64; 4])>,
-    /// (mount point, name) of every drive, and when they were looked for
+    /// the drives, asked on threads of their own (drives.rs): (mount point, name) of every
+    /// one, made of their list as it was when it last changed (the count of its changes)
+    drives: Arc<Drives>,
     partitions: Vec<(String, String)>,
-    partitions_at: Option<Instant>,
+    listing: Option<u64>,
     ip: String,
     ip_at: Option<Instant>,
     link: Readings,
@@ -347,8 +350,9 @@ impl System {
             cpu: system::cpu_times(), // (the counters primed: the first reading is since now)
             cores: lp_sensors::load::core_times(),
             rates: None,
+            drives: Drives::system(),
             partitions: Vec::new(),
-            partitions_at: None,
+            listing: None,
             ip: String::new(),
             ip_at: None,
             link: Readings::new(),
@@ -460,17 +464,40 @@ impl System {
         }
     }
 
-    /// disk.<n>.name|load|used|free|total for every drive, the system's first.
-    fn drives(&mut self, out: &mut Readings) {
-        let old = self
-            .partitions_at
-            .is_none_or(|at| at.elapsed().as_secs_f64() > 30.0);
-        if old || self.partitions.is_empty() {
-            self.partitions = find_partitions(&osinfo::partitions(), &self.disk_path);
-            self.partitions_at = Some(Instant::now());
+    /// How full the system's disk and every drive are, by path, as they said last; they are
+    /// asked again on threads of their own (drives.rs): nothing here waits for a drive, and
+    /// one that hangs (a network drive whose server is gone) keeps what it said last.
+    fn ask_drives(&mut self) -> IndexMap<String, Usage> {
+        if let Some((changes, found)) = self.drives.partitions(self.listing) {
+            self.partitions = find_partitions(&found, &self.disk_path);
+            self.listing = Some(changes);
         }
+        let mut paths = vec![self.disk_path.clone()];
+        paths.extend(self.partitions.iter().map(|(mount, _)| mount.clone()));
+        let said = self.drives.ask(&paths, self.partitions.is_empty());
+        (paths.into_iter().zip(said))
+            .filter_map(|(path, usage)| Some((path, usage?)))
+            .collect()
+    }
+
+    /// Whether the drives are still being asked (wait_ready); those the list found since
+    /// they were asked are asked in their turn.
+    fn drives_waiting(&mut self) -> bool {
+        if !self.drives.settled() {
+            return true;
+        }
+        if self.listing == Some(self.drives.changes()) {
+            return false;
+        }
+        self.ask_drives();
+        true
+    }
+
+    /// disk.<n>.name|load|used|free|total for every drive, the system's first, of what they
+    /// said last (`said`): one that said nothing yet, or failed, is left out.
+    fn drives(&self, out: &mut Readings, said: &IndexMap<String, Usage>) {
         for (n, (mount, name)) in self.partitions.iter().enumerate() {
-            let Some(usage) = osinfo::usage(mount) else {
+            let Some(usage) = said.get(mount) else {
                 continue;
             };
             let key = |what: &str| format!("disk.{}.{what}", n + 1);
@@ -715,17 +742,22 @@ impl Source for System {
     }
 
     /// The threads that read the programs and the ping get the time of their first round
-    /// (a host that does not answer takes its two seconds).
+    /// (a host that does not answer takes its two seconds), those that ask the drives the
+    /// time of their first answers.
     fn wait_ready(&mut self, seconds: f64) {
         let end = Instant::now() + Duration::from_secs_f64(seconds);
         let waiting = |runs: &AtomicBool, held: &Mutex<Readings>| {
             runs.load(Ordering::SeqCst) && held.lock().is_ok_and(|held| held.is_empty())
         };
-        let shared = &self.background;
-        while Instant::now() < end
-            && (waiting(&shared.proc_runs, &shared.proc)
-                || waiting(&shared.ping_runs, &shared.ping))
-        {
+        while Instant::now() < end {
+            let drives = self.drives_waiting();
+            let shared = &self.background;
+            if !drives
+                && !waiting(&shared.proc_runs, &shared.proc)
+                && !waiting(&shared.ping_runs, &shared.ping)
+            {
+                break;
+            }
             std::thread::sleep(Duration::from_millis(20));
         }
     }
@@ -767,7 +799,9 @@ impl Source for System {
             osinfo::swap_percent().unwrap_or(0.0)
         };
         put(out, "swap.load", swap, "%", "Swap usage");
-        if let Some(usage) = osinfo::usage(&self.disk_path) {
+        // (the drives are asked on threads of their own: what they said last)
+        let said = self.ask_drives();
+        if let Some(usage) = said.get(&self.disk_path) {
             put(out, "disk.load", usage.percent, "%", "Disk usage");
             put(out, "disk.used", usage.used / GIB, "GiB", "Disk used");
             put(out, "disk.total", usage.total / GIB, "GiB", "Disk total");
@@ -778,7 +812,7 @@ impl Source for System {
             System::fans(out, &osinfo::fans());
         }
         self.cores(out);
-        self.drives(out);
+        self.drives(out, &said);
         self.network(out, net);
         if self.wants("proc.") {
             let mut seen = IndexMap::new();
@@ -817,5 +851,195 @@ impl Source for System {
 impl Drop for System {
     fn drop(&mut self) {
         self.background.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::drives::fake::{Fake, HANG_S};
+    use crate::sensors::Hub;
+
+    /// the longest a snapshot may take (a busy computer's), far less than a drive that hangs
+    const SNAPSHOT_MOST: Duration = Duration::from_secs(2);
+
+    /// The panel's hub with the psutil source on drives of the test's own, "/" the system's.
+    fn hub_of(fake: &Arc<Fake>) -> (Hub, Arc<Drives>) {
+        let mut source = System::new(None, Wanted::default());
+        source.disk_path = "/".into();
+        source.drives = Drives::new(fake.clone());
+        let drives = Arc::clone(&source.drives);
+        (Hub::new(vec![Box::new(source)]), drives)
+    }
+
+    /// A snapshot of the hub as the panel takes it, which never waits for a drive.
+    fn snapshot(hub: &mut Hub) -> Readings {
+        let start = Instant::now();
+        let readings = hub
+            .snapshot(lp_render::Moment::date(1970, 1, 1), false)
+            .readings;
+        let took = start.elapsed();
+        assert!(took < SNAPSHOT_MOST, "a snapshot took {took:?}");
+        readings
+    }
+
+    /// Snapshots as the panel takes them, until `done` with the last (seconds at most).
+    fn snapshots_until(hub: &mut Hub, mut done: impl FnMut(&Readings) -> bool) -> Readings {
+        let end = Instant::now() + Duration::from_secs_f64(HANG_S / 2.0);
+        loop {
+            let readings = snapshot(hub);
+            if done(&readings) {
+                return readings;
+            }
+            assert!(
+                Instant::now() < end,
+                "not done in time: {:?}",
+                readings.keys()
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn number(readings: &Readings, key: &str) -> Option<f64> {
+        match readings.get(key).map(|reading| &reading.value) {
+            Some(Value::Float(f)) => Some(*f),
+            _ => None,
+        }
+    }
+
+    fn text<'a>(readings: &'a Readings, key: &str) -> Option<&'a str> {
+        match readings.get(key).map(|reading| &reading.value) {
+            Some(Value::Str(text)) => Some(text),
+            _ => None,
+        }
+    }
+
+    /// The drives' names in the readings, disk.1 on.
+    fn names(readings: &Readings) -> Vec<&str> {
+        (1..=8)
+            .filter_map(|n| text(readings, &format!("disk.{n}.name")))
+            .collect()
+    }
+
+    #[test]
+    fn a_drive_that_hangs_holds_up_no_snapshot_and_no_other_drive() {
+        // #88: a network drive whose server was gone took 13 seconds to tell of itself, then
+        // failed (error 64); the panel stood still all that time
+        let fake = Arc::new(Fake::with(&["/", "/data", "/net"]));
+        fake.hang("/net");
+        let (mut hub, _) = hub_of(&fake);
+        let first = snapshot(&mut hub);
+        assert!(!first.contains_key("disk.load") && names(&first).is_empty());
+        // the others' numbers come, and move on with every answer, while /net hangs
+        let mut used = Vec::new();
+        snapshots_until(&mut hub, |readings| {
+            if let Some(n) = number(readings, "disk.2.used") {
+                if used.last() != Some(&n) {
+                    used.push(n);
+                }
+            }
+            used.len() >= 3
+        });
+        let now = snapshot(&mut hub);
+        assert_eq!(names(&now), ["/", "/data"]);
+        assert!(number(&now, "disk.load").is_some() && number(&now, "disk.1.load").is_some());
+        assert_eq!((fake.calls("volume", "/net"), fake.waiting()), (1, 1));
+        // it fails: never shown, never asked how full it is
+        fake.let_go("/net", true);
+        snapshots_until(&mut hub, |_| fake.waiting() == 0);
+        for _ in 0..10 {
+            assert_eq!(names(&snapshot(&mut hub)), ["/", "/data"]);
+        }
+        assert_eq!(fake.calls("usage", "/net"), 0);
+    }
+
+    #[test]
+    fn a_drive_that_hangs_keeps_its_last_numbers_and_drops_out_when_it_fails() {
+        let fake = Arc::new(Fake::with(&["/", "/net"]));
+        let (mut hub, drives) = hub_of(&fake);
+        snapshots_until(&mut hub, |readings| readings.contains_key("disk.2.used"));
+        fake.hang("/net");
+        let asked = fake.calls("usage", "/net");
+        snapshots_until(&mut hub, |_| fake.waiting() == 1);
+        // while it hangs: what it said last, and it is not asked again; the system's disk
+        // goes on
+        let last = number(&snapshot(&mut hub), "disk.2.used");
+        drives.list_again();
+        let mut system = Vec::new();
+        snapshots_until(&mut hub, |readings| {
+            assert_eq!(names(readings), ["/", "/net"]);
+            assert_eq!(number(readings, "disk.2.used"), last);
+            let used = number(readings, "disk.1.used");
+            if system.last() != Some(&used) {
+                system.push(used);
+            }
+            system.len() > 3 && fake.calls("volume", "/") == 2
+        });
+        assert_eq!(fake.calls("usage", "/net"), asked + 1);
+        assert_eq!(fake.calls("volume", "/net"), 1);
+        // it fails: it drops out, as a drive that is gone, and is not asked how full it is
+        // again
+        fake.let_go("/net", true);
+        let gone = snapshots_until(&mut hub, |readings| {
+            fake.calls("volume", "/net") == 2 && names(readings) == ["/"]
+        });
+        assert!(!gone.keys().any(|key| key.starts_with("disk.2.")));
+        for _ in 0..10 {
+            assert_eq!(names(&snapshot(&mut hub)), ["/"]);
+        }
+        assert_eq!(fake.calls("usage", "/net"), asked + 1);
+    }
+
+    #[test]
+    fn this_computer_s_drives_are_read_as_before() {
+        // what the source read itself at every snapshot before #88: the same keys and names,
+        // once the drives answered
+        let mut source = System::new(None, Wanted::default());
+        let mut out = Readings::new();
+        source.read(&mut out);
+        source.wait_ready(10.0);
+        let mut out = Readings::new();
+        source.read(&mut out);
+        let listed: Vec<osinfo::Partition> = (osinfo::listed().iter())
+            .filter_map(osinfo::volume)
+            .collect();
+        let mut keys = Vec::new();
+        let mut expected: Vec<(String, String)> = Vec::new();
+        if let Some(usage) = osinfo::usage(&source.disk_path) {
+            keys.extend(["disk.load", "disk.used", "disk.total"].map(String::from));
+            expected.push(("disk.total".into(), format!("{:.3}", usage.total / GIB)));
+        }
+        for (n, (mount, name)) in find_partitions(&listed, &source.disk_path)
+            .iter()
+            .enumerate()
+        {
+            let Some(usage) = osinfo::usage(mount) else {
+                continue;
+            };
+            for what in ["name", "load", "used", "free", "total"] {
+                keys.push(format!("disk.{}.{what}", n + 1));
+            }
+            expected.push((format!("disk.{}.name", n + 1), name.clone()));
+            expected.push((
+                format!("disk.{}.total", n + 1),
+                format!("{:.3}", usage.total / GIB),
+            ));
+        }
+        let mut ours: Vec<String> = (out.keys())
+            .filter(|key| {
+                key.starts_with("disk.") && !["disk.read", "disk.write"].contains(&key.as_str())
+            })
+            .cloned()
+            .collect();
+        ours.sort();
+        keys.sort();
+        assert_eq!(ours, keys);
+        for (key, value) in expected {
+            let said = match &out[&key].value {
+                Value::Float(f) => format!("{f:.3}"),
+                other => other.str(),
+            };
+            assert_eq!(said, value, "{key}");
+        }
     }
 }

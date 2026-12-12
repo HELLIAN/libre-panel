@@ -3,7 +3,7 @@
 //! fans (Linux), the battery, and its programs with their processor time and memory.
 
 /// A mounted drive (psutil's sdiskpart).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Partition {
     pub device: String,
     pub mountpoint: String,
@@ -106,7 +106,8 @@ mod imp {
     }
 
     /// disk_partitions(all=False): the mounted drives whose file system is one of a device.
-    pub fn partitions() -> Vec<Partition> {
+    /// The mounts' table tells all there is of them: no drive is asked (see volume).
+    pub fn listed() -> Vec<Partition> {
         let mut fstypes = BTreeSet::new();
         for line in cat(Path::new("/proc/filesystems"))
             .unwrap_or_default()
@@ -152,6 +153,11 @@ mod imp {
             });
         }
         found
+    }
+
+    /// A listed drive as it tells of itself: the mounts' table told it all.
+    pub fn volume(listed: &Partition) -> Option<Partition> {
+        Some(listed.clone())
     }
 
     /// disk_usage(path).
@@ -459,80 +465,95 @@ mod imp {
         text.encode_utf16().chain(std::iter::once(0)).collect()
     }
 
-    /// disk_partitions(all=False): the drives with a letter that have a file system.
-    pub fn partitions() -> Vec<Partition> {
+    /// The drives with a letter, as Windows lists them: none of them is asked (see volume).
+    pub fn listed() -> Vec<Partition> {
+        let mut letters = [0u16; 512];
+        // SAFETY: the drives' names are written into a buffer of the size given.
+        let length =
+            unsafe { GetLogicalDriveStringsW(letters.len() as u32 - 1, letters.as_mut_ptr()) };
+        let length = (length as usize).min(letters.len());
+        let mut found = Vec::new();
+        for drive in letters[..length].split(|unit| *unit == 0) {
+            if drive.is_empty() {
+                continue;
+            }
+            let name = String::from_utf16_lossy(drive);
+            found.push(Partition {
+                device: name.clone(),
+                mountpoint: name,
+                fstype: String::new(),
+                opts: String::new(),
+            });
+        }
+        found
+    }
+
+    /// A listed drive as it tells of itself (disk_partitions(all=False) asks each one): its
+    /// kind, its file system and whether it is read-only, the file system empty where it did
+    /// not answer; none where there is no drive to show. Windows waits for the drive however
+    /// long it takes (a network drive whose server is gone took 13 seconds to fail, #88):
+    /// drives.rs asks on threads of its own, never the panel's.
+    pub fn volume(listed: &Partition) -> Option<Partition> {
         const REMOVABLE: u32 = 2;
         const FIXED: u32 = 3;
         const REMOTE: u32 = 4;
         const CDROM: u32 = 5;
         const RAMDISK: u32 = 6;
         const FILE_READ_ONLY_VOLUME: u32 = 0x0008_0000;
-        let mut letters = [0u16; 512];
-        // SAFETY: the drives' names are written into a buffer of the size given.
-        let length =
-            unsafe { GetLogicalDriveStringsW(letters.len() as u32 - 1, letters.as_mut_ptr()) };
-        let mut found = Vec::new();
-        for drive in letters[..length as usize].split(|unit| *unit == 0) {
-            if drive.is_empty() {
-                continue;
-            }
-            let name = String::from_utf16_lossy(drive);
-            let root = wide(&name);
-            // SAFETY: the root is NUL-ended; the names are written into buffers of the sizes
-            // given.
-            let (kind, fstype, flags) = unsafe {
-                let kind = GetDriveTypeW(root.as_ptr());
-                let mut fstype = [0u16; 261];
-                let mut flags = 0u32;
-                let known = GetVolumeInformationW(
-                    root.as_ptr(),
-                    std::ptr::null_mut(),
-                    0,
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    &mut flags,
-                    fstype.as_mut_ptr(),
-                    fstype.len() as u32,
-                ) != 0;
-                let end = fstype.iter().position(|unit| *unit == 0).unwrap_or(0);
-                let fstype = if known {
-                    String::from_utf16_lossy(&fstype[..end])
-                } else {
-                    String::new()
-                };
-                (kind, fstype, if known { flags } else { 0 })
-            };
-            let what = match kind {
-                REMOVABLE => "removable",
-                FIXED => "fixed",
-                REMOTE => "remote",
-                CDROM => "cdrom",
-                RAMDISK => "ramdisk",
-                _ => continue, // (unknown, or no drive there)
-            };
-            let access = if fstype.is_empty() {
-                ""
-            } else if flags & FILE_READ_ONLY_VOLUME != 0 {
-                "ro"
+        let root = wide(&listed.mountpoint);
+        // SAFETY: the root is NUL-ended; the names are written into buffers of the sizes
+        // given.
+        let (kind, fstype, flags) = unsafe {
+            let kind = GetDriveTypeW(root.as_ptr());
+            let mut fstype = [0u16; 261];
+            let mut flags = 0u32;
+            let known = GetVolumeInformationW(
+                root.as_ptr(),
+                std::ptr::null_mut(),
+                0,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                &mut flags,
+                fstype.as_mut_ptr(),
+                fstype.len() as u32,
+            ) != 0;
+            let end = fstype.iter().position(|unit| *unit == 0).unwrap_or(0);
+            let fstype = if known {
+                String::from_utf16_lossy(&fstype[..end])
             } else {
-                "rw"
+                String::new()
             };
-            let opts = if access.is_empty() {
-                what.to_string()
-            } else {
-                format!("{access},{what}")
-            };
-            found.push(Partition {
-                device: name.clone(),
-                mountpoint: name,
-                fstype,
-                opts,
-            });
-        }
-        found
+            (kind, fstype, if known { flags } else { 0 })
+        };
+        let what = match kind {
+            REMOVABLE => "removable",
+            FIXED => "fixed",
+            REMOTE => "remote",
+            CDROM => "cdrom",
+            RAMDISK => "ramdisk",
+            _ => return None, // (unknown, or no drive there)
+        };
+        let access = if fstype.is_empty() {
+            ""
+        } else if flags & FILE_READ_ONLY_VOLUME != 0 {
+            "ro"
+        } else {
+            "rw"
+        };
+        let opts = if access.is_empty() {
+            what.to_string()
+        } else {
+            format!("{access},{what}")
+        };
+        Some(Partition {
+            device: listed.device.clone(),
+            mountpoint: listed.mountpoint.clone(),
+            fstype,
+            opts,
+        })
     }
 
-    /// disk_usage(path).
+    /// disk_usage(path). It too waits for the drive however long it takes (see volume).
     pub fn usage(path: &str) -> Option<Usage> {
         let (mut for_caller, mut total, mut free) = (0u64, 0u64, 0u64);
         // SAFETY: three numbers of this frame are written.
@@ -729,8 +750,12 @@ mod imp {
 
     use super::{Battery, Entries, Partition, Process, Usage};
 
-    pub fn partitions() -> Vec<Partition> {
+    pub fn listed() -> Vec<Partition> {
         Vec::new()
+    }
+
+    pub fn volume(listed: &Partition) -> Option<Partition> {
+        Some(listed.clone())
     }
 
     pub fn usage(_path: &str) -> Option<Usage> {
