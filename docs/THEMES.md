@@ -266,7 +266,7 @@ the font smaller, `ellipsis` cuts the text with "…" (for hardware names).
 | `calendar` | `w`, `h`, `font`, `font_size`, `color`, `color2`, `muted`, `first_day` | the month as a grid of days, today marked in `color2`; weekday names in `muted` and the language; `first_day` `monday` or `sunday` |
 | `list` | `w`, `h`, `items`, `style`, `columns`, `max_items`, `sort`, `format`, `detail`, `detail_format`, `min`, `max`, `scale`, `levels`, `smooth`, `hide_unused`, `font`, `font_size`, `label_font`, `uppercase`, `color`, `muted`, `color2`, `background`, `empty`, `color_rules` | readings found by name or pattern, as many as fit, see [Lists](#lists) |
 | `rect` | `w`, `h`, `color`, `color2`, `gradient`, `radius`, `outline`, `outline_width`, `backdrop_blur` | cards, frames, separators; `backdrop_blur` gives frosted glass |
-| `module` | `module`, `col`, `row`, `cols`, `rows`, `source`, `sensor`, `format`, `min`, `max`, `title`, `text`, `color`, `fallback`, `card`, `forecast`, `step`, `items`, `fans`, `fan_items`, `sort`, `threads`, `total`, `history`, `top`, `timezone`, `target`, `seconds`, `speed`, `moving`, `hold`, `change`, `slide`, `order`, `turn`, `transition`, `time`, `agent` | a building block on the grid, see [Modules](#modules) and [Cards](#cards): `fans` and `fan_items` the fans of `temps`, `timezone` the place of `analog`, `target` the day of `countdown` and the host of `ping`, `seconds` and `speed` how long each picture of `image` stays and how fast its videos play, `agent` which agent `ai` shows |
+| `module` | `module`, `col`, `row`, `cols`, `rows`, `source`, `sensor`, `format`, `min`, `max`, `title`, `text`, `color`, `fallback`, `card`, `forecast`, `step`, `items`, `fans`, `fan_items`, `sort`, `threads`, `total`, `history`, `top`, `timezone`, `first_day`, `target`, `seconds`, `speed`, `moving`, `hold`, `change`, `slide`, `order`, `turn`, `transition`, `time`, `agent` | a building block on the grid, see [Modules](#modules) and [Cards](#cards): `fans` and `fan_items` the fans of `temps`, `timezone` the place of `analog`, `first_day` the day a week of `date` begins on, `target` the day of `countdown` and the host of `ping`, `seconds` and `speed` how long each picture of `image` stays and how fast its videos play, `agent` which agent `ai` shows |
 
 `scale` is `linear`, `sqrt` or `log`: the latter two keep small values visible
 on huge ranges such as network rates.
@@ -605,7 +605,7 @@ processor's name, temperature and power; 3×1 or 2×2 a history graph.
 | `module` | shows | `source` |
 |---|---|---|
 | `clock` | time, seconds when wide, date; hours over minutes when tall | |
-| `date` | a calendar sheet: day, weekday, month; the month's days beside or under it when large | |
+| `date` | a calendar sheet: day, weekday, month; the month's days beside or under it when large | `first_day`: the day the month's weeks begin on, `monday` (the default) or `sunday` (in Design: *First day of the week*) |
 | `weather` | symbol, temperature, sky; feels-like, humidity and wind; a forecast when there is room: as columns when long (3 × 1) or big, as rows when tall; days and hours together on a big wide one (4 × 2); a calendar while the weather is off | `fallback` (`none`: it says that no weather is set up instead of showing the date, for a screen beside one with the date) |
 | `outlook` | the next days, today first, at most a week: each with its name, a symbol that moves, the high and the low and the chance of rain; side by side when long, one under the other when tall or big; while the weather is off, a line that says where it is set. Lit by itself, as the cards | |
 | `ring` | a ring with the load; details, the hardware's name and a history graph as it grows | `cpu`, `gpu`, `mem`, `disk`, or `sensor`: a reading of your own, see below |
@@ -677,7 +677,7 @@ processor's name, temperature and power; 3×1 or 2×2 a history graph.
   [list](#lists), with the readings beside each entry's (`{.cpu}`); empty: the
   module's own (`{value:.0f}°C`, `{value:.0f}%`, `auto`). The fans of `temps`
   keep theirs. For a module of a `sensor` its number's, see `source` above.
-- `timezone` (analog), `target` (countdown), `seconds` (image): see the table.
+- `timezone` (analog), `first_day` (date), `target` (countdown), `seconds` (image): see the table.
 - `time` (playback, music): the time at the right of the progress, `total` (the track's
   length, `3:47`; the default) or `remaining` (what is left, `-2:24`).
 - Labels follow the language: "Temp" reads "Temp." in German.

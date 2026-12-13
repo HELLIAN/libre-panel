@@ -564,6 +564,7 @@ pub static WIDGETS: &[(&str, &[Field])] = &[
         f("top", "number", Given::Int(175)),
         f("sort", "enum:cpu|memory", Given::Str("cpu")),
         f("timezone", "string", Given::Str("")),
+        f("first_day", "enum:monday|sunday", Given::Str("monday")),
         f("target", "string", Given::Str("")),
         f("seconds", "int", Given::Int(10)),
         f("speed", "number", Given::Float(1.0)),

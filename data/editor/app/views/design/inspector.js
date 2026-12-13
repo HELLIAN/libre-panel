@@ -699,6 +699,12 @@ function ModuleInspector({ widget }) {
                 <//>`
               : null}`
           : null}
+        ${widget.module === "date"
+          ? html`<${Field} label=${t("First day of the week")} hint=${t("of the month's days, which the module shows when it is large enough")}>
+              <${Segmented} label=${t("First day of the week")} value=${widget.first_day || "monday"} onChange=${change("first_day")}
+                options=${["monday", "sunday"].map((value) => ({ value, label: enumLabel(value) }))} />
+            <//>`
+          : null}
         ${widget.module === "analog"
           ? html`<${Field} label=${t("Time zone")} hint=${t('e.g. "Asia/Tokyo" or "America/New_York"')}>
               <${TextField} label=${t("Time zone")} value=${widget.timezone} placeholder=${t("this computer's")} onChange=${change("timezone")} />

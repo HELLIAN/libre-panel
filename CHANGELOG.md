@@ -54,6 +54,12 @@
   `libre-panel devices`, which opens no port, names it by its ids as before. The other
   Hongtai screens get what they got before, byte for byte. Not yet seen on that panel with
   Libre Panel: its owner is asked to try it and say how it goes in #89.
+- **The Calendar module's week can begin on Sunday** (#86). Design let you set the first day
+  of the week on the month inside the module, and nothing changed: the module lays its month
+  out anew from its own options, which had none for it. It has one now, `first_day`
+  (`monday`, the default, or `sunday`), in Design as *First day of the week*; a module that
+  leaves it draws its month as before. The month itself shows where the module is large
+  enough (2 × 2 or more, or long or tall), as before.
 
 ## 0.9.9 — 2026-12-08
 

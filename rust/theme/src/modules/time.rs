@@ -193,9 +193,9 @@ pub fn date_layout(b: &mut Build) -> Result<()> {
     }
 }
 
-/// _month: the month's days.
+/// _month: the month's days, the week from the module's `first_day`.
 pub fn month(b: &mut Build, x: f64, y: f64, w: f64, h: f64) -> Result<()> {
-    let fields: Fields = vec![
+    let mut fields: Fields = vec![
         ("x", round(x).into()),
         ("y", round(y).into()),
         ("w", round(w).into()),
@@ -212,6 +212,11 @@ pub fn month(b: &mut Build, x: f64, y: f64, w: f64, h: f64) -> Result<()> {
         ("color2", b.tint("accent").into()),
         ("muted", b.c("text3").into()),
     ];
+    // (Monday is the calendar's own: a module that leaves it gives the calendar none, so its
+    // parts stay as they were)
+    if b.ms("first_day") == "sunday" {
+        fields.push(("first_day", "sunday".into()));
+    }
     b.add("calendar", "calendar", fields)?;
     Ok(())
 }

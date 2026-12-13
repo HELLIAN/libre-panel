@@ -135,6 +135,35 @@ def test_a_block_is_added_with_a_click_and_taken_back_from_the_message(app_url):
         expect(page.locator(".toast", has_text="Removed “Clock”")).to_have_count(0)
 
 
+def test_the_calendar_s_week_begins_on_the_day_chosen_and_is_saved(app_url, isolated_home):  # noqa: F811
+    """Issue 86: the first day of the week set to Sunday on the month inside the Calendar module
+    changed nothing, saved or not: the module lays its month out anew from its own options,
+    which had none for it. The module has the choice now, says where it shows, and the theme
+    keeps it; another kind of module has none."""
+    choose_theme(isolated_home, "lumen")
+    with browser_page(app_url) as page:
+        page.locator('.tile[data-item="module:date"]').click()
+        added = js(page, "window.libre.doc.single().id")
+        inspector = page.locator(".inspector")
+        week = inspector.get_by_role("radiogroup", name="First day of the week")
+        expect(week.get_by_role("radio", name="Monday")).to_be_checked()
+        expect(inspector.locator(".field-hint", has_text="when it is large enough")).to_have_count(
+            1
+        )
+        week.get_by_role("radio", name="Sunday").click()
+        assert widget(page, added)["first_day"] == "sunday"
+        expect(week.get_by_role("radio", name="Sunday")).to_be_checked()
+        page.keyboard.press("Control+s")  # a built-in theme: asks for a new name
+        dialog = page.locator(".dialog")
+        dialog.locator("input").fill("my-week")
+        dialog.locator("button[type='submit']").click()
+        page.wait_for_function("!window.libre.store.get().dirty")
+        saved = saved_theme(isolated_home / "themes" / "my-week")
+        assert next(w for w in saved.widgets if w["id"] == added)["first_day"] == "sunday"
+        inspector.get_by_role("combobox", name="Module").select_option("clock")
+        expect(inspector.get_by_role("radiogroup", name="First day of the week")).to_have_count(0)
+
+
 def test_a_format_field_says_what_it_takes_and_links_every_format(app_url, isolated_home):  # noqa: F811
     """A reading's format (issue 54: "is this Python's format syntax?"): the field says so,
     what its parts mean in words, and leads to the list of every format; the list opens apart,

@@ -1233,6 +1233,10 @@
     "string",
     ""
    ],
+   "first_day": [
+    "enum:monday|sunday",
+    "monday"
+   ],
    "target": [
     "string",
     ""

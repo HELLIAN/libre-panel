@@ -1699,14 +1699,28 @@ impl Renderer {
                 let w = Rc::clone(w);
                 let now = self.now();
                 let today = now.midnight();
-                let content = Value::List(vec![
+                // (kept while all it is drawn from stays the same: the day, the language and
+                // each field calendar_piece reads, so that no edit shows the month as it was)
+                let mut content = vec![
                     Value::int(today.toordinal()),
-                    widget::text(&w, "color").into(),
-                    widget::text(&w, "color2").into(),
-                    widget::text(&w, "muted").into(),
                     lp_i18n::language().code().into(),
-                ]);
-                self.cached(&w, content, |r| r.calendar_piece(&w, &today))
+                ];
+                content.extend(
+                    [
+                        "color",
+                        "color2",
+                        "muted",
+                        "first_day",
+                        "font",
+                        "font_size",
+                        "w",
+                        "h",
+                        "x",
+                        "y",
+                    ]
+                    .map(|key| w.get(key).cloned().unwrap_or(Value::None)),
+                );
+                self.cached(&w, Value::List(content), |r| r.calendar_piece(&w, &today))
             }
             "agent" => {
                 let w = Rc::clone(w);
@@ -3164,5 +3178,105 @@ mod named_tests {
             .reads()
             .iter()
             .any(|key| key.contains("value") || key == "1.5"));
+    }
+}
+
+#[cfg(test)]
+mod calendar_tests {
+    use super::*;
+
+    /// A renderer of one month of 140 x 120 (cells 20 px wide), today's dot in pure red, the
+    /// week from `first_day`.
+    fn renderer(first_day: &str) -> Renderer {
+        let fonts_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/fonts");
+        let env = Env { fonts_dir };
+        let data = lp_py::json::loads(&format!(
+            r##"{{"format": "libre-panel-theme/1", "name": "t", "display": {{"width": 200,
+                "height": 160}}, "widgets": [{{"type": "calendar", "id": "month", "w": 140,
+                "h": 120, "font_size": 12, "color": "#ffffff", "color2": "#ff0000",
+                "muted": "#8a97a8", "first_day": "{first_day}"}}]}}"##
+        ))
+        .expect("a theme's data");
+        let theme = lp_theme::parse_theme(&data, None, &env).expect("a theme");
+        Renderer::new(theme, &env, Options::default()).expect("a renderer")
+    }
+
+    /// The frame's time on `day` of November 2026, whose 1st is a Sunday.
+    fn on(day: u32) -> Snapshot {
+        Snapshot {
+            now: Moment::date(2026, 11, day),
+            ..Snapshot::default()
+        }
+    }
+
+    /// The column of the month today's dot is in (the middle of its red pixels, 20 px a column).
+    fn dot_column(r: &Renderer) -> usize {
+        let piece = &r.cache["month"].1;
+        let layer = &piece.layer;
+        let (w, h) = layer.size();
+        let red = |x: usize, y: usize| {
+            let p = layer.pixel(x, y);
+            p[0] > 200 && p[1] < 60 && p[2] < 60 && p[3] > 200
+        };
+        let xs: Vec<usize> = (0..h)
+            .flat_map(|y| (0..w).map(move |x| (x, y)))
+            .filter(|&(x, y)| red(x, y))
+            .map(|(x, _)| x)
+            .collect();
+        assert!(!xs.is_empty(), "no dot");
+        (xs.iter().min().expect("a pixel") + xs.iter().max().expect("a pixel")) / 2 / 20
+    }
+
+    #[test]
+    fn a_month_whose_week_begins_on_sunday_has_its_sundays_first() {
+        // (the days' numbers are drawn where this system's FreeType is at hand: the crates'
+        // tests on Windows have none; the comparisons through lp-check draw them there)
+        if lp_text::freetype_version().is_err() {
+            return;
+        }
+        // the 1st of November 2026, a Sunday: the first column from Sunday, the last from Monday
+        let mut sunday = renderer("sunday");
+        sunday.render(on(1), 1000.0).expect("a frame");
+        assert_eq!(dot_column(&sunday), 0);
+        let mut monday = renderer("monday");
+        monday.render(on(1), 1000.0).expect("a frame");
+        assert_eq!(dot_column(&monday), 6);
+        // the 2nd, a Monday: the second column from Sunday, the first from Monday
+        sunday.render(on(2), 1001.0).expect("a frame");
+        assert_eq!(dot_column(&sunday), 1);
+        monday.render(on(2), 1001.0).expect("a frame");
+        assert_eq!(dot_column(&monday), 0);
+    }
+
+    #[test]
+    fn a_month_is_drawn_anew_when_its_week_size_or_font_changes() {
+        if lp_text::freetype_version().is_err() {
+            return;
+        }
+        let mut r = renderer("monday");
+        r.render(on(1), 1000.0).expect("a frame");
+        assert_eq!(dot_column(&r), 6);
+        let first = Rc::clone(&r.cache["month"].1);
+        // the same day and widget: the piece kept
+        r.render(on(1), 1001.0).expect("a frame");
+        assert!(Rc::ptr_eq(&first, &r.cache["month"].1));
+        // the same widget with another field (an edit): drawn anew, each time
+        for (key, value) in [
+            ("first_day", Value::from("sunday")),
+            ("w", Value::int(141)),
+            ("h", Value::int(121)),
+            ("font_size", Value::int(13)),
+            ("font", Value::from("builtin:Barlow-Bold")),
+            ("x", Value::int(5)),
+        ] {
+            let before = Rc::clone(&r.cache["month"].1);
+            let mut month = (*r.widgets[0]).clone();
+            month.insert(key.into(), value);
+            r.widgets = Rc::new(vec![Rc::new(month)]);
+            r.render(on(1), 1002.0).expect("a frame");
+            assert!(!Rc::ptr_eq(&before, &r.cache["month"].1), "{key}");
+        }
+        // the last change kept the week from Sunday: the 1st in the first column
+        assert_eq!(dot_column(&r), 0);
     }
 }

@@ -1623,6 +1623,56 @@ mod tests {
     }
 
     #[test]
+    fn a_calendar_s_week_begins_on_the_day_its_module_names() {
+        // (issue 86: the week from Sunday, chosen in Design, was lost: the module built its
+        // month without it) Monday, the calendar's own, gives its month none: its parts as
+        // they were
+        let fonts_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/fonts");
+        let env = Env { fonts_dir };
+        let theme = |first_day: &str| {
+            let own = match first_day {
+                "" => String::new(),
+                day => format!(r#", "first_day": "{day}""#),
+            };
+            let data = lp_py::json::loads(&format!(
+                r#"{{"format": "libre-panel-theme/1", "name": "t",
+                    "display": {{"width": 960, "height": 480}}, "grid": {{"columns": 4, "rows": 2}},
+                    "widgets": [{{"type": "module", "id": "d", "module": "date", "cols": 2,
+                                  "rows": 2{own}}}]}}"#
+            ))
+            .expect("a theme's data");
+            crate::model::parse_theme(&data, None, &env).expect("a theme")
+        };
+        let mut style = Dict::default();
+        for (k, given) in crate::tables::STYLE_DEFAULTS {
+            style.insert((*k).into(), given.value());
+        }
+        style.insert(FRAME_U.into(), Value::Float(240.0));
+        let month = |widgets: &[Dict], name: &str| -> Option<String> {
+            let found = widgets
+                .iter()
+                .find(|w| w.get("id") == Some(&Value::from(name)));
+            found.expect("a month").get("first_day").map(Value::str)
+        };
+        for (first_day, built, drawn) in [
+            ("sunday", Some("sunday"), "sunday"),
+            ("monday", None, "monday"),
+            ("", None, "monday"),
+        ] {
+            let theme = theme(first_day);
+            let colors = colors_of(&theme.palette).expect("its colours");
+            let parts = build_module(&theme.widgets[0], [0, 0, 480, 480], &colors, &style, &env)
+                .expect("its parts");
+            assert_eq!(month(&parts, "calendar").as_deref(), built, "{first_day:?}");
+            // (laid out on its grid, its parts read as the theme's widgets are: the calendar's
+            // own field filled in)
+            let expanded = expand(&theme, &env).expect("its widgets");
+            let drawn_as = month(&expanded.widgets, "d/calendar");
+            assert_eq!(drawn_as.as_deref(), Some(drawn), "{first_day:?}");
+        }
+    }
+
+    #[test]
     fn formats_that_count() {
         for (fmt, want) in [
             ("{value:.0f}%", true),

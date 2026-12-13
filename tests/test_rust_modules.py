@@ -343,6 +343,52 @@ def test_a_ring_of_one_s_own_reading_has_its_number_and_unit_in_the_middle(tmp_p
             assert ring_module["align"] == "center" and abs(ring_module["x"] - middle) <= 1
 
 
+@no_freetype
+def test_a_calendar_module_s_week_begins_on_the_day_it_names(tmp_path: Path) -> None:
+    """Issue 86: the first day of the week, set to Sunday on the month inside the Calendar
+    module, changed nothing: the module lays its month out anew from its own options, which
+    had none for it. Its `first_day` is the month's; Monday, the default, as before. Drawn on
+    the 1st of November 2026, a Sunday, today's dot is in the month's first column from Sunday
+    and in its last from Monday."""
+    red = "#ff0000"  # (the month's today in the module's colour: nothing else of it is red)
+    modules = [
+        {"id": "sun", "first_day": "sunday", "col": 0},
+        {"id": "mon", "first_day": "monday", "col": 2},
+        {"id": "own", "col": 4},  # (none said: Monday)
+    ]
+    theme = {
+        "format": THEME_FORMAT, "name": "Weeks",
+        "display": {"model": "custom", "orientation": "landscape", "width": 1440, "height": 480},
+        "grid": {"columns": 6, "rows": 2},
+        "widgets": [{"type": "module", "module": "date", "row": 0, "cols": 2, "rows": 2,
+                     "color": red, **m} for m in modules],
+    }  # fmt: skip
+    folder = tmp_path / "weeks"
+    folder.mkdir()
+    (folder / "theme.json").write_text(json.dumps(theme), encoding="utf-8")
+    case = {"op": "theme_expand", "fonts_dir": str(fonts.FONT_DIR), "locale": str(i18n.LOCALE_DIR)}
+    [laid] = run([{**case, "themes": [{"data": json.dumps(theme), "light": False,
+                                       "language": "en"}]}])  # fmt: skip
+    parts = {w["id"]: w for w in json.loads(laid["answers"][0]["widgets"])}
+    months = {m["id"]: parts[f"{m['id']}/calendar"] for m in modules}
+    assert {n: month["first_day"] for n, month in months.items()} == {
+        "sun": "sunday", "mon": "monday", "own": "monday",
+    }  # fmt: skip
+    snapshot = {"readings": {}, "now": [2026, 11, 1, 12, 0, 0, 0]}
+    frames = [{"folder": str(folder), "snapshot": snapshot, "bytes": True}]
+    [drawn] = run([{"op": "render_frame", "frames": frames, "fonts_dir": str(fonts.FONT_DIR),
+                    "language": "en", "locale": str(i18n.LOCALE_DIR)}])  # fmt: skip
+    [got] = drawn["frames"]
+    assert got["warnings"] == []
+    frame = picture(got["frame"])
+    columns = {}
+    for name, month in months.items():
+        box = (month["x"], month["y"], month["x"] + month["w"], month["y"] + month["h"])
+        dot = _ink(frame, box, red)
+        columns[name] = int(((dot[0] + dot[2]) / 2 - month["x"]) // (month["w"] / 7))
+    assert columns == {"sun": 0, "mon": 6, "own": 6}
+
+
 def test_the_cpu_cores_are_another_computer_s_where_the_module_names_them() -> None:
     """The CPU cores module of one's own readings (issue 54): its columns show the lines of
     `items` that name readings, as a list does, its `sensor` the whole processor's load beside

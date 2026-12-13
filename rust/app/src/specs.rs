@@ -163,6 +163,9 @@ pub fn specs(env: &Env, places: &Places, settings: &Path) -> Value {
         .collect();
     enum_labels.insert("theme".into(), Value::from("the theme's"));
     enum_labels.insert("own".into(), Value::from("the look's own"));
+    // (a calendar's first day, which English writes with a capital)
+    enum_labels.insert("monday".into(), Value::from("Monday"));
+    enum_labels.insert("sunday".into(), Value::from("Sunday"));
     let primary: Dict = tables::PRIMARY_FIELDS
         .iter()
         .map(|(kind, keys)| ((*kind).to_string(), strs(keys)))
