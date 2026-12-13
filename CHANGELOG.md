@@ -13,9 +13,10 @@
   263 readings of 600 numbers each, at 30 fps: 29.8 to 29.9 frames a second where it was 4.7
   to 5.1, a frame 2.6 to 2.8 ms where it was 200 to 217, Libre Panel 4.9 % of a core where
   it took 85 % and the plugin host 2.4 % where it took 13.5 %. Telling the plugin host a
-  frame between two samples takes 0.07 ms where it took 129 (and the host 0.02 ms to read it
-  where it took 25), a frame after a sample 1.2 to 1.4 ms where it took 133. Plugins see
-  the same readings, histories and time as before, the time in every frame. Reported in #87.
+  frame between two samples takes 0.07 to 0.12 ms where it took 129 (and the host 0.02 ms to
+  read it where it took 25), a frame after a sample 1.2 to 1.5 ms where it took 133.
+  Plugins see the same readings, histories and time as before, the time in every frame.
+  Reported in #87.
 
 **Changed**
 - **The JONSBO TX360's picture stands upright on its panel** with 0.9.9's model and

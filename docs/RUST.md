@@ -2709,11 +2709,12 @@ word of the app's language in one of its fonts, so a host that does not find the
       two samples nothing but the moment goes, and the host sets it on the snapshot it keeps,
       as the Python app's loop did. Measured with 263 readings of 600 numbers each
       (`frame_fields_cost` in plugins.rs, release build; the host's side timed on the same
-      bodies): a frame between two samples 0.07 ms and 190 bytes where it took 129 ms and
-      1.8 MB, the host 0.02 ms where it took 25; a frame after a sample 1.2 to 1.4 ms and
-      52 KB, the host 4.5 ms (it took 133 and 23). A moving plugin widget on such readings at
-      30 fps (virtual panel, `LP_PROFILE`): 29.8 to 29.9 frames a second where it was 4.7 to
-      5.1, the app 4.9 % of a core and the host 2.4 % where they took 85 % and 13.5 %
+      bodies): a frame between two samples 0.07 to 0.12 ms and 190 bytes where it took
+      129 ms and 1.8 MB, the host 0.02 ms where it took 25; a frame after a sample 1.2 to
+      1.5 ms and 52 KB, the host 4.5 ms (it took 133 and 23). A moving plugin widget on such
+      readings at 30 fps (virtual panel, `LP_PROFILE`): 29.8 to 29.9 frames a second where it
+      was 4.7 to 5.1, the app 4.9 % of a core and the host 2.4 % where they took 85 % and
+      13.5 %
 
 ### R11 packaging
 - [x] a folder to try on a Windows PC, built by CI (ci.yml's `try`, the artifact
