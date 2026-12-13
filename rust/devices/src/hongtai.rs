@@ -54,11 +54,21 @@
 //! to about 120 KB (that application sends it up to 121 951 bytes); 11 goes out on its own,
 //! between them, once a second. Its brightness goes into its pictures as the MAJESTY's does.
 //!
+//! A MAJESTY can come with the family's USB ids (issue #89: a 9.16" on 33c3:7788 that calls
+//! itself "D215-NOR-FL7707N-9.16inch-hor", firmware 3.1). Driven as the family, it was sent
+//! the end marker after each picture and stayed dark. A panel on the family's ids that calls
+//! itself as the MAJESTY does ("D215-" first, MAJESTY_NAME) is the MAJESTY from its answer to
+//! 06 on: set up, sent its pictures, kept, let go and left to rest as the MAJESTY, by its
+//! firmware as the MAJESTY is. What goes before that answer is the family's opening,
+//! FF D9 FF D9 00 00 00 00 in one write (the same bytes; the MAJESTY of issues #40 and #54 was
+//! opened so too). Its model is the MAJESTY 9.16" where none is chosen, and its port is listed
+//! so for the rest of the run (heard_majesty). Not yet seen on that panel with Libre Panel.
+//!
 //! Never sent: 01 (restart), 0C (firmware update), 14, 15 (but the MAJESTY's setting up), 20
 //! (the region preset), 23 (the serial number), 25 (the pump's motor), 26 (but the V2's setting
 //! up).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -73,7 +83,8 @@ use crate::link::Link;
 pub const CMD_LIGHT: u8 = 0x03;
 pub const CMD_INFO: u8 = 0x06;
 pub const CMD_LIVE: u8 = 0x11;
-/// The MAJESTY's setting up (with MAJESTY_SETUP), never sent to another of the family.
+/// The MAJESTY's setting up (with MAJESTY_SETUP), never sent to another of the family (one on
+/// the family's ids that calls itself as the MAJESTY does is the MAJESTY: MAJESTY_NAME).
 pub const CMD_SETUP: u8 = 0x15;
 pub const CMD_CLOSE: u8 = 0x21;
 pub const NEVER: [u8; 8] = [0x01, 0x0C, 0x14, 0x15, 0x20, 0x23, 0x25, 0x26];
@@ -99,6 +110,9 @@ pub const MAJESTY_LIGHT: u8 = 95;
 pub const MAJESTY_FIRMWARE: f64 = 2.8;
 /// What a panel of the MAJESTY's that is never set up with 15 has in what it calls itself.
 pub const NOT_SET_UP: [&str; 2] = ["F101", "QZ"];
+/// What the MAJESTY calls itself first ("D215-NOR-FL7707N-9.16inch-hor"): a panel on the
+/// family's USB ids that does so is the MAJESTY (issue #89).
+pub const MAJESTY_NAME: &str = "D215-";
 /// The V2's setting up (26 with V2_SETUP), never sent to another panel.
 pub const CMD_V2_SETUP: u8 = 0x26;
 pub const V2_SETUP: [u8; 1] = [0x0A];
@@ -300,6 +314,37 @@ fn majesty_way(info: &Dict, version: Option<&str>) -> (bool, bool) {
     (set_up, firmware.is_some_and(|f| f <= MAJESTY_FIRMWARE))
 }
 
+/// Whether the panel calls itself as the MAJESTY does: what it says it is (its "model", in its
+/// answer or under "data") is text that begins with MAJESTY_NAME, as it is said.
+fn calls_itself_majesty(info: &Dict) -> bool {
+    matches!(said(info, "model"), Some(Value::Str(model)) if model.starts_with(MAJESTY_NAME))
+}
+
+/// The ports whose panel, on the family's USB ids, called itself as the MAJESTY does when it
+/// was last opened in this run (issue #89).
+fn majesty_ports() -> MutexGuard<'static, BTreeSet<String>> {
+    static PORTS: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+    PORTS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// What the panel on `port`, on the family's USB ids, said when it was opened: whether it
+/// called itself as the MAJESTY does (kept for the run; else what was kept is forgotten).
+pub(crate) fn heard_on(port: &str, majesty: bool) {
+    let mut ports = majesty_ports();
+    if majesty {
+        ports.insert(port.to_string());
+    } else {
+        ports.remove(port);
+    }
+}
+
+/// Whether the panel on `port`, on the family's USB ids, called itself as the MAJESTY does when
+/// it was last opened in this run: it is the MAJESTY 9.16", whatever those ids say (the
+/// listings name it so: ports::models_on).
+pub fn heard_majesty(port: &str) -> bool {
+    majesty_ports().contains(port)
+}
+
 /// str() of what the panel calls itself, its first 40 characters (for the log).
 fn name_of(info: &Dict) -> String {
     let name = match said(info, "model") {
@@ -315,13 +360,15 @@ fn name_of(info: &Dict) -> String {
 pub enum Kind {
     /// on the family's own firmware (33c3:7788)
     Family,
-    /// the MAJESTY 9.16" (33c3:7792): set up first, its brightness in its pictures; on
-    /// firmware 5 the 9.16" V2, set up and sent its pictures in its own way
+    /// the MAJESTY 9.16" (33c3:7792, or the family's ids where it calls itself so): set up
+    /// first, its brightness in its pictures; on firmware 5 the 9.16" V2, set up and sent its
+    /// pictures in its own way
     Majesty,
 }
 
 impl Kind {
-    /// The kind of panel a port's USB ids name.
+    /// The kind of panel a port's USB ids name: the family's until the panel says what it is
+    /// (a MAJESTY on them calls itself so: Identity.kind).
     pub fn of_usb(ids: (u16, u16)) -> Option<Kind> {
         match ids {
             FAMILY_USB => Some(Kind::Family),
@@ -380,6 +427,9 @@ pub struct Identity {
     /// the command it was set up with (the MAJESTY's 15, the V2's 26), None where it was not
     /// (the family; a MAJESTY below firmware 2.8 or that calls itself F101 or QZ)
     pub setup: Option<u8>,
+    /// the kind it is driven as: the one its USB ids name, the MAJESTY where a panel on the
+    /// family's ids calls itself as the MAJESTY does (issue #89)
+    pub kind: Kind,
 }
 
 struct State<L> {
@@ -584,6 +634,7 @@ impl<L: Link> State<L> {
 /// from a thread of its own); it shows pictures, sets the brightness and lets the panel go.
 pub struct HongtaiDisplay<L: Link + 'static> {
     shared: Arc<Shared<L>>,
+    /// as its USB ids name it, until it says what it is (Identity.kind)
     kind: Kind,
     /// the 9.16" V2 (as it said when it was opened)
     v2: bool,
@@ -668,13 +719,20 @@ impl<L: Link + 'static> HongtaiDisplay<L> {
             "the panel on {port} calls itself {:?}, {w}x{h}{firmware}",
             identity.name
         ));
+        if identity.kind != kind {
+            state.heard.notes.push(format!(
+                "the panel on {port} has the USB ids of the Hongtai family and calls itself as \
+                 the MAJESTY does: it is driven as the MAJESTY"
+            ));
+        }
         drop(state);
         display.start_keeper();
         Ok((display, identity))
     }
 
     /// identify: FF D9 FF D9 to clear the panel's reader, then 06 and its answer; the
-    /// MAJESTY's (the V2's) setting up after it.
+    /// MAJESTY's (the V2's) setting up after it. A panel on the family's ids that calls itself
+    /// as the MAJESTY does is the MAJESTY from that answer on.
     fn identify(&mut self, port: &str) -> Result<Identity> {
         thread::sleep(self.timing.settle);
         let mut state = self.shared.lock();
@@ -698,9 +756,22 @@ impl<L: Link + 'static> HongtaiDisplay<L> {
             let message = lp_i18n::t("the panel on {port} does not say what it is");
             return Err(DeviceError(message.replace("{port}", port)));
         }
+        // (a MAJESTY on the family's ids, issue #89: driven as the MAJESTY from here on; its
+        // port is listed so for the run, and forgotten where another panel answers on it)
+        let by_name = self.kind == Kind::Family && calls_itself_majesty(&info);
+        if self.kind == Kind::Family {
+            heard_on(port, by_name);
+        }
+        if by_name {
+            self.kind = Kind::Majesty;
+        }
         let (width, height) = (int_of(&info, "width")?, int_of(&info, "height")?);
         if width != 0 && height != 0 {
             self.native = (width, height);
+        } else if by_name {
+            // (its model's size, not the family's model's it was opened with)
+            let model = crate::models::find_model(MAJESTY_MODEL).expect("(in the catalog)");
+            self.native = (model.native_width, model.native_height);
         }
         let version = version_of(&info);
         self.v2 = self.kind == Kind::Majesty
@@ -729,6 +800,7 @@ impl<L: Link + 'static> HongtaiDisplay<L> {
             named,
             set_up: None,
             setup: None,
+            kind: self.kind,
         };
         if self.kind == Kind::Majesty {
             let (set_up, bare) = majesty_way(&info, identity.version.as_deref());
@@ -1674,16 +1746,17 @@ mod majesty {
         let (first, _) = made.writes.lock().unwrap()[0].clone();
         assert!(first.duration_since(let_go) >= rest * 2);
         third.close();
-        // a panel of the family, let go with 21, is opened again at once
+        // a panel of the family, let go with 21, is opened again at once (one that calls
+        // itself as the family's do: as the MAJESTY does, it is one, issue #89)
         let port = "a port of the family's rest";
-        let made = Made::new(Some("3.1"), MODEL);
+        let made = Made::new(Some("3.1"), "TXW818");
         let (mut family, _) =
             HongtaiDisplay::open(made.clone(), Kind::Family, None, port, timing).unwrap();
         family.close();
         let (let_go, last) = made.writes.lock().unwrap().last().unwrap().clone();
         assert_eq!(last, frame(CMD_CLOSE, &[]).unwrap());
         let (mut family, _) =
-            HongtaiDisplay::open(Made::new(None, MODEL), Kind::Family, None, port, timing)
+            HongtaiDisplay::open(Made::new(None, "TXW818"), Kind::Family, None, port, timing)
                 .unwrap();
         assert!(let_go.elapsed() < rest);
         family.close();
@@ -1767,5 +1840,154 @@ mod majesty {
         }
         assert_eq!(writes.last(), Some(&frame(CMD_CLOSE, &[]).unwrap()));
         assert!(!writes.contains(&majesty_setup()));
+    }
+
+    /// The made-up MAJESTY of issue #81 (firmware 3.1) opened as `kind` on `port`, its
+    /// brightness set, shown a picture twice (where JPEGs can be made), dimmed, let go: what it
+    /// said, what was noted as it was opened, and each write.
+    fn driven(kind: Kind, port: &str) -> (Identity, Vec<String>, Vec<Vec<u8>>) {
+        // (the keeper's 11 much later than the steps take: the writes are the steps' alone)
+        let timing = Timing {
+            live_every: Duration::from_secs(30),
+            ..TIMING
+        };
+        let made = Made::new(Some("3.1"), MODEL);
+        let (mut display, identity) =
+            HongtaiDisplay::open(made.clone(), kind, None, port, timing).unwrap();
+        let notes = display.notes();
+        display.set_brightness(100).unwrap();
+        if jpegs() {
+            let red = Image::new(Mode::RGB, 1920, 462, &[200, 40, 40]);
+            display.show(&red).unwrap();
+            display.show(&red).unwrap();
+            display.set_brightness(40).unwrap();
+        }
+        display.close();
+        (identity, notes, made.writes())
+    }
+
+    #[test]
+    fn a_panel_on_the_family_s_ids_that_calls_itself_as_the_majesty_does_is_driven_as_it() {
+        // (issue #89: a 9.16" on 33c3:7788 that calls itself as the MAJESTY of #81 does)
+        let port = "a port of issue 89";
+        let (identity, notes, writes) = driven(Kind::Family, port);
+        assert_eq!(identity.kind, Kind::Majesty);
+        assert!(!identity.v2 && identity.named.is_none());
+        assert_eq!((identity.setup, identity.set_up), (Some(CMD_SETUP), Some(CMD_SETUP)));
+        assert_eq!(identity.native, (462, 1920));
+        assert_eq!(
+            notes,
+            [
+                format!("the panel on {port} calls itself \"{MODEL}\", 462x1920, firmware 3.1"),
+                format!(
+                    "the panel on {port} has the USB ids of the Hongtai family and calls itself \
+                     as the MAJESTY does: it is driven as the MAJESTY"
+                ),
+            ]
+        );
+        assert!(heard_majesty(port));
+        // its opening the family's, the same bytes in one write; then 06, and 15 with 00 03
+        let info = frame(CMD_INFO, &[]).unwrap();
+        assert_eq!(writes[..3], [RESET.to_vec(), info, majesty_setup()]);
+        assert_eq!(writes[..3].concat(), opening(true).concat());
+        // from there on write for write what the MAJESTY on its own ids gets
+        let theirs = "a port of the MAJESTY of issue 81";
+        let (own, _, majesty) = driven(Kind::Majesty, theirs);
+        assert_eq!(own.kind, Kind::Majesty);
+        assert!(!heard_majesty(theirs)); // (on its own ids nothing is kept)
+        assert_eq!(writes[3..], majesty[4..]);
+        // (let go with the end marker alone, no 21; and left to rest)
+        assert_eq!(writes.last(), Some(&END.to_vec()));
+        assert!(!writes.contains(&frame(CMD_CLOSE, &[]).unwrap()));
+        assert!(resting().contains_key(port));
+        if !jpegs() {
+            assert_eq!(writes[3..], [END.to_vec()]); // (no 03 for the brightness)
+            return;
+        }
+        // the backlight at 95 and 11 before its first picture; its pictures in their envelope,
+        // never with the end marker after them; again with its 11, and dimmed
+        let live = frame(CMD_LIVE, &[]).unwrap();
+        assert_eq!(writes[3..5], [frame(CMD_LIGHT, &[MAJESTY_LIGHT]).unwrap(), live.clone()]);
+        let pictures = &writes[5..writes.len() - 1];
+        assert_eq!(pictures.len(), 3);
+        assert!(enveloped(&pictures[0]).len() <= MAX_JPEG);
+        assert_eq!(pictures[1], [live.clone(), pictures[0].clone()].concat());
+        assert!(pictures[2].starts_with(&live) && pictures[2] != pictures[1]);
+        enveloped(&pictures[2][live.len()..]);
+        assert!(pictures.iter().all(|picture| !picture.ends_with(&END)));
+    }
+
+    #[test]
+    fn a_majesty_on_the_family_s_ids_is_kept_as_the_majesty() {
+        let made = Made::new(Some("3.1"), MODEL);
+        let port = "a port of issue 89's keeper";
+        let (mut display, _) =
+            HongtaiDisplay::open(made.clone(), Kind::Family, None, port, TIMING).unwrap();
+        // nothing from the keeper before its first picture (the family's 11 goes from the
+        // opening on)
+        thread::sleep(TIMING.live_every * 3);
+        assert_eq!(made.writes().len(), 3);
+        if jpegs() {
+            // while no new picture comes, its last one again with its 11
+            let red = Image::new(Mode::RGB, 1920, 462, &[200, 40, 40]);
+            display.show(&red).unwrap();
+            thread::sleep(TIMING.live_every * 4);
+            let writes = made.writes();
+            let again = [frame(CMD_LIVE, &[]).unwrap(), writes[5].clone()].concat();
+            assert!(writes.len() >= 8, "{} writes", writes.len());
+            assert!(writes[6..].iter().all(|w| *w == again));
+        }
+        display.close();
+        assert_eq!(made.writes().last(), Some(&END.to_vec()));
+    }
+
+    #[test]
+    fn a_panel_on_the_family_s_ids_that_calls_itself_otherwise_is_driven_as_the_family() {
+        let port = "a port of the family's names";
+        // (one heard as the MAJESTY before: forgotten once another answers on its port)
+        heard_on(port, true);
+        let names = [
+            "TXW818",
+            "MAJESTY",
+            "AW_F101-NOR-FL7707N-9.16inch-hor",
+            "D215",
+            "d215-NOR-FL7707N-9.16inch-hor",
+            " D215-NOR-FL7707N-9.16inch-hor",
+            "XD215-NOR-FL7707N-9.16inch-hor",
+        ];
+        for name in names {
+            let made = Made::new(Some("3.1"), name);
+            let (mut display, identity) =
+                HongtaiDisplay::open(made.clone(), Kind::Family, None, port, TIMING).unwrap();
+            assert_eq!(identity.kind, Kind::Family, "{name}");
+            assert_eq!(identity.named, Some("hongtai-1920x462"), "{name}");
+            assert_eq!(identity.setup, None, "{name}");
+            assert!(!heard_majesty(port), "{name}");
+            assert_eq!(display.notes().len(), 1, "{name}"); // (what it calls itself alone)
+            display.close();
+            let writes = made.writes();
+            let opening = [RESET.to_vec(), frame(CMD_INFO, &[]).unwrap()];
+            assert_eq!(writes[..2], opening, "{name}");
+            assert!(!writes.contains(&majesty_setup()), "{name}");
+            assert_eq!(writes.last(), Some(&frame(CMD_CLOSE, &[]).unwrap()), "{name}");
+        }
+    }
+
+    #[test]
+    fn what_calls_itself_as_the_majesty_does_is_text_that_begins_with_its_name() {
+        let info = |text: &str| match lp_py::json::loads(text) {
+            Ok(Value::Dict(info)) => info,
+            _ => unreachable!(),
+        };
+        for (said, majesty) in [
+            (format!(r#"{{"model": "{MODEL}"}}"#), true),
+            (r#"{"data": {"model": "D215-"}}"#.to_string(), true), // (as the V2 says it)
+            (r#"{"model": "D215", "data": {"model": "D215-"}}"#.to_string(), false),
+            (r#"{"model": ["D215-"]}"#.to_string(), false),
+            (r#"{"model": 215}"#.to_string(), false),
+            (r#"{"width": 462}"#.to_string(), false),
+        ] {
+            assert_eq!(calls_itself_majesty(&info(&said)), majesty, "{said}");
+        }
     }
 }

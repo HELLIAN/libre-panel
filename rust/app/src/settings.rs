@@ -2036,14 +2036,14 @@ pub fn platform() -> (String, String, String) {
 /// numbers: the USB serial ports with their ids and the plain USB panels, and the models each
 /// could be. Only the system's lists are read; no port is opened.
 fn connected_devices() -> Vec<String> {
-    let models = |vid: u16, pid: u16| {
-        let found = lp_devices::models::models_for_usb(vid, pid, None);
+    let named = |found: Vec<&PanelModel>| {
         let ids: Vec<&str> = found.iter().map(|m| m.id).collect();
         match ids.is_empty() {
             true => String::new(),
             false => format!("  -> {}", ids.join(" / ")),
         }
     };
+    let models = |vid: u16, pid: u16| named(lp_devices::models::models_for_usb(vid, pid, None));
     let mut lines = Vec::new();
     for port in lp_devices::serial::ports() {
         // a port without USB ids (a mainboard's, Bluetooth) is no panel
@@ -2054,7 +2054,8 @@ fn connected_devices() -> Vec<String> {
         lines.push(format!(
             "{}  {vid:04x}:{pid:04x}  {about}{}",
             port.device,
-            models(vid, pid)
+            // (as the models its panel can be are named: a MAJESTY heard on the family's ids)
+            named(lp_devices::ports::models_on(&port.device, vid, pid, None))
         ));
     }
     // the plain USB panels by their vendors, and the catalog's other USB screens by their ids

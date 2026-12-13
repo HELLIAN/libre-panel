@@ -642,7 +642,8 @@ impl<'a> Doctor<'a> {
             let Some(ids) = port.vid.zip(port.pid) else {
                 continue;
             };
-            let models = models_for_usb(ids.0, ids.1, port.serial_number.as_deref());
+            let serial = port.serial_number.as_deref();
+            let models = lp_devices::ports::models_on(&port.device, ids.0, ids.1, serial);
             if models.is_empty() {
                 continue;
             }

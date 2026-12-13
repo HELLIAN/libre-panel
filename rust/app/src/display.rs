@@ -254,8 +254,9 @@ fn held_back_note(path: &Path) -> Option<String> {
 }
 
 /// A panel of the Hongtai family on a port: the port config.toml names, else the first whose
-/// USB ids are the family's.
-fn hongtai_port(device: &DeviceConfig) -> Option<(String, Kind, Option<&'static PanelModel>)> {
+/// USB ids are the family's; with the kind and the models those ids (and its serial number)
+/// name.
+fn hongtai_port(device: &DeviceConfig) -> Option<(String, Kind, Vec<&'static PanelModel>)> {
     for port in ports() {
         if !device.port.is_empty() && port.device != device.port {
             continue;
@@ -266,28 +267,50 @@ fn hongtai_port(device: &DeviceConfig) -> Option<(String, Kind, Option<&'static 
         let Some(kind) = Kind::of_usb(ids) else {
             continue;
         };
-        let model = find_model(&device.model).or_else(|| {
-            (models_for_usb(ids.0, ids.1, port.serial_number.as_deref()).into_iter()).next()
-        });
-        return Some((port.device, kind, model));
+        let models = models_for_usb(ids.0, ids.1, port.serial_number.as_deref());
+        return Some((port.device, kind, models));
     }
     None
 }
 
+/// The model of a panel of the Hongtai family: the one config.toml names; else the MAJESTY
+/// 9.16" where the panel, on the family's USB ids, called itself as the MAJESTY does when it
+/// was opened (`majesty`, issue #89); else the first its USB ids name, as before. Such a
+/// panel is the MAJESTY 9.16" also where config.toml names a Hongtai screen of the family
+/// (what those ids offered for it before): its glass is the MAJESTY's.
+fn hongtai_model(
+    named: &str,
+    by_ids: &[&'static PanelModel],
+    majesty: bool,
+) -> Option<&'static PanelModel> {
+    let the_majesty = || find_model(lp_devices::hongtai::MAJESTY_MODEL);
+    match find_model(named) {
+        Some(model) if majesty && by_ids.iter().any(|family| family.id == model.id) => {
+            the_majesty()
+        }
+        Some(model) => Some(model),
+        None if majesty => the_majesty(),
+        None => by_ids.first().copied(),
+    }
+}
+
 fn hongtai(device: &DeviceConfig) -> Result<Panel, String> {
-    let Some((port, kind, model)) = hongtai_port(device) else {
+    let Some((port, kind, by_ids)) = hongtai_port(device) else {
         return Err("no panel of the Hongtai family was found on a serial port".into());
     };
     // (a MAJESTY let go a moment ago hangs where its port is opened before its rest is over)
     lp_devices::hongtai::rest(&port);
     let link = SerialPort::open(&port, BAUD, false).map_err(|e| e.to_string())?;
-    let native = model.map(|m| (m.native_width, m.native_height));
-    let (display, _identity) = HongtaiDisplay::open(link, kind, native, &port, Timing::PANEL)
+    let native =
+        hongtai_model(&device.model, &by_ids, false).map(|m| (m.native_width, m.native_height));
+    let (display, identity) = HongtaiDisplay::open(link, kind, native, &port, Timing::PANEL)
         .map_err(|e| e.to_string())?;
+    // (what it calls itself settles what the family's ids leave open: the MAJESTY, issue #89)
+    let majesty = kind == Kind::Family && identity.kind == Kind::Majesty;
     Ok(Panel::Hongtai {
         display: Box::new(display),
         port,
-        model,
+        model: hongtai_model(&device.model, &by_ids, majesty),
     })
 }
 
@@ -1025,6 +1048,32 @@ impl Display {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_hongtai_panel_s_model_is_the_majesty_where_it_calls_itself_so_on_the_family_s_ids() {
+        let model = |named: &str, ids: (u16, u16), majesty: bool| {
+            let by_ids = models_for_usb(ids.0, ids.1, None);
+            hongtai_model(named, &by_ids, majesty).map(|model| model.id)
+        };
+        let (family, own) = ((0x33C3, 0x7788), (0x33C3, 0x7792));
+        // auto: the first the family's ids name, as before; the MAJESTY where the panel on
+        // them calls itself so (issue #89), as on its own ids
+        assert_eq!(model("auto", family, false), Some("hongtai-480x960"));
+        assert_eq!(model("", family, false), Some("hongtai-480x960"));
+        assert_eq!(model("auto", family, true), Some("majesty-9.16"));
+        assert_eq!(model("auto", own, false), Some("majesty-9.16"));
+        // the model config.toml names; but a family's screen named for a panel that calls
+        // itself the MAJESTY is the MAJESTY (what the family's ids offered for it before)
+        for majesty in [false, true] {
+            assert_eq!(model("majesty-9.16", family, majesty), Some("majesty-9.16"));
+        }
+        for named in ["hongtai-1920x462", "hongtai-480x960"] {
+            assert_eq!(model(named, family, false), Some(named));
+            assert_eq!(model(named, family, true), Some("majesty-9.16"));
+        }
+        assert_eq!(model("turing-3.5", family, true), Some("turing-3.5"));
+        assert_eq!(model("auto", (0x1234, 0x5678), false), None);
+    }
 
     #[test]
     fn with_the_highest_rights_the_picture_file_goes_only_into_a_folder_judged_safe() {

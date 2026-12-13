@@ -4,7 +4,7 @@
 use lp_py::Value;
 
 use crate::base::{place_taken, DeviceError, Result};
-use crate::models::{models_for_usb, PanelModel, PROTOCOLS};
+use crate::models::{find_model, models_for_usb, PanelModel, PROTOCOLS};
 use crate::serial::PortInfo;
 
 pub const SERIAL_PROTOCOLS: [&str; 7] = [
@@ -51,9 +51,26 @@ fn generic(info: &PortInfo) -> bool {
 
 fn known(info: &PortInfo) -> Vec<&'static PanelModel> {
     match ids(info) {
-        Some((vid, pid)) => models_for_usb(vid, pid, info.serial_number.as_deref()),
+        Some((vid, pid)) => models_on(&info.device, vid, pid, info.serial_number.as_deref()),
         None => Vec::new(),
     }
+}
+
+/// The models the panel on the port `device` can be, none of it opened: those its USB ids and
+/// serial number name (models_for_usb); the MAJESTY 9.16" alone where it has the Hongtai
+/// family's ids and called itself as the MAJESTY does when it was opened in this run (issue
+/// #89: what it says settles what those ids leave open).
+pub fn models_on(
+    device: &str,
+    vid: u16,
+    pid: u16,
+    serial: Option<&str>,
+) -> Vec<&'static PanelModel> {
+    use crate::hongtai;
+    if (vid, pid) == hongtai::FAMILY_USB && hongtai::heard_majesty(device) {
+        return find_model(hongtai::MAJESTY_MODEL).into_iter().collect();
+    }
+    models_for_usb(vid, pid, serial)
 }
 
 fn found(info: &PortInfo, models: Vec<&'static PanelModel>) -> Option<FoundPort> {
@@ -183,4 +200,47 @@ pub fn gadgets_among(ports: &[PortInfo]) -> Vec<FoundPort> {
 
 pub fn gadget_ports() -> Vec<FoundPort> {
     gadgets_among(&crate::serial::ports())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn port(device: &str, ids: (u16, u16)) -> PortInfo {
+        PortInfo {
+            device: device.to_string(),
+            vid: Some(ids.0),
+            pid: Some(ids.1),
+            serial_number: None,
+            description: "n/a".to_string(),
+        }
+    }
+
+    fn ids_of(models: &[&PanelModel]) -> Vec<&'static str> {
+        models.iter().map(|model| model.id).collect()
+    }
+
+    #[test]
+    fn a_majesty_heard_on_the_family_s_ids_is_listed_as_the_majesty() {
+        use crate::hongtai::{heard_on, FAMILY_USB, MAJESTY_USB};
+        let (family, heard) = ("a family's port of the listing", "a port of issue 89's listing");
+        heard_on(heard, true);
+        // (by its USB ids alone as before; the MAJESTY where the panel on it called itself so)
+        let both = ["hongtai-480x960", "hongtai-1920x462"];
+        assert_eq!(ids_of(&models_on(family, 0x33C3, 0x7788, None)), both);
+        assert_eq!(ids_of(&models_on(heard, 0x33C3, 0x7788, None)), ["majesty-9.16"]);
+        assert_eq!(ids_of(&models_on(heard, 0x33C3, 0x7792, None)), ["majesty-9.16"]);
+        assert_eq!(ids_of(&models_on(family, 0x33C3, 0x7792, None)), ["majesty-9.16"]);
+        // (another panel on the port: ids of another kind, or the same panel heard otherwise)
+        assert_eq!(ids_of(&models_on(heard, 0x1A86, 0xFE0C, None)), ["weact-3.5", "weact-0.96"]);
+        let ports = [port(family, FAMILY_USB), port(heard, FAMILY_USB), port("x", MAJESTY_USB)];
+        let found = find_among(&ports[1..], None, "").unwrap().unwrap();
+        assert_eq!((found.model.id, found.sure()), ("majesty-9.16", true));
+        let found = find_among(&ports, None, "").unwrap().unwrap();
+        assert_eq!((found.model.id, found.sure()), ("hongtai-480x960", false));
+        let free: Vec<&str> = free_among(&ports).iter().map(|f| f.model.id).collect();
+        assert_eq!(free, ["hongtai-480x960", "majesty-9.16", "majesty-9.16"]);
+        heard_on(heard, false);
+        assert_eq!(ids_of(&models_on(heard, 0x33C3, 0x7788, None)), both);
+    }
 }

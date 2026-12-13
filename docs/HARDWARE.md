@@ -253,6 +253,15 @@ application. A change of the brightness reaches it without opening it again. Sho
 dark by itself and say so (`FF`, issue #54), Libre Panel opens it again, after its rest, on a
 port at most once a minute.
 
+A MAJESTY can also come with the family's USB ids (`33c3:7788`, issue #89). Libre Panel tells
+it by what it calls itself when it is opened (`D215-…`, as the MAJESTY does; the log says
+`the panel on COM5 calls itself "D215-NOR-FL7707N-9.16inch-hor", …, firmware 3.1`) and from
+then on drives it as the MAJESTY, as `majesty-9.16` with `auto` or a Hongtai screen's model
+chosen for it before; the other screens on those
+ids are driven as before. Not yet seen on that panel with Libre Panel. `libre-panel devices`
+opens no port, so it still names such a panel by its ids: `hongtai-480x960` or
+`hongtai-1920x462`.
+
 The **Jungle Leopard 9.16" V2** has the same USB ids and firmware 5 (it says `5.3`, the MAJESTY
 `3.1`): Libre Panel tells them apart by the firmware the panel names when it is opened, and
 drives the V2 as the maker's Jungle Leopard Display 1.0.97 drives it, from its owner's USB

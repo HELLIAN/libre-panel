@@ -214,7 +214,11 @@ fn test(args: &[String]) -> Result<(), String> {
         identity.name,
         identity.version.as_deref().unwrap_or("not said")
     );
-    if kind == Kind::Majesty {
+    if identity.kind != kind {
+        // (a MAJESTY on the family's USB ids, issue #89)
+        println!("it calls itself as the MAJESTY does: driven as the MAJESTY");
+    }
+    if identity.kind == Kind::Majesty {
         let (asked, what) = if identity.v2 {
             ("26", "the 9.16\" V2 (firmware 5)")
         } else {

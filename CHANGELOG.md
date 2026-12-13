@@ -25,6 +25,20 @@
   gone does. It is not asked again before it answered. (So too a network share on Linux
   whose server is gone.) Right after the start the drives come a second or two after the
   panel's first picture.
+- **A MAJESTY 9.16" with the Hongtai family's USB ids is driven as the MAJESTY** (#89). One
+  panel comes as `33c3:7788`, the ids of the Hongtai screens, and calls itself as the MAJESTY
+  does (`D215-NOR-FL7707N-9.16inch-hor`, firmware 3.1). It was driven as a Hongtai screen and
+  taken for the 5" one (`hongtai-480x960`), each picture followed by the end marker that stops
+  the MAJESTY's stream: in its owner's doctor report the landscape card stayed black, the
+  portrait card stood turned and the brightness did nothing. A panel on those ids that calls
+  itself so (`D215-` first) is now the MAJESTY from its answer on: set up, sent its pictures,
+  kept and let go as the MAJESTY, with its rest; nothing goes to it that the MAJESTY is not
+  sent. With `auto`, or a Hongtai screen's model chosen for it before, its model is the
+  MAJESTY 9.16" (`majesty-9.16`), as with that model chosen by hand: the doctor names it so,
+  and so does a report's list of what is plugged in once the app has opened it;
+  `libre-panel devices`, which opens no port, names it by its ids as before. The other
+  Hongtai screens get what they got before, byte for byte. Not yet seen on that panel with
+  Libre Panel: its owner is asked to try it and say how it goes in #89.
 
 ## 0.9.9 — 2026-12-08
 

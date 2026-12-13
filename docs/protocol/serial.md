@@ -66,3 +66,27 @@ bytes the drivers of the Python app sent, on ports the test scripts.
 - **Rev. C sizes.** The HELLO answer does not tell the size reliably (a 2.1"
   says 5inch). Libre Panel takes it from the config, from the serial number
   of the sleeping panel, or from the size of the first frame.
+
+## The Hongtai family and the MAJESTY
+
+The Hongtai / Jungle Leopard screens and the MAJESTY 9.16" are serial panels
+of another kind: 2 000 000 baud without flow control, whole JPEG pictures in
+frames of their own (55 AA, the length, the command, its data, the sum). Their
+driver, `rust/devices/src/hongtai.rs`, holds the byte-level details in its
+notes (from InfoPanel's JL-PROTOCOL.md, and from the MAJESTY's and the 9.16"
+V2's owners); `tests/test_rust_devices.py` holds the family to the bytes the
+Python app's driver sent, and the MAJESTY to what its owner found on the
+panel.
+
+- **Which panel it is.** The USB ids name it: `33c3:7788` the family,
+  `33c3:7792` the MAJESTY (on firmware 5 the 9.16" V2). Its answer to 06 can
+  settle more: a panel on the family's ids that calls itself as the MAJESTY
+  does (`D215-` first, issue #89) is the MAJESTY from that answer on, by its
+  firmware as the MAJESTY is, and its model is the MAJESTY 9.16" where none is
+  chosen. What goes before that answer is the family's opening,
+  FF D9 FF D9 00 00 00 00 in one write: the same bytes as the MAJESTY's, which
+  come in two. A panel on the family's ids that calls itself otherwise is
+  driven as the family, as before.
+- **Never sent:** 01 (restart), 0C (firmware update), 14, 15 (but the
+  MAJESTY's setting up), 20 (the region), 23 (the serial number), 25 (the
+  pump's motor), 26 (but the V2's setting up).
