@@ -638,6 +638,133 @@ def test_a_plugins_progress_rises_between_two_readings_as_the_apps_own_graphs_sc
     assert sum(step < -0.5 for step in steps) >= 2, values
 
 
+COUNTING = """
+import json
+import os
+
+from PIL import Image
+
+from libre_panel.plugins import Service, WidgetType
+from libre_panel.sensors.base import Reading, SensorProvider
+
+
+class Count(SensorProvider):
+    name = "demo.count"
+    api = 1
+
+    def __init__(self, options=None):
+        super().__init__(options)
+        self.n = 0
+
+    def read(self):
+        self.n += 1
+        n = self.n
+        found = {"count.n": Reading("count.n", n),
+                 "count.slow": Reading("count.slow", n // 5 / 2),
+                 "count.name": Reading("count.name", f"round {n}")}
+        if n % 2 == 0:
+            found["count.even"] = Reading("count.even", n / 3)
+        if n >= 30:
+            found["count.late"] = Reading("count.late", float(n))
+        return found
+
+
+# what the app keeps of the counts after n samples, one read of the source each: the last 600
+# numbers of each key, from its first on
+def histories(n):
+    kept = {"count.n": range(1, n + 1), "count.slow": [k // 5 / 2 for k in range(1, n + 1)],
+            "count.even": [k / 3 for k in range(2, n + 1, 2)], "count.late": range(30, n + 1)}
+    return {key: [float(x) for x in series][-600:] for key, series in kept.items() if series}
+
+
+def check(snapshot, where):
+    n = snapshot.value("count.n")
+    if not isinstance(n, int):
+        return
+    kept = histories(n)
+    bad = [key for key in ("count.n", "count.slow", "count.even", "count.late")
+           if snapshot.history.get(key) != kept.get(key)]
+    if snapshot.value("count.name") != f"round {n}":
+        bad.append("count.name")
+    said = {"where": where, "n": n, "bad": bad, "now": snapshot.now.isoformat()}
+    with open(os.environ["LP_TEST_TOLD"], "a", encoding="utf-8") as told:
+        told.write(json.dumps(said) + "\\n")
+
+
+class Checked(WidgetType):
+    type = "demo.checked"
+    api = 1
+
+    def key(self, widget, snapshot, now):
+        check(snapshot, "frame")
+        return now  # (drawn anew in every frame)
+
+    def draw(self, widget, ctx, snapshot, now):
+        ctx.keep_moving()
+        return Image.new("RGBA", (10, 10), (255, 255, 255, 255))
+
+
+class Listener(Service):
+    name = "demo.listener"
+    api = 1
+
+    def start(self):
+        self.host.on("sample", lambda snapshot: check(snapshot, "sample"))
+"""
+
+
+def test_a_plugin_sees_the_apps_readings_and_histories_in_every_frame(plugin_folder, isolated_home):
+    """The snapshots go to the plugin host with only what changed since the one before (#87:
+    the moment alone between two samples, the readings that changed, the numbers added to each
+    history), and a plugin sees them as the app has them: in every frame a widget type and at
+    every sample a service find each history as the app keeps it (a source that counts says
+    what that is), a key that comes late among them, and a moment that ticks in every frame."""
+    from datetime import datetime
+
+    plugin_folder(COUNTING, {"libre_panel.sensors": {"demo.count": "Count"},
+                             "libre_panel.widgets": {"demo.checked": "Checked"},
+                             "libre_panel.services": {"demo.listener": "Listener"}})  # fmt: skip
+    data = theme_data(None, [{"type": "demo.checked", "id": "checked", "x": 10, "y": 10}])
+    data["refresh_ms"] = 100
+    folder = isolated_home / "themes" / "counting"
+    folder.mkdir(parents=True)
+    (folder / "theme.json").write_text(json.dumps(data), encoding="utf-8")
+    (isolated_home / "config.toml").write_text(
+        'theme = "counting"\nfps = 20\n[device]\ndriver = "virtual"\noutput = "panel.png"\n'
+        '[sensors]\nproviders = ["demo.count"]\n[services]\nenabled = ["demo.listener"]\n',
+        encoding="utf-8",
+    )
+    kept = isolated_home / "told.jsonl"
+    env = {**os.environ, "LIBRE_PANEL_HOME": str(isolated_home), "LIBRE_PANEL_DATA": str(DATA),
+           **_libraries(), **HOST, "LP_TEST_TOLD": str(kept)}  # fmt: skip
+
+    def told() -> list[dict[str, Any]]:
+        lines = kept.read_text("utf-8").splitlines() if kept.exists() else []
+        return [json.loads(line) for line in lines if line.endswith("}")]
+
+    with subprocess.Popen([str(_program()), "run"], env=env, stderr=subprocess.PIPE,
+                          encoding="utf-8") as program:  # fmt: skip
+        err = _drain(program.stderr)
+        try:
+            until = time.monotonic() + HOST_S
+            while time.monotonic() < until and not any(
+                seen["where"] == "frame" and seen["n"] >= 45 for seen in told()
+            ):
+                time.sleep(0.1)
+        finally:
+            said = _ended(program, err)
+    seen = told()
+    frames = [s for s in seen if s["where"] == "frame"]
+    samples = [s for s in seen if s["where"] == "sample"]
+    assert frames and frames[-1]["n"] >= 45, said
+    assert [s for s in seen if s["bad"]] == [], said
+    # (a sample every other frame: frames between two, each at a moment of its own)
+    assert sum(a["n"] == b["n"] for a, b in zip(frames, frames[1:], strict=False)) >= 10, frames
+    moments = [datetime.fromisoformat(s["now"]) for s in frames]
+    assert all(a < b for a, b in zip(moments, moments[1:], strict=False)), frames
+    assert len(samples) >= 20 and samples[-1]["n"] >= 30, samples
+
+
 def test_the_editor_is_told_the_plugins_parts_as_drawings_py_tells_them(
     plugin_folder, isolated_home
 ):

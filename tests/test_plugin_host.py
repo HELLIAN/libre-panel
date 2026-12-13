@@ -327,3 +327,111 @@ def test_a_drawing_closed_while_its_screen_prepares_closes_the_screen_once_that_
     while len(seen) < 3 and time.monotonic() < until:
         time.sleep(0.01)
     assert seen == [("prepare", "plugin-prepare"), ("prepared", None), ("close", None)]
+
+
+def _reading(key: str, value: Any, **more: Any) -> dict[str, Any]:
+    """A reading as the app sends one (plugins.rs' reading_dict)."""
+    return {"key": key, "value": value, "unit": "", "label": "", "origin": "", "stamp": None,
+            "device": "", **more}  # fmt: skip
+
+
+def test_a_snapshot_comes_with_what_changed_and_the_host_keeps_the_rest():
+    """_Told: the app sends a snapshot whole once, then with each request only what changed
+    (plugins.rs' Told, #87): between two samples its moment alone (the snapshot before, its
+    ``now`` set, so a seconds clock ticks), the readings that changed, and the numbers added to
+    each history, which go after those before while the oldest go to the length the app keeps.
+    Each snapshot that changed has lists of its own: a plugin that changes one changes nothing
+    the host keeps, nor a snapshot before."""
+    from datetime import datetime
+
+    from libre_panel.plugin_host import _Told
+    from libre_panel.sensors.base import TIME_SECOND
+
+    told = _Told()
+    first = told.take({"now": "2026-12-12T12:00:00.000000",
+                       "readings": [_reading("a", 1.0), _reading("b", "x", unit="%")],
+                       "history": {"a": [0.5, 1.0]}})  # fmt: skip
+    assert first.value("a") == 1.0 and first.readings["b"].unit == "%"
+    assert first.history == {"a": [0.5, 1.0]}
+    later = told.take({"now": "2026-12-12T12:00:01.250000"})
+    assert later is first and later.now == datetime(2026, 12, 12, 12, 0, 1, 250000)
+    assert later.value(TIME_SECOND) == 1.25
+    moved = told.take({"now": "2026-12-12T12:00:02.000000", "changed": [_reading("a", 2)],
+                       "added": {"a": [3, [2.0]]}})  # fmt: skip
+    assert moved is not first and list(moved.readings) == ["a", "b"]
+    assert (moved.value("a"), moved.value("b")) == (2, "x")
+    assert moved.history == {"a": [0.5, 1.0, 2.0]}
+    assert first.history == {"a": [0.5, 1.0]} and first.value("a") == 1.0
+    moved.history["a"].sort(reverse=True)
+    moved.history["a"].append(99.0)
+    # the oldest go to the app's length; the series of a key it lacks comes whole, after the
+    # others (JSON's null for NaN)
+    third = told.take({"now": "2026-12-12T12:00:03.000000",
+                       "added": {"a": [3, [3.0, None]], "c": [2, [7.0, 8.0]]}})  # fmt: skip
+    assert third.history == {"a": [2.0, 3.0, None], "c": [7.0, 8.0]}
+    assert list(third.history) == ["a", "c"]
+    assert third.readings == moved.readings and third.readings is not moved.readings
+    # a history begun anew: its series whole, with its length
+    anew = told.take({"now": "2026-12-12T12:00:04.000000", "added": {"a": [1, [5.0]]}})
+    assert anew.history == {"a": [5.0], "c": [7.0, 8.0]}
+    # all of it again (a request the host may have lost), and nothing said: as it was
+    again = told.take({"now": "2026-12-12T12:00:05.000000", "readings": [_reading("z", None)],
+                       "history": {}})  # fmt: skip
+    assert list(again.readings) == ["z"] and again.history == {}
+    assert told.take("same") is again
+    assert _Told().take(None).readings == {}
+
+
+SEEING = """
+from PIL import Image
+
+from libre_panel.plugins import WidgetType
+
+seen = []
+
+
+class Seeing(WidgetType):
+    type = "test.seeing"
+    api = 1
+
+    def key(self, widget, snapshot, now):
+        seen.append((snapshot.value("cpu.load"), dict(snapshot.history), snapshot.now.second))
+        return now
+
+    def draw(self, widget, ctx, snapshot, now):
+        return Image.new("RGBA", (2, 2))
+"""
+
+
+def test_a_drawing_and_the_services_events_take_the_snapshots_after_the_ones_before(
+    plugin_folder, isolated_home
+):
+    """draw.widget takes each frame's snapshot after the frame before (a widget type sees the
+    readings, histories and moment the app has, every frame); emit takes the events' snapshots
+    so too, also while no service runs (the next event says only what changed)."""
+    import sys
+
+    from libre_panel.plugin_host import Host
+
+    package = plugin_folder(SEEING, {"libre_panel.widgets": {"test.seeing": "Seeing"}})
+    host = Host(None, isolated_home / "plugins")  # type: ignore[arg-type]
+    theme = {"name": "t", "width": 40, "height": 20, "palette": {}}
+    drawing = host.draw_open({"theme": theme, "preview": False}, b"")["drawing"]
+    asked = {"drawing": drawing, "widget": {"type": "test.seeing", "id": "w", "x": 0, "y": 0},
+             "frame": {"now": 1.0, "fps": 10, "sample": [0.0, 1.0]}, "pictures": []}  # fmt: skip
+    whole = {"now": "2026-12-12T12:00:00.000000", "readings": [_reading("cpu.load", 1.0)],
+             "history": {"cpu.load": [0.0, 1.0]}}  # fmt: skip
+    then = {"now": "2026-12-12T12:00:02.000000", "changed": [_reading("cpu.load", 2.0)],
+            "added": {"cpu.load": [2, [2.0]]}}  # fmt: skip
+    for snapshot in (whole, {"now": "2026-12-12T12:00:01.000000"}, then):
+        host.draw_widget({**asked, "snapshot": snapshot}, b"")
+    assert sys.modules[package].seen == [
+        (1.0, {"cpu.load": [0.0, 1.0]}, 0),
+        (1.0, {"cpu.load": [0.0, 1.0]}, 1),
+        (2.0, {"cpu.load": [1.0, 2.0]}, 2),
+    ]
+    assert host.bridge is None
+    for snapshot in (whole, then):
+        host.emit({"event": "sample", "data": {"snapshot": snapshot}}, b"")
+    assert host.events_told.snapshot.value("cpu.load") == 2.0
+    assert host.events_told.snapshot.history == {"cpu.load": [1.0, 2.0]}

@@ -128,6 +128,7 @@ class Host:
         self._calls_lock = threading.Lock()
         self.bridge: Bridge | None = None
         self.services: Any = None
+        self.events_told = _Told()  # (the snapshots of the app's events, as they were sent)
         self._local = threading.local()  # the request each worker answers (ask_app's)
 
     # -- the messages ----------------------------------------------------------------------
@@ -380,14 +381,17 @@ class Host:
 
     def emit(self, message: dict[str, Any], blob: bytes) -> dict[str, Any]:
         """An event of the app (``event``, ``data``) told to the services that hear it; a
-        sample's and a change's ``snapshot`` as the app has it, and the mode on now."""
+        sample's and a change's ``snapshot`` as the app has it (what changed since the event
+        before: _Told), and the mode on now."""
+        data = dict(message.get("data") or {})
+        if "snapshot" in data:
+            # (taken while no service runs too: the next event says only what changed)
+            data["snapshot"] = self.events_told.take(data["snapshot"])
         if self.bridge is None:
             return {}
-        data = dict(message.get("data") or {})
         if "mode" in message:
             self.bridge.mode_now = message["mode"]
         if "snapshot" in data:
-            data["snapshot"] = _snapshot(data["snapshot"])
             self.bridge.latest = data["snapshot"]
         if "keys" in data:
             data["keys"] = frozenset(data["keys"])
@@ -816,7 +820,7 @@ class _Drawing:
         self.last: dict[str, Any] = {}
         self.screen: Any = None
         self.pictures: dict[str, tuple[Any, Any]] = {}
-        self.snapshot: Any = None
+        self.told = _Told()  # (the frames' snapshots, as they were sent)
         # the screen's prepare(): set once it is done (None: none runs), whether the first
         # frame waited for it, and what it failed of (warned once); whether the drawing was
         # closed (while it prepared: its screen closes after that)
@@ -875,7 +879,8 @@ class _Drawing:
 
     def begin(self, message: dict[str, Any], blob: bytes) -> tuple[Any, Any, float]:
         """The renderer as the frame has it (its rate, video mode, readings' timing), and the
-        frame's snapshot with its pictures (those not sent before come in ``blob``)."""
+        frame's snapshot (what changed since the frame before: _Told) with its pictures (those
+        not sent before come in ``blob``)."""
         from PIL import Image
 
         renderer = self.renderer
@@ -886,10 +891,7 @@ class _Drawing:
         renderer.sample = tuple(frame.get("sample") or (0.0, 1.0))
         renderer.moving = False
         renderer.warnings = []
-        told = message.get("snapshot")
-        if told != "same" or self.snapshot is None:
-            self.snapshot = _snapshot(told if isinstance(told, dict) else {})
-        snapshot = self.snapshot
+        snapshot = self.told.take(message.get("snapshot"))
         at, pictures = 0, {}
         for told in message.get("pictures") or []:
             key, mark = told["key"], told["mark"]
@@ -1132,18 +1134,72 @@ def _pictures(pictures: dict[str, Any]) -> tuple[dict[str, Any], bytes]:
     return {"images": told}, bytes(data)
 
 
+def _reading_of(told: dict[str, Any]) -> Any:
+    """A reading as the app sends one."""
+    from libre_panel.sensors.base import Reading
+
+    return Reading(told["key"], told.get("value"), told.get("unit", ""), told.get("label", ""),
+                   told.get("origin", ""), told.get("stamp"), told.get("device", ""))  # fmt: skip
+
+
+class _Told:
+    """The snapshots the app sends, for a drawing or for the services' events, each with only
+    what changed since the one before (plugins.rs' Told): its moment always; all its readings
+    (``readings``) or those that changed (``changed``, the keys as before); all its histories
+    (``history``) or of each the numbers added (``added``: its length and its new numbers,
+    which go after those it had, and then its oldest go to that length). The histories are
+    kept here as they were sent; each new snapshot has lists of its own (a plugin that changes
+    one changes nothing here). A snapshot of which only the moment came is the one before,
+    its ``now`` set, as the Python app's loop set it between two readings."""
+
+    def __init__(self) -> None:
+        self.snapshot: Any = None
+        self._history: dict[str, list[float | None]] = {}
+
+    def take(self, told: Any) -> Any:
+        """The snapshot ``told`` says (the one before where it says nothing)."""
+        from datetime import datetime
+
+        from libre_panel.sensors.base import Snapshot
+
+        kept = self.snapshot
+        if not isinstance(told, dict):
+            if kept is None:
+                kept = self.snapshot = Snapshot()
+            return kept
+        now = datetime.fromisoformat(told["now"]) if told.get("now") else datetime.now()
+        readings = None
+        if "readings" in told:
+            readings = {r["key"]: _reading_of(r) for r in told["readings"]}
+        elif told.get("changed"):
+            readings = dict(kept.readings) if kept is not None else {}
+            for r in told["changed"]:
+                readings[r["key"]] = _reading_of(r)
+        history = None
+        if "history" in told:
+            self._history = {key: list(series) for key, series in told["history"].items()}
+        elif told.get("added"):
+            for key, (length, numbers) in told["added"].items():
+                series = self._history.setdefault(key, [])
+                series += numbers
+                if len(series) > length:
+                    del series[: len(series) - length]
+        if "history" in told or told.get("added"):
+            history = {key: list(series) for key, series in self._history.items()}
+        if kept is not None and readings is None and history is None:
+            kept.now = now
+            return kept
+        self.snapshot = Snapshot(
+            readings=readings if readings is not None else dict(kept.readings) if kept else {},
+            history=history if history is not None else kept.history if kept else {},
+            now=now,
+        )
+        return self.snapshot
+
+
 def _snapshot(told: dict[str, Any]) -> Any:
-    """A snapshot as the app sent it: its readings, history and moment."""
-    from datetime import datetime
-
-    from libre_panel.sensors.base import Reading, Snapshot
-
-    readings = {r["key"]: Reading(r["key"], r.get("value"), r.get("unit", ""),
-                                  r.get("label", ""), r.get("origin", ""), r.get("stamp"),
-                                  r.get("device", ""))
-                for r in told.get("readings", [])}  # fmt: skip
-    now = datetime.fromisoformat(told["now"]) if told.get("now") else datetime.now()
-    return Snapshot(readings=readings, history=dict(told.get("history") or {}), now=now)
+    """A snapshot as the app sent it whole: its readings, history and moment."""
+    return _Told().take(told)
 
 
 def _transition(spec: Any) -> Any:

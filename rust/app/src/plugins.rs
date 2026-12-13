@@ -763,42 +763,196 @@ fn reading_dict(key: &str, reading: &lp_render::Reading) -> Value {
     Value::Dict(told)
 }
 
-/// A snapshot as the plugin host takes one: its readings, history and moment (its pictures stay).
+/// A snapshot as the plugin host takes one whole: its readings, history and moment (its
+/// pictures stay).
 fn snapshot_dict(snapshot: &lp_render::Snapshot) -> Value {
     let mut told = Dict::default();
-    let readings = snapshot
-        .readings
-        .iter()
-        .map(|(key, reading)| reading_dict(key, reading))
-        .collect();
-    told.insert("readings".into(), Value::List(readings));
-    let history = snapshot
-        .history
-        .iter()
-        .map(|(key, values)| {
-            let values = values
-                .iter()
-                .map(|v| {
-                    if v.is_finite() {
-                        Value::Float(*v)
-                    } else {
-                        Value::None
-                    }
-                })
-                .collect();
-            (key.clone(), Value::List(values))
-        })
-        .collect();
-    told.insert("history".into(), Value::Dict(history));
-    let now = &snapshot.now;
-    told.insert(
-        "now".into(),
-        Value::Str(format!(
-            "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:06}",
-            now.year, now.month, now.day, now.hour, now.minute, now.second, now.microsecond
-        )),
-    );
+    told.insert("readings".into(), all_readings(&snapshot.readings));
+    told.insert("history".into(), all_history(&snapshot.history));
+    told.insert("now".into(), moment_told(&snapshot.now));
     Value::Dict(told)
+}
+
+type Readings = indexmap::IndexMap<String, lp_render::Reading>;
+type Histories = indexmap::IndexMap<String, Vec<f64>>;
+
+fn all_readings(readings: &Readings) -> Value {
+    let told = readings.iter().map(|(key, r)| reading_dict(key, r));
+    Value::List(told.collect())
+}
+
+fn all_history(history: &Histories) -> Value {
+    let told = history.iter().map(|(key, s)| (key.clone(), numbers(s)));
+    Value::Dict(told.collect())
+}
+
+/// Numbers of a history as the plugin host takes them (JSON has no NaN).
+fn numbers(values: &[f64]) -> Value {
+    let told = values.iter().map(|&v| match v.is_finite() {
+        true => Value::Float(v),
+        false => Value::None,
+    });
+    Value::List(told.collect())
+}
+
+/// A moment as the plugin host reads it (datetime.fromisoformat).
+fn moment_told(now: &lp_render::snapshot::Moment) -> Value {
+    Value::Str(format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:06}",
+        now.year, now.month, now.day, now.hour, now.minute, now.second, now.microsecond
+    ))
+}
+
+/// the numbers a history may have gained since the plugin host was sent it (the samples a
+/// drawing missed while its widget was not drawn, or those that came faster than the services'
+/// events were told): where more came, the series goes whole
+const MOST_ADDED: usize = 16;
+
+/// What the plugin host has of the snapshots it was sent, for a drawing or for the services'
+/// events, so that each request sends only what changed since the one before (the host's
+/// _Told): the moment always (a frame between two samples changes nothing else); the readings
+/// where one changed, only those that did where the keys are those it has; of the histories
+/// the numbers added to each, all of them the first time and where the keys do not line up.
+/// A frame that changed nothing but its moment makes nothing big and copies nothing.
+#[derive(Default)]
+struct Told {
+    /// the readings as the host has them (None: all go next)
+    readings: Option<Readings>,
+    /// the histories as the host has them, shared with the snapshot they came with (None: all
+    /// go next)
+    history: Option<Arc<Histories>>,
+}
+
+impl Told {
+    /// `snapshot` as the plugin host takes it after what it has: its moment (`now`), its
+    /// readings (`readings`, or `changed`) and its histories (`history`, or `added`) where
+    /// they changed.
+    fn snapshot(&mut self, snapshot: &lp_render::Snapshot) -> Value {
+        let mut told = Dict::default();
+        told.insert("now".into(), moment_told(&snapshot.now));
+        self.readings(&mut told, &snapshot.readings);
+        self.history(&mut told, &snapshot.history);
+        Value::Dict(told)
+    }
+
+    /// All of it goes again (the host may have lost what it was sent).
+    fn forget(&mut self) {
+        *self = Told::default();
+    }
+
+    /// The readings that changed where the keys are those the host has, in their order
+    /// (`changed`); all of them where they are not (`readings`).
+    fn readings(&mut self, told: &mut Dict, readings: &Readings) {
+        if let Some(had) = self
+            .readings
+            .as_mut()
+            .filter(|had| had.len() == readings.len())
+        {
+            let (mut changed, mut lined_up) = (Vec::new(), true);
+            for ((key, now), (was, then)) in readings.iter().zip(had.iter_mut()) {
+                if key != was {
+                    lined_up = false;
+                    break;
+                }
+                if !alike(now, then) {
+                    changed.push(reading_dict(key, now));
+                    then.clone_from(now);
+                }
+            }
+            if lined_up {
+                if !changed.is_empty() {
+                    told.insert("changed".into(), Value::List(changed));
+                }
+                return;
+            }
+        }
+        told.insert("readings".into(), all_readings(readings));
+        self.readings = Some(readings.clone());
+    }
+
+    /// The histories as they are now: nothing where they are those the host has (the same,
+    /// shared: a frame between two samples); where the host has the first of their keys in
+    /// their order, of each key the numbers it lacks with its length (`added`: the host adds
+    /// them and drops its oldest to that length), the series of a key it lacks whole; else
+    /// all of them (`history`).
+    fn history(&mut self, told: &mut Dict, history: &Arc<Histories>) {
+        if let Some(had) = &self.history {
+            if Arc::ptr_eq(had, history) {
+                return;
+            }
+            let lined_up = had.len() <= history.len()
+                && had.keys().zip(history.keys()).all(|(was, key)| was == key);
+            if lined_up {
+                let mut added = Dict::default();
+                for (n, (key, series)) in history.iter().enumerate() {
+                    let then = had
+                        .get_index(n)
+                        .map_or(&[][..], |(_, then)| then.as_slice());
+                    let more = added_to(then, series);
+                    if n >= had.len() || more > 0 || series.len() != then.len() {
+                        let length = Value::int(series.len() as i64);
+                        let new = numbers(&series[series.len() - more..]);
+                        added.insert(key.clone(), Value::List(vec![length, new]));
+                    }
+                }
+                if !added.is_empty() {
+                    told.insert("added".into(), Value::Dict(added));
+                }
+                self.history = Some(Arc::clone(history));
+                return;
+            }
+        }
+        told.insert("history".into(), all_history(history));
+        self.history = Some(Arc::clone(history));
+    }
+}
+
+/// How many numbers at the end of `series` the plugin host lacks where it has `then`: the
+/// fewest that make `series` of `then` (they go after its numbers, and its oldest go to the
+/// length of `series`); all of them where no few do.
+fn added_to(then: &[f64], series: &[f64]) -> usize {
+    let fewest = series.len().saturating_sub(then.len());
+    for more in fewest..=series.len().min(fewest + MOST_ADDED) {
+        let kept = series.len() - more;
+        // (the newest first: where they differ, it shows at once)
+        let old = then[then.len() - kept..].iter().rev();
+        if old
+            .zip(series[..kept].iter().rev())
+            .all(|(a, b)| a.to_bits() == b.to_bits())
+        {
+            return more;
+        }
+    }
+    series.len()
+}
+
+/// Whether the plugin host is told the same of two readings (1 is not 1.0 there, as Python's
+/// == takes it here, and a float is the same only bit for bit).
+fn alike(a: &lp_render::Reading, b: &lp_render::Reading) -> bool {
+    told_alike(&a.value, &b.value)
+        && a.unit == b.unit
+        && a.label == b.label
+        && a.origin == b.origin
+        && a.stamp.map(f64::to_bits) == b.stamp.map(f64::to_bits)
+        && a.device == b.device
+}
+
+fn told_alike(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::None, Value::None) => true,
+        (Value::Bool(a), Value::Bool(b)) => a == b,
+        (Value::Int(a), Value::Int(b)) => a == b,
+        (Value::Float(a), Value::Float(b)) => a.to_bits() == b.to_bits(),
+        (Value::Str(a), Value::Str(b)) => a == b,
+        (Value::List(a), Value::List(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| told_alike(a, b))
+        }
+        (Value::Dict(a), Value::Dict(b)) => {
+            a.len() == b.len()
+                && (a.iter().zip(b)).all(|((ka, a), (kb, b))| ka == kb && told_alike(a, b))
+        }
+        _ => false,
+    }
 }
 
 /// Pictures as the plugin host sends them: their keys and sizes, and the RGBA pixels of each
@@ -926,8 +1080,9 @@ fn act(host: &PluginHost, hub: &lp_services::host::PluginHost, message: &Dict, b
     }
 }
 
-/// An event of the app as the plugin host takes it.
-fn event_message(event: &lp_services::host::Event) -> Dict {
+/// An event of the app as the plugin host takes it, its snapshot after what `told` says the
+/// host has.
+fn event_message(event: &lp_services::host::Event, told: &mut Told) -> Dict {
     use lp_services::host::Event;
     let mut data = Dict::default();
     match event {
@@ -938,10 +1093,10 @@ fn event_message(event: &lp_services::host::Event) -> Dict {
             data.insert("mode".into(), mode.clone().map_or(Value::None, Value::Str));
         }
         Event::Sample { snapshot } => {
-            data.insert("snapshot".into(), snapshot_dict(snapshot));
+            data.insert("snapshot".into(), told.snapshot(snapshot));
         }
         Event::Fresh { snapshot, keys } => {
-            data.insert("snapshot".into(), snapshot_dict(snapshot));
+            data.insert("snapshot".into(), told.snapshot(snapshot));
             let keys = keys.iter().map(|k| Value::from(k.as_str())).collect();
             data.insert("keys".into(), Value::List(keys));
         }
@@ -987,16 +1142,26 @@ impl RemoteServices {
                     act(&acting.0, &acting.1, &message, &blob);
                 }
             });
+        // (what the host has of the events' snapshots, which its listeners share: an event is
+        // told whole before the next is made, so that each says what changed since the one
+        // before it)
+        let snapshots = Arc::new(Mutex::new(Told::default()));
         for event in lp_services::host::EVENTS {
             let telling = Arc::clone(&host);
             let tellings = Arc::clone(hub);
+            let snapshots = Arc::clone(&snapshots);
             let told = Box::new(move |event: &lp_services::host::Event| {
-                let mut fields = event_message(event);
+                let mut had = snapshots
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let mut fields = event_message(event, &mut had);
                 fields.insert(
                     "mode".into(),
                     tellings.mode().map_or(Value::None, Value::Str),
                 );
-                let _ = telling.request("emit", fields, &[]);
+                if telling.request("emit", fields, &[]).is_err() {
+                    had.forget(); // (the host may have lost what it was sent)
+                }
             });
             let _ = hub.listen(event, told, Some(PLUGINS_OWNER));
         }
@@ -1602,8 +1767,9 @@ pub struct PluginDrawing {
     opening: Dict,
     /// whether the theme has a plugin's screen or one of its widget types
     draws: bool,
-    /// the snapshot sent last (a frame's widgets share one: sent once)
-    snapshot: std::cell::RefCell<Value>,
+    /// what the host has of the frames' snapshots (a frame's widgets share one: its readings
+    /// go once)
+    told: std::cell::RefCell<Told>,
     /// the pictures sent, by key: the mark of their pixels
     sent: std::cell::RefCell<HashMap<String, i64>>,
     /// each widget's piece as it was given last, and the screen's picture
@@ -1665,7 +1831,7 @@ impl PluginDrawing {
             drawing: std::cell::RefCell::new(None),
             opening: fields,
             draws,
-            snapshot: std::cell::RefCell::new(Value::None),
+            told: std::cell::RefCell::new(Told::default()),
             sent: std::cell::RefCell::new(HashMap::new()),
             last: std::cell::RefCell::new(HashMap::new()),
             screen: std::cell::RefCell::new(None),
@@ -1716,65 +1882,16 @@ impl PluginDrawing {
         Ok(self.drawing.borrow().clone().unwrap_or(Value::None))
     }
 
-    /// The fields of a draw request for this frame: the snapshot where it is not the one sent
-    /// last, the pictures not sent before (their pixels in the blob that goes with it).
+    /// The fields of a draw request for this frame: frame_fields.
     fn frame_fields(
         &self,
         snapshot: &lp_render::Snapshot,
         frame: &lp_render::plugin::Frame,
     ) -> Result<(Dict, Vec<u8>), String> {
-        let mut fields = Dict::default();
-        fields.insert("drawing".into(), self.drawing()?);
-        let mut timing = Dict::default();
-        timing.insert("now".into(), Value::Float(frame.now));
-        timing.insert("fps".into(), Value::Float(frame.fps));
-        timing.insert("continuous".into(), Value::Bool(frame.continuous));
-        let (at, interval) = frame.sample;
-        timing.insert(
-            "sample".into(),
-            Value::List(vec![Value::Float(at), Value::Float(interval)]),
-        );
-        fields.insert("frame".into(), Value::Dict(timing));
-        let told = snapshot_dict(snapshot);
-        let mut last = self.snapshot.borrow_mut();
-        if *last == told {
-            fields.insert("snapshot".into(), Value::from("same"));
-        } else {
-            fields.insert("snapshot".into(), told.clone());
-            *last = told;
-        }
-        let mut blob = Vec::new();
+        let drawing = self.drawing()?;
+        let mut told = self.told.borrow_mut();
         let mut sent = self.sent.borrow_mut();
-        let mut pictures = Vec::new();
-        for (key, image) in &snapshot.images {
-            let rgba = if image.mode() == lp_pixels::Mode::RGBA {
-                std::borrow::Cow::Borrowed(image)
-            } else {
-                match image.convert(lp_pixels::Mode::RGBA) {
-                    Ok(converted) => std::borrow::Cow::Owned(converted),
-                    Err(_) => continue,
-                }
-            };
-            let mark = mark_of(&rgba);
-            let mut item = Dict::default();
-            item.insert("key".into(), Value::Str(key.clone()));
-            item.insert("mark".into(), Value::int(mark));
-            if sent.get(key) != Some(&mark) {
-                item.insert(
-                    "size".into(),
-                    Value::List(vec![
-                        Value::int(rgba.width() as i64),
-                        Value::int(rgba.height() as i64),
-                    ]),
-                );
-                blob.extend_from_slice(rgba.as_bytes());
-                sent.insert(key.clone(), mark);
-            }
-            pictures.push(Value::Dict(item));
-        }
-        sent.retain(|key, _| snapshot.images.contains_key(key));
-        fields.insert("pictures".into(), Value::List(pictures));
-        Ok((fields, blob))
+        Ok(frame_fields(drawing, &mut told, &mut sent, snapshot, frame))
     }
 
     fn ask(&self, op: &str, fields: Dict, blob: &[u8]) -> Result<(Dict, Vec<u8>), String> {
@@ -1784,11 +1901,67 @@ impl PluginDrawing {
             .request_with(op, fields, blob, &mut |told, _| seen_need(&seen, told));
         if answer.is_err() {
             // (the host may have lost what was sent: all goes again)
-            *self.snapshot.borrow_mut() = Value::None;
+            self.told.borrow_mut().forget();
             self.sent.borrow_mut().clear();
         }
         answer
     }
+}
+
+/// The fields of a draw request of `drawing` for this frame: of the snapshot what changed
+/// since the frame before (`told`: what the host has of it), the pictures not sent before
+/// (`sent`: the marks of those it has; their pixels in the blob that goes with it).
+fn frame_fields(
+    drawing: Value,
+    told: &mut Told,
+    sent: &mut HashMap<String, i64>,
+    snapshot: &lp_render::Snapshot,
+    frame: &lp_render::plugin::Frame,
+) -> (Dict, Vec<u8>) {
+    let mut fields = Dict::default();
+    fields.insert("drawing".into(), drawing);
+    let mut timing = Dict::default();
+    timing.insert("now".into(), Value::Float(frame.now));
+    timing.insert("fps".into(), Value::Float(frame.fps));
+    timing.insert("continuous".into(), Value::Bool(frame.continuous));
+    let (at, interval) = frame.sample;
+    timing.insert(
+        "sample".into(),
+        Value::List(vec![Value::Float(at), Value::Float(interval)]),
+    );
+    fields.insert("frame".into(), Value::Dict(timing));
+    fields.insert("snapshot".into(), told.snapshot(snapshot));
+    let mut blob = Vec::new();
+    let mut pictures = Vec::new();
+    for (key, image) in &snapshot.images {
+        let rgba = if image.mode() == lp_pixels::Mode::RGBA {
+            std::borrow::Cow::Borrowed(image)
+        } else {
+            match image.convert(lp_pixels::Mode::RGBA) {
+                Ok(converted) => std::borrow::Cow::Owned(converted),
+                Err(_) => continue,
+            }
+        };
+        let mark = mark_of(&rgba);
+        let mut item = Dict::default();
+        item.insert("key".into(), Value::Str(key.clone()));
+        item.insert("mark".into(), Value::int(mark));
+        if sent.get(key) != Some(&mark) {
+            item.insert(
+                "size".into(),
+                Value::List(vec![
+                    Value::int(rgba.width() as i64),
+                    Value::int(rgba.height() as i64),
+                ]),
+            );
+            blob.extend_from_slice(rgba.as_bytes());
+            sent.insert(key.clone(), mark);
+        }
+        pictures.push(Value::Dict(item));
+    }
+    sent.retain(|key, _| snapshot.images.contains_key(key));
+    fields.insert("pictures".into(), Value::List(pictures));
+    (fields, blob)
 }
 
 /// A number that tells pictures apart by their size and pixels.
@@ -2579,6 +2752,466 @@ mod tests {
         drivers.sort_unstable();
         let own = BUILT_IN_PARTS.iter().find(|(kind, _)| *kind == "devices");
         assert_eq!(own.map(|(_, names)| *names), Some(&drivers[..]));
+    }
+
+    // -- what goes of the snapshots (#87) ---------------------------------------------------
+
+    fn reading(value: Value) -> lp_render::Reading {
+        let mut reading = lp_render::Reading::of(value);
+        reading.unit = "°C".into();
+        reading
+    }
+
+    fn moment(second: u32, microsecond: u32) -> lp_render::snapshot::Moment {
+        let mut now = lp_render::snapshot::Moment::date(2026, 12, 12);
+        (now.hour, now.second, now.microsecond) = (12, second, microsecond);
+        now
+    }
+
+    fn snapshot_of(readings: &[(&str, Value)], history: Histories) -> lp_render::Snapshot {
+        lp_render::Snapshot {
+            readings: (readings.iter())
+                .map(|(key, value)| (key.to_string(), reading(value.clone())))
+                .collect(),
+            history: Arc::new(history),
+            now: moment(0, 0),
+            ..lp_render::Snapshot::default()
+        }
+    }
+
+    /// The parts of what a snapshot was told as.
+    fn parts(told: &Value) -> Vec<&str> {
+        let Value::Dict(told) = told else {
+            panic!("no dict: {told:?}")
+        };
+        told.keys().map(String::as_str).collect()
+    }
+
+    /// The plugin host's _Told as the tests take it: what it has of the snapshots, made of what
+    /// it was told (through JSON, as the pipe takes it).
+    #[derive(Default)]
+    struct Host {
+        readings: Vec<(String, Value)>,
+        history: indexmap::IndexMap<String, Vec<Value>>,
+        now: String,
+    }
+
+    impl Host {
+        fn take(&mut self, told: &Value) {
+            let body = lp_py::json::dumps(told, &lp_py::json::Dumps::default());
+            let Ok(Value::Dict(told)) = lp_py::json::loads(&body) else {
+                panic!("no dict: {body}")
+            };
+            self.now = text(&told, "now");
+            if let Value::List(all) = field(&told, "readings") {
+                let all = all.iter().map(|r| match r {
+                    Value::Dict(r) => (text(r, "key"), Value::Dict(r.clone())),
+                    _ => panic!("no reading: {r:?}"),
+                });
+                self.readings = all.collect();
+            }
+            if let Value::List(changed) = field(&told, "changed") {
+                for r in changed {
+                    let Value::Dict(r) = r else { panic!() };
+                    let had = self
+                        .readings
+                        .iter_mut()
+                        .find(|(key, _)| *key == text(r, "key"));
+                    had.expect("a reading it has").1 = Value::Dict(r.clone());
+                }
+            }
+            if let Value::Dict(all) = field(&told, "history") {
+                let all = all.iter().map(|(key, series)| match series {
+                    Value::List(series) => (key.clone(), series.clone()),
+                    _ => panic!("no series: {series:?}"),
+                });
+                self.history = all.collect();
+            }
+            if let Value::Dict(added) = field(&told, "added") {
+                for (key, both) in added {
+                    let Value::List(both) = both else { panic!() };
+                    let (Value::Int(length), Value::List(new)) = (&both[0], &both[1]) else {
+                        panic!("not a length and numbers: {both:?}")
+                    };
+                    let length = usize::try_from(length.clone()).unwrap();
+                    let series = self.history.entry(key.clone()).or_default();
+                    series.extend(new.iter().cloned());
+                    let over = series.len().saturating_sub(length);
+                    series.drain(..over);
+                }
+            }
+        }
+
+        /// Whether it has what `snapshot` holds, key for key and number for number.
+        fn has(&self, snapshot: &lp_render::Snapshot) -> bool {
+            let readings =
+                (snapshot.readings.iter()).map(|(key, r)| (key.clone(), reading_dict(key, r)));
+            let history = snapshot
+                .history
+                .iter()
+                .map(|(key, series)| match numbers(series) {
+                    Value::List(numbers) => (key.clone(), numbers),
+                    _ => unreachable!(),
+                });
+            let told = (self.readings.iter())
+                .zip(readings.clone())
+                .all(|((key, r), (was, then))| *key == was && r.repr() == then.repr());
+            self.readings.len() == snapshot.readings.len()
+                && told
+                && self.history.len() == snapshot.history.len()
+                && self
+                    .history
+                    .iter()
+                    .zip(history)
+                    .all(|((key, series), (was, then))| {
+                        *key == was
+                            && series.len() == then.len()
+                            && series.iter().zip(&then).all(|(a, b)| a.repr() == b.repr())
+                    })
+                && self.now == text(&dict_of(snapshot_dict(snapshot)), "now")
+        }
+    }
+
+    fn dict_of(value: Value) -> Dict {
+        match value {
+            Value::Dict(d) => d,
+            other => panic!("no dict: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_frame_between_two_samples_sends_only_its_moment() {
+        let history: Histories = [("cpu.load".to_string(), vec![1.0, 2.0])].into();
+        let first = snapshot_of(&[("cpu.load", Value::Float(2.0))], history);
+        let (mut told, mut host) = (Told::default(), Host::default());
+        let said = told.snapshot(&first);
+        assert_eq!(parts(&said), ["now", "readings", "history"]);
+        host.take(&said);
+        assert!(host.has(&first));
+        // (the main loop's frame between two samples: the same readings and histories, later)
+        for n in 1..5 {
+            let later = lp_render::Snapshot {
+                now: moment(n, 33_000 * n),
+                ..first.clone()
+            };
+            let said = told.snapshot(&later);
+            assert_eq!(parts(&said), ["now"]);
+            host.take(&said);
+            assert!(host.has(&later));
+            assert_eq!(
+                host.now,
+                format!("2026-12-12T12:00:{n:02}.{:06}", 33_000 * n)
+            );
+        }
+    }
+
+    #[test]
+    fn a_reading_that_changed_goes_alone_and_all_go_where_the_keys_change() {
+        let history: Histories = [("a".to_string(), vec![1.0])].into();
+        let mut shot = snapshot_of(
+            &[
+                ("a", Value::Float(1.0)),
+                ("b", Value::int(1)),
+                ("c", Value::from("x")),
+            ],
+            history,
+        );
+        let (mut told, mut host) = (Told::default(), Host::default());
+        host.take(&told.snapshot(&shot));
+        shot.readings["b"].value = Value::Float(1.0); // (1 == 1.0, but not to the host)
+        let said = told.snapshot(&shot);
+        assert_eq!(parts(&said), ["now", "changed"]);
+        let Value::List(changed) = field(&dict_of(said.clone()), "changed").clone() else {
+            panic!()
+        };
+        assert_eq!(changed.len(), 1);
+        host.take(&said);
+        assert!(host.has(&shot));
+        shot.readings["c"].label = "Name".into();
+        shot.readings["a"].stamp = Some(3.5);
+        let said = told.snapshot(&shot);
+        let Value::List(changed) = field(&dict_of(said.clone()), "changed").clone() else {
+            panic!()
+        };
+        assert_eq!(changed.len(), 2);
+        host.take(&said);
+        assert!(host.has(&shot));
+        assert_eq!(parts(&told.snapshot(&shot)), ["now"]);
+        // a reading more, or one gone, or another order: all of them
+        shot.readings.insert("d".into(), reading(Value::None));
+        let said = told.snapshot(&shot);
+        assert_eq!(parts(&said), ["now", "readings"]);
+        host.take(&said);
+        assert!(host.has(&shot));
+        shot.readings.swap_indices(0, 1);
+        let said = told.snapshot(&shot);
+        assert_eq!(parts(&said), ["now", "readings"]);
+        host.take(&said);
+        assert!(host.has(&shot));
+        shot.readings.shift_remove("c");
+        host.take(&told.snapshot(&shot));
+        assert!(host.has(&shot));
+    }
+
+    /// The app's histories after `samples` samples, as Hub::snapshot keeps them (the newest
+    /// HISTORY_LENGTH numbers of each key, a key from its first number on): a count, a number
+    /// that stays for five samples, one on every other sample only, one that comes late, one
+    /// that is NaN at times and one that never changes.
+    fn histories(samples: usize) -> Histories {
+        let length = crate::sensors::HISTORY_LENGTH;
+        let mut kept: Histories = indexmap::IndexMap::new();
+        for n in 1..=samples {
+            let nan = if n.is_multiple_of(7) {
+                f64::NAN
+            } else {
+                n as f64
+            };
+            let numbers = [
+                ("count", Some(n as f64)),
+                ("slow", Some((n / 5) as f64)),
+                ("even", n.is_multiple_of(2).then_some(n as f64 / 3.0)),
+                ("flat", Some(0.0)),
+                ("late", (n >= 30).then_some(n as f64)),
+                ("nan", Some(nan)),
+            ];
+            for (key, number) in numbers {
+                if let Some(number) = number {
+                    let series = kept.entry(key.to_string()).or_default();
+                    if series.len() == length {
+                        series.remove(0);
+                    }
+                    series.push(number);
+                }
+            }
+        }
+        kept
+    }
+
+    #[test]
+    fn the_host_s_histories_are_the_app_s_number_for_number() {
+        let (mut told, mut host) = (Told::default(), Host::default());
+        let (mut whole, mut numbers_sent) = (0, 0);
+        let mut samples = 1;
+        // (a drawing told every sample, then every few, then after more than it looks for)
+        let mut steps = vec![1; 700];
+        steps.extend([
+            2,
+            3,
+            1,
+            5,
+            MOST_ADDED,
+            MOST_ADDED + 1,
+            40,
+            1,
+            1,
+            650,
+            1,
+            2,
+            1,
+        ]);
+        for step in steps {
+            samples += step;
+            let shot = lp_render::Snapshot {
+                readings: [("count".to_string(), reading(Value::int(samples as i64)))].into(),
+                history: Arc::new(histories(samples)),
+                now: moment((samples % 60) as u32, 0),
+                ..lp_render::Snapshot::default()
+            };
+            let said = told.snapshot(&shot);
+            whole += usize::from(parts(&said).contains(&"history"));
+            if step == 1 && samples > 2 {
+                // (one sample: one number at most of each key, and none of one that stayed)
+                let Value::Dict(added) = field(&dict_of(said.clone()), "added").clone() else {
+                    panic!("no numbers added: {said:?}")
+                };
+                for (key, both) in &added {
+                    let Value::List(both) = both else { panic!() };
+                    let Value::List(new) = &both[1] else { panic!() };
+                    assert!(
+                        new.len() <= 1 || (key == "late" && samples == 30),
+                        "{key} {both:?}"
+                    );
+                    numbers_sent += new.len();
+                }
+                if samples > 30 {
+                    assert!(!added.contains_key("flat") || samples <= 600, "{added:?}");
+                }
+            }
+            host.take(&said);
+            assert!(
+                host.has(&shot),
+                "after {samples} samples (a step of {step})"
+            );
+        }
+        assert_eq!(whole, 1, "the histories went whole only the first time");
+        assert!(numbers_sent > 3000, "{numbers_sent}");
+    }
+
+    #[test]
+    fn histories_that_do_not_line_up_go_whole() {
+        let (mut told, mut host) = (Told::default(), Host::default());
+        let mut shot = snapshot_of(&[("a", Value::int(1))], histories(50));
+        host.take(&told.snapshot(&shot));
+        // a key gone, or the keys in another order: all of them
+        let mut fewer = histories(51);
+        fewer.shift_remove("slow");
+        shot.history = Arc::new(fewer);
+        let said = told.snapshot(&shot);
+        assert_eq!(parts(&said), ["now", "history"]);
+        host.take(&said);
+        assert!(host.has(&shot));
+        let mut turned = histories(52);
+        turned.swap_indices(0, 2);
+        shot.history = Arc::new(turned);
+        let said = told.snapshot(&shot);
+        assert_eq!(parts(&said), ["now", "history"]);
+        host.take(&said);
+        assert!(host.has(&shot));
+        // the same keys begun anew (a reset): each series whole, as numbers added
+        let mut anew = histories(40);
+        anew.swap_indices(0, 2);
+        shot.history = Arc::new(anew);
+        let said = told.snapshot(&shot);
+        assert_eq!(parts(&said), ["now", "added"]);
+        host.take(&said);
+        assert!(host.has(&shot));
+        // and after a request the host may have lost: all of it again
+        told.forget();
+        let said = told.snapshot(&shot);
+        assert_eq!(parts(&said), ["now", "readings", "history"]);
+        let mut fresh = Host::default();
+        fresh.take(&said);
+        assert!(fresh.has(&shot));
+    }
+
+    #[test]
+    fn the_services_events_send_what_changed_since_the_event_before() {
+        use lp_services::host::Event;
+        let shot = Arc::new(snapshot_of(&[("a", Value::int(1))], histories(10)));
+        let mut told = Told::default();
+        let sample = Event::Sample {
+            snapshot: Arc::clone(&shot),
+        };
+        let data = |message: Dict| dict_of(field(&message, "data").clone());
+        let first = data(event_message(&sample, &mut told));
+        assert_eq!(
+            parts(field(&first, "snapshot")),
+            ["now", "readings", "history"]
+        );
+        let mut moved = (*shot).clone();
+        moved.readings["a"].value = Value::int(2);
+        let fresh = Event::Fresh {
+            snapshot: Arc::new(moved),
+            keys: ["a".to_string()].into(),
+        };
+        let then = data(event_message(&fresh, &mut told));
+        assert_eq!(parts(field(&then, "snapshot")), ["now", "changed"]);
+        assert_eq!(parts(&Value::Dict(then)), ["snapshot", "keys"]);
+    }
+
+    /// The cost of a frame's fields with 263 readings of 600 numbers each, as LibreHardware-
+    /// Monitor gives them (#87): `cargo test --release -p libre-panel --lib frame_fields_cost
+    /// -- --ignored --nocapture`; with LP_MEASURE_DIR the bodies go there too (first.json,
+    /// between.json, after.json), for the host's side.
+    #[test]
+    #[ignore]
+    fn frame_fields_cost() {
+        const READINGS: usize = 263;
+        const POINTS: usize = 600;
+        let value_at = |key: usize, n: usize| {
+            // (half the keys short numbers, an eighth of a degree; half long ones, a load)
+            let step = ((n * 37 + key * 11) % 1000) as f64;
+            if key.is_multiple_of(2) {
+                step / 8.0
+            } else {
+                step / 3.0
+            }
+        };
+        // the snapshot after `samples` samples
+        let snapshot_at = |samples: usize, micros: u32| {
+            let mut readings = indexmap::IndexMap::new();
+            let mut history = indexmap::IndexMap::new();
+            for key in 0..READINGS {
+                let name = format!("lhm.part{}.sensor{}", key / 8, key % 8);
+                let mut reading = reading(Value::Float(value_at(key, samples - 1)));
+                reading.label = format!("Sensor #{key}");
+                reading.device = "AMD Ryzen 9 7950X".into();
+                readings.insert(name.clone(), reading);
+                let first = samples.saturating_sub(POINTS);
+                history.insert(name, (first..samples).map(|n| value_at(key, n)).collect());
+            }
+            lp_render::Snapshot {
+                readings,
+                history: Arc::new(history),
+                now: moment(micros / 1_000_000, micros % 1_000_000),
+                ..lp_render::Snapshot::default()
+            }
+        };
+        let frame = lp_render::plugin::Frame {
+            now: 1.0,
+            fps: 30.0,
+            continuous: false,
+            sample: (0.5, 1.0),
+            shown: None,
+            toast: None,
+        };
+        // a frame's fields and the body they go as (PluginHost::request's)
+        let body = |told: &mut Told, snapshot: &lp_render::Snapshot| {
+            let mut sent = HashMap::new();
+            let (mut message, _) = frame_fields(Value::int(1), told, &mut sent, snapshot, &frame);
+            message.insert("id".into(), Value::int(7));
+            message.insert("op".into(), Value::from("draw.widget"));
+            lp_py::json::dumps(&Value::Dict(message), &lp_py::json::Dumps::default())
+        };
+        let out = std::env::var("LP_MEASURE_DIR").ok().map(PathBuf::from);
+        let rounds = 30;
+        let first = snapshot_at(POINTS + 10, 0);
+        let (mut told, mut whole) = (Told::default(), String::new());
+        let begun = std::time::Instant::now();
+        for _ in 0..rounds {
+            told = Told::default();
+            whole = body(&mut told, &first);
+        }
+        let took = begun.elapsed().as_secs_f64() / f64::from(rounds);
+        println!("first frame: {:.3} ms, {} bytes", took * 1e3, whole.len());
+        // frames between two samples: the same readings and histories, later
+        let mut between = String::new();
+        let begun = std::time::Instant::now();
+        for n in 1..=rounds {
+            let later = lp_render::Snapshot {
+                now: moment(0, n * 33_000),
+                ..first.clone()
+            };
+            between = body(&mut told, &later);
+        }
+        let took = begun.elapsed().as_secs_f64() / f64::from(rounds);
+        println!(
+            "between samples: {:.3} ms a frame, {} bytes",
+            took * 1e3,
+            between.len()
+        );
+        // the frame after a sample: every reading new, a number more in each history
+        let (mut took, mut after) = (0.0, String::new());
+        for n in 0..rounds as usize {
+            let mut told = Told::default();
+            let _ = body(&mut told, &snapshot_at(POINTS + 10 + n, 0));
+            let next = snapshot_at(POINTS + 11 + n, 500_000);
+            let begun = std::time::Instant::now();
+            after = body(&mut told, &next);
+            took += begun.elapsed().as_secs_f64();
+        }
+        let took = took / f64::from(rounds);
+        println!(
+            "after a sample: {:.3} ms a frame, {} bytes",
+            took * 1e3,
+            after.len()
+        );
+        if let Some(out) = out {
+            std::fs::create_dir_all(&out).unwrap();
+            std::fs::write(out.join("first.json"), &whole).unwrap();
+            std::fs::write(out.join("between.json"), &between).unwrap();
+            std::fs::write(out.join("after.json"), &after).unwrap();
+        }
     }
 
     #[test]

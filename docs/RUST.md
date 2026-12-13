@@ -2699,6 +2699,21 @@ word of the app's language in one of its fonts, so a host that does not find the
       virtual panel; render_ms the app's, CPU of one core): a new screen picture every
       frame 12.8 ms, the app 32 %, the host 9 %; the same picture 8.5 ms, the app 27 %, the
       host 2 % (its piece kept as Python's `_screen_last` keeps it: before that 11.2 ms)
+- [x] the snapshots go with only what changed (#87): a drawing's frames and the services'
+      events each send the moment; the readings where one changed (only those, while the
+      keys stay the same); of the histories, the numbers added to each with its length (the
+      host adds them and drops its oldest to that length), all of them the first time, where
+      the keys do not line up and after a request that failed (plugins.rs' Told, the host's
+      _Told). The app knows what changed without making the big dict: the histories are one
+      shared Arc from sample to sample, the readings are held as sent and compared. Between
+      two samples nothing but the moment goes, and the host sets it on the snapshot it keeps,
+      as the Python app's loop did. Measured with 263 readings of 600 numbers each
+      (`frame_fields_cost` in plugins.rs, release build; the host's side timed on the same
+      bodies): a frame between two samples 0.07 ms and 190 bytes where it took 129 ms and
+      1.8 MB, the host 0.02 ms where it took 25; a frame after a sample 1.2 to 1.4 ms and
+      52 KB, the host 4.5 ms (it took 133 and 23). A moving plugin widget on such readings at
+      30 fps (virtual panel, `LP_PROFILE`): 29.8 to 29.9 frames a second where it was 4.7 to
+      5.1, the app 4.9 % of a core and the host 2.4 % where they took 85 % and 13.5 %
 
 ### R11 packaging
 - [x] a folder to try on a Windows PC, built by CI (ci.yml's `try`, the artifact
