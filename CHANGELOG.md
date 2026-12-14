@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.9.10 — 2026-12-14
+
+A plugin's widget keeps the panel at its pace again with many readings, and a network drive
+that does not answer no longer stops the panel. The Calendar module's week can begin on
+Sunday, a MAJESTY 9.16" with the USB ids of the Hongtai screens is driven as the MAJESTY, and
+the names beside a module's readings are one size in each column.
 
 **Faster**
 - **A plugin's widget or screen keeps the panel at its pace with many readings.** With every
