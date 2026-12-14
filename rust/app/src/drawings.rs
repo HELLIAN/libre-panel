@@ -98,7 +98,7 @@ fn demo(t: Option<f64>, fonts: &Path) -> Answer<Snapshot> {
     let mut snapshot =
         lp_services::demo::demo_snapshot(t, lp_services::demo::HISTORY_SAMPLES, zone)
             .map_err(Refused::Failed)?;
-    snapshot.images = demo_pictures(fonts)?;
+    snapshot.images = lp_render::snapshot::shared(demo_pictures(fonts)?);
     Ok(snapshot)
 }
 

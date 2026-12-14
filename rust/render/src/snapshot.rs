@@ -50,7 +50,20 @@ pub struct Snapshot {
     pub now: Moment,
     /// the fold of `now` (datetime's: true for the later of two moments of one local time)
     pub fold: bool,
-    pub images: IndexMap<String, Image>,
+    pub images: Pictures,
+}
+
+/// The pictures of a snapshot by key, each shared: a snapshot is copied for every frame and
+/// its pictures are not (megabytes each), and a picture that stays is the same one from sample
+/// to sample, so that who sends it on knows by that it has not changed (plugins.rs).
+pub type Pictures = IndexMap<String, std::sync::Arc<Image>>;
+
+/// `found` as a snapshot's pictures.
+pub fn shared(found: IndexMap<String, Image>) -> Pictures {
+    let found = found.into_iter();
+    found
+        .map(|(key, image)| (key, std::sync::Arc::new(image)))
+        .collect()
 }
 
 impl Default for Snapshot {

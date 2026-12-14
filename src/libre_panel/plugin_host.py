@@ -129,6 +129,8 @@ class Host:
         self.bridge: Bridge | None = None
         self.services: Any = None
         self.events_told = _Told()  # (the snapshots of the app's events, as they were sent)
+        self._hears: list[str] = []  # (the events the app was told to send: none at first)
+        self._hears_lock = threading.Lock()
         self._local = threading.local()  # the request each worker answers (ask_app's)
 
     # -- the messages ----------------------------------------------------------------------
@@ -263,7 +265,7 @@ class Host:
                 part["error"] = found.error
             parts.append(part)
         return {"api": API_VERSION, "parts": parts, "errors": list(self.registry.errors),
-                "held_back": list(self.registry.held_back)}  # fmt: skip
+                "held_back": list(self.registry.held_back), "hears": True}  # fmt: skip
 
     def check(self, message: dict[str, Any], blob: bytes) -> dict[str, Any]:
         """Each part loaded, as `libre-panel plugins` shows it: "" or why it failed."""
@@ -358,11 +360,17 @@ class Host:
                    if name in self.registry.parts.get("services", {})]  # fmt: skip
         options = message.get("options") or {}
         config = SimpleNamespace(services=SimpleNamespace(enabled=enabled, options=options))
+        if "mode" in message:  # (the mode on now, for the services that start)
+            self.bridge.mode_now = message["mode"]
         self.services.apply(config)
+        self.tell_hears()
         return {"state": dict(self.services.state)}
 
     def services_restart(self, message: dict[str, Any], blob: bytes) -> dict[str, Any]:
+        if self.bridge is not None and "mode" in message:
+            self.bridge.mode_now = message["mode"]
         state = self.services.restart(message["name"]) if self.services else "not installed"
+        self.tell_hears()
         return {"state": state}
 
     def services_stop(self, message: dict[str, Any], blob: bytes) -> dict[str, Any]:
@@ -372,7 +380,35 @@ class Host:
             if self.bridge is not None:
                 self.bridge.close()
             self.bridge = None
+        self.tell_hears()
         return {}
+
+    def hears(self) -> list[str]:
+        """The app's events the services here are to be told: those they listen to; while one
+        runs, ``sample`` and ``mode-changed`` too (``host.snapshot()`` and ``host.mode`` are
+        made of them), and ``fresh`` once one read ``host.snapshot()`` (it is brought up to
+        date between two samples too). The app sends no other, and makes none that nobody
+        hears (a ``fresh`` on every frame)."""
+        from libre_panel.plugins.host import EVENTS
+
+        bridge = self.bridge
+        if bridge is None:
+            return []
+        heard = bridge.heard()
+        if self.services is not None and self.services.running:
+            heard |= {"sample", "mode-changed"}
+            if bridge.read_latest:
+                heard.add("fresh")
+        return [event for event in EVENTS if event in heard]
+
+    def tell_hears(self) -> None:
+        """The events the services are to be told, said to the app where they changed (before
+        the answer of the request that changed them: the app has them in place then)."""
+        with self._hears_lock:
+            hears = self.hears()
+            if hears != self._hears:
+                self._hears = hears
+                self.event("hears", events=hears)
 
     def summary(self, message: dict[str, Any], blob: bytes) -> dict[str, Any]:
         """What a running service says it is doing (its card), or None."""
@@ -1221,6 +1257,7 @@ def _make_bridge() -> type:
         (the theme, the mode, whether a toast shows); what it tells them comes back here."""
 
         def __init__(self, host: Host) -> None:
+            self.read_latest = False  # (whether a service read host.snapshot())
             super().__init__()
             self.host = host
             self.mode_now: str | None = None
@@ -1229,6 +1266,26 @@ def _make_bridge() -> type:
         @property
         def mode(self) -> str | None:  # (the main loop's, as it last told)
             return self.mode_now
+
+        @property
+        def latest(self) -> Any:  # (host.snapshot(): the app sends fresh too from now on)
+            if not self.read_latest:
+                self.read_latest = True
+                self.host.tell_hears()
+            return self._latest
+
+        @latest.setter
+        def latest(self, snapshot: Any) -> None:
+            self._latest = snapshot
+
+        def heard(self) -> set[str]:
+            """The events somebody listens to."""
+            with self._lock:
+                return {event for event, listeners in self._listeners.items() if listeners}
+
+        def listen(self, event: str, callback: Any, owner: str | None = None) -> None:
+            super().listen(event, callback, owner)
+            self.host.tell_hears()
 
         def publish(self, reading: Any, owner: str | None = None) -> None:
             super().publish(reading, owner)
@@ -1284,6 +1341,7 @@ def _make_bridge() -> type:
         def forget(self, owner: str) -> None:
             super().forget(owner)
             self.host.event("forget", owner=owner)
+            self.host.tell_hears()
 
     return Bridge
 

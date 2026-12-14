@@ -215,7 +215,7 @@ pub fn round_picture(
     if last {
         // the game service keeps the last game's logo: this round's
         if let Some(logo) = app.and_then(|app| app.images().swap_remove("game.logo")) {
-            images.insert("game.logo".to_string(), logo);
+            images.insert("game.logo".to_string(), std::sync::Arc::new(logo));
         }
     }
     let session = report.get("session").and_then(Value::as_dict);

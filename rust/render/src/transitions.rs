@@ -363,7 +363,7 @@ impl Transition {
             Kind::Morph(morph) => morph.frame(old, new, t, self.canvas.as_ref(), renderer),
             Kind::Comet(flown) => comet(flown, old, new, t, self.canvas.as_ref(), &colours),
             Kind::Portal(opening) => portal(opening, old, new, t, self.canvas.as_ref(), &colours),
-            Kind::Plugin(played) => played.frame(old, new, t).map_err(Failed),
+            Kind::Plugin(played) => played.frame(old, old_key, new, t).map_err(Failed),
         }
     }
 }

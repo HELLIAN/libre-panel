@@ -496,6 +496,15 @@ impl PluginHost {
         Ok(())
     }
 
+    /// Hears no more of `event` with what `owner` listened (its other events it still hears).
+    pub fn unlisten(&self, event: &str, owner: &str) {
+        self.with(|state| {
+            if let Some(listeners) = state.listeners.get_mut(event) {
+                listeners.retain(|(by, _)| by.as_deref() != Some(owner));
+            }
+        });
+    }
+
     // -- for the main loop -------------------------------------------------------------------
 
     /// Where the services keep their files: `<settings>/plugins-data`.

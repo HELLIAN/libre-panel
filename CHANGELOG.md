@@ -17,6 +17,27 @@
   read it where it took 25), a frame after a sample 1.2 to 1.5 ms where it took 133.
   Plugins see the same readings, histories and time as before, the time in every frame.
   Reported in #87.
+- **A picture that stays is not read again in every frame.** For each frame of a plugin's
+  widget or screen, Libre Panel read every picture a source or a service holds (an album's
+  cover, a game's logo, a plugin's picture) to know whether the plugin host had it already,
+  and made it RGBA where it was not: for a picture of 1920×480 that is 3.7 MB read for every
+  such widget in every frame, and the picture was copied with every frame's readings too. A
+  picture that stays is now the same one from sample to sample, shared, not copied, and is
+  known by that: only a new one is read, and sent where its pixels changed. With a plugin's
+  widget that moves and such a picture, at 30 fps: a frame 0.5 to 0.9 ms where it took 2.6
+  to 4.0, Libre Panel 0.6 to 0.9 % of a core where it took 7.0 to 9.4 %. A plugin's
+  transition knows its old frame so too.
+- **The plugin host is told only the events its services hear.** Where a plugin was
+  installed, Libre Panel told the plugin host every event, whether a plugin's service
+  listened or not: with a source read on every frame (the volume, a plugin's) a `fresh` in
+  every frame, its readings copied and sent. The plugin host now says which events its
+  services listen to (and, while one runs, the samples and the mode, which `host.snapshot()`
+  and `host.mode` are made of), and Libre Panel makes and sends no other. With a source read
+  on every frame, 263 readings more and a plugin's widget that moves, at 30 fps: Libre Panel
+  1.8 to 1.9 % of a core where it took 2.8 to 3.1 % without a plugin's service, 1.9 to 2.3 %
+  where it took 2.6 to 3.1 % with one that hears nothing, 1.7 to 2.0 % where it took 2.6 to
+  3.0 % with one that hears the samples alone; the plugin host 1.6 to 2.1 % where it took 2.0
+  to 2.4 %.
 
 **Changed**
 - **The JONSBO TX360's picture stands upright on its panel** with 0.9.9's model and

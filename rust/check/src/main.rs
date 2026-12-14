@@ -2972,7 +2972,8 @@ fn run(case: &Value) -> Result<Value, String> {
                         let Ok(mut base) = lp_services::demo::demo_snapshot(t, demo, zone) else {
                             return snapshot_of(given);
                         };
-                        base.images = lp_services::demo::pictures(&fonts_dir).unwrap_or_default();
+                        let pictures = lp_services::demo::pictures(&fonts_dir);
+                        base.images = lp_render::snapshot::shared(pictures.unwrap_or_default());
                         base.readings.extend(snapshot_of(given).readings);
                         for key in given["drop"].as_array().into_iter().flatten() {
                             base.readings.shift_remove(key.as_str().unwrap_or(""));
@@ -3724,7 +3725,9 @@ fn run(case: &Value) -> Result<Value, String> {
                 None => lp_render::snapshot::Snapshot::default(),
             };
             for (key, picture) in case["images"].as_object().into_iter().flatten() {
-                snapshot.images.insert(key.clone(), image_of(picture)?);
+                snapshot
+                    .images
+                    .insert(key.clone(), std::sync::Arc::new(image_of(picture)?));
             }
             if let Some(at) = case["now"].as_array() {
                 // (the moment its clocks tell)
@@ -3939,7 +3942,9 @@ fn run(case: &Value) -> Result<Value, String> {
                 // (the pictures a band's message names: a cover, an app's icon)
                 let mut snapshot = lp_render::snapshot::Snapshot::default();
                 for (key, picture) in case["images"].as_object().into_iter().flatten() {
-                    snapshot.images.insert(key.clone(), image_of(picture)?);
+                    snapshot
+                        .images
+                        .insert(key.clone(), std::sync::Arc::new(image_of(picture)?));
                 }
                 renderer.set_snapshot(snapshot);
                 renderers.push(renderer);
@@ -4666,11 +4671,14 @@ fn snapshot_of(v: &Value) -> lp_render::snapshot::Snapshot {
     // (the keys of the pictures, a blank one each; or each key with its picture)
     for key in v["images"].as_array().into_iter().flatten() {
         let blank = Image::blank(Mode::RGBA, 1, 1);
-        snap.images.insert(key.as_str().unwrap_or("").into(), blank);
+        snap.images.insert(
+            key.as_str().unwrap_or("").into(),
+            std::sync::Arc::new(blank),
+        );
     }
     for (key, picture) in v["images"].as_object().into_iter().flatten() {
         if let Ok(im) = image_of(picture) {
-            snap.images.insert(key.clone(), im);
+            snap.images.insert(key.clone(), std::sync::Arc::new(im));
         }
     }
     if let Some(now) = v["now"].as_array() {

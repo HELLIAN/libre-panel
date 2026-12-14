@@ -870,7 +870,8 @@ impl Slot {
             return light::mix(own, ground, MIXED);
         }
         if PLAYBACK.contains(&kind) {
-            if let Some(found) = snapshot.images.get("media.cover").and_then(cover::dominant) {
+            let playing = snapshot.images.get("media.cover");
+            if let Some(found) = playing.and_then(|picture| cover::dominant(picture)) {
                 return light::mix(found.map(i64::from), ground, MIXED);
             }
             return light::mix(c.text3, ground, 0.5);

@@ -233,7 +233,7 @@ fn preview_command(args: &[String]) -> Result<(), String> {
             lp_services::demo::HISTORY_SAMPLES,
             zone,
         )?;
-        snapshot.images = lp_services::demo::pictures(&env.fonts_dir)?;
+        snapshot.images = lp_render::snapshot::shared(lp_services::demo::pictures(&env.fonts_dir)?);
         snapshot
     };
     let drawn = renderer.render(snapshot, lp_render::video::monotonic());

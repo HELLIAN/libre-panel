@@ -121,8 +121,9 @@ pub struct TransitionInfo {
 
 /// A plugin's transition, playing.
 pub trait PluginTransition {
-    /// frame(old, new, t): the frame it shows `t` of the way (RGB, the frames' size).
-    fn frame(&mut self, old: &Image, new: &Image, t: f64) -> Result<Image, String>;
+    /// frame(old, new, t): the frame it shows `t` of the way (RGB, the frames' size);
+    /// `old_key` says which old frame it is (Transition::frame's: the same key, the same frame).
+    fn frame(&mut self, old: &Image, old_key: u64, new: &Image, t: f64) -> Result<Image, String>;
 
     /// on_switch(theme, mode, mode_changed): what a switch does while it plays.
     fn on_switch(

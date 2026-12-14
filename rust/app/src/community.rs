@@ -714,7 +714,8 @@ fn look(data: &[u8], model_id: &str, places: &Places, env: &Env) -> Result<Vec<u
         zone,
     )
     .map_err(bad)?;
-    snapshot.images = lp_services::demo::pictures(&env.fonts_dir).map_err(bad)?;
+    let pictures = lp_services::demo::pictures(&env.fonts_dir).map_err(bad)?;
+    snapshot.images = lp_render::snapshot::shared(pictures);
     let drawn = renderer.render(snapshot, lp_render::video::monotonic());
     renderer.close();
     let (frame, _boxes) = drawn.map_err(|why| (500, why.0))?;

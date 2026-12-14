@@ -400,7 +400,7 @@ fn start(given: &Dict) -> Result<String, String> {
     let snapshot = Snapshot {
         readings: readings(&demo, &language)?,
         history: Arc::new(histories(&demo)?),
-        images: pictures(&demo),
+        images: lp_render::snapshot::shared(pictures(&demo)),
         ..Snapshot::default()
     };
     let stage = Stage {

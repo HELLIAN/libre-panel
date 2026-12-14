@@ -1945,7 +1945,7 @@ fn notices(case: &Value) -> Result<Value, String> {
             }
             for key in step[3].as_array().into_iter().flatten() {
                 let dot = lp_pixels::Image::new(lp_pixels::Mode::RGB, 1, 1, &[0, 0, 0]);
-                snapshot.images.insert(text(key), dot);
+                snapshot.images.insert(text(key), std::sync::Arc::new(dot));
             }
             let actions = match step[1].as_str().unwrap_or("") {
                 "sample" => core.sample(&snapshot, now),

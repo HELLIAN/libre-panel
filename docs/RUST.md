@@ -2658,8 +2658,9 @@ word of the app's language in one of its fonts, so a host that does not find the
 - [x] sensor sources: opened with their options, read with the keys the themes on show want,
       their pictures when they change
 - [x] services: started, stopped and restarted as ServiceManager does it, with the events of
-      the app's host (samples with their snapshot, the mode); what they publish, their states,
-      pictures, themes and modes asked for, and their toasts with the app's answer
+      the app's host that they hear (samples with their snapshot, the mode); what they
+      publish, their states, pictures, themes and modes asked for, and their toasts with the
+      app's answer
 - [x] widget types and screens: drawn in the host for the theme as the app has it (its
       palette, fonts, size, readings and their pictures, the frame's rate and progress) by
       plugins/drawing.py, which gives a plugin's context what Python's renderer gave it, without
@@ -2715,6 +2716,24 @@ word of the app's language in one of its fonts, so a host that does not find the
       readings at 30 fps (virtual panel, `LP_PROFILE`): 29.8 to 29.9 frames a second where it
       was 4.7 to 5.1, the app 4.9 % of a core and the host 2.4 % where they took 85 % and
       13.5 %
+- [x] nothing done for what stays or for what nobody hears: a snapshot's pictures are shared
+      (lp_render's Pictures), a source's taken again only where the number that says which it
+      holds changed (Source::images_state), so a picture that stays is the same one from
+      sample to sample and a frame's snapshot copies none; a drawing knows a picture the host
+      has by that (plugins.rs' Sent: not marked, made RGBA or sent again), a transition its
+      old frame by its key. The host says which events its services hear (`hears`, before
+      the answer of the request that changed it: those they listen to; while one runs
+      `sample` and `mode-changed`, which `host.snapshot()` and `host.mode` are made of; `fresh`
+      once one read `host.snapshot()`), and the app's services host has a listener of the
+      plugins' for those alone (Hearing): the main loop makes no `fresh` nobody hears, and an
+      event left out leaves Told as it was, the next that goes saying what changed since the
+      last that went. Measured (virtual panel, 30 fps, a plugin's widget that moves, the CPU
+      of /proc over 30 s, twice): with a 1920×480 picture that stays a frame 0.5 to 0.9 ms
+      where it took 2.6 to 4.0, the app 0.6 to 0.9 % of a core where it took 7.0 to 9.4
+      (`picture_cost` in plugins.rs: 0.002 ms a frame for it where it took 1.3, 2.2 for an
+      RGB picture); with a source read on every frame and 263 readings more the app 1.7 to
+      2.3 % where it took 2.6 to 3.1, the host 1.6 to 2.1 % where it took 2.0 to 2.4, whether
+      no service runs, one that hears nothing or one that hears the samples
 
 ### R11 packaging
 - [x] a folder to try on a Windows PC, built by CI (ci.yml's `try`, the artifact

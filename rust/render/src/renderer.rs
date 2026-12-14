@@ -745,7 +745,8 @@ impl Renderer {
     /// context.image: a picture a service or a source published, as of the readings the frame
     /// was last drawn of; None for none.
     pub(crate) fn image(&self, key: &str) -> Option<&Image> {
-        self.snapshot.as_ref()?.images.get(key)
+        let found = self.snapshot.as_ref()?.images.get(key)?;
+        Some(found)
     }
 
     /// The readings what is drawn over the frame takes its pictures of, as a frame drawn of
@@ -818,7 +819,7 @@ impl Renderer {
                 .snapshot
                 .as_ref()
                 .and_then(|s| s.images.get("media.cover"))
-                .and_then(cover::dominant);
+                .and_then(|image| cover::dominant(image));
             if let Some([r, g, b]) = carried {
                 let alpha = (255.0 * alpha_scale).trunc() as i64;
                 return Ok(Some([r.into(), g.into(), b.into(), alpha]));
@@ -1320,7 +1321,7 @@ impl Renderer {
         let found = snapshot
             .images
             .get(name)
-            .map(crate::cover::colours)
+            .map(|image| crate::cover::colours(image))
             .unwrap_or_default();
         let target = if found.is_empty() {
             pools.to_vec()
@@ -1477,7 +1478,8 @@ impl Renderer {
 
     /// The picture a source or a service has under `name`, in the frame's snapshot.
     pub(crate) fn live_picture(&self, name: &str) -> Option<&Image> {
-        self.snapshot.as_ref()?.images.get(name)
+        let found = self.snapshot.as_ref()?.images.get(name)?;
+        Some(found)
     }
 
     /// _cached: the finished piece kept while the widget and what it shows (`content`) stay the

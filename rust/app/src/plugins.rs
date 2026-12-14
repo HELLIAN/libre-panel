@@ -220,12 +220,16 @@ fn python_number(scripts: &Path) -> u32 {
 
 type Answer = (Dict, Vec<u8>);
 
+/// What follows the events the plugin host's services hear (their names, as it says them).
+type Hears = Box<dyn Fn(&[String]) + Send>;
+
 struct Inner {
     stdin: Mutex<Box<dyn Write + Send>>,
     child: Mutex<crate::spawn::Process>,
     waiting: Mutex<HashMap<u64, Sender<Answer>>>,
     next: AtomicU64,
     events: Mutex<Option<Sender<Answer>>>,
+    hears: Mutex<Option<Hears>>,
     gone: Mutex<Option<String>>,
 }
 
@@ -308,6 +312,7 @@ impl PluginHost {
             waiting: Mutex::new(HashMap::new()),
             next: AtomicU64::new(1),
             events: Mutex::new(None),
+            hears: Mutex::new(None),
             gone: Mutex::new(None),
         });
         let reading = Arc::clone(&inner);
@@ -427,6 +432,20 @@ impl PluginHost {
         heard
     }
 
+    /// What the host says its services hear (`hears`: the events by name), told to `follow`
+    /// as it comes, before what comes after it (the answer of the request that changed it).
+    pub fn follow_hears(&self, follow: Hears) {
+        if let Ok(mut hears) = self.inner.hears.lock() {
+            *hears = Some(follow);
+        }
+    }
+
+    /// Whether the host says which events its services hear (one of an older Libre Panel's
+    /// does not: they hear all of them).
+    pub fn says_hears(&self) -> bool {
+        matches!(self.hello.get("hears"), Some(Value::Bool(true)))
+    }
+
     /// The answer to what a plugin asked (an event with its `call`).
     pub fn answer(&self, call: &Value, value: Value) {
         let mut message = Dict::default();
@@ -512,6 +531,16 @@ impl Inner {
                 let tell = self.waiting.lock().ok().and_then(|w| w.get(&id).cloned());
                 if let Some(tell) = tell {
                     let _ = tell.send((message, blob));
+                }
+            }
+            // (what its services hear: followed here, at once)
+            _ if text(&message, "event") == "hears" => {
+                let events: Vec<String> = match field(&message, "events") {
+                    Value::List(events) => events.iter().filter_map(opt_text).collect(),
+                    _ => Vec::new(),
+                };
+                if let Some(follow) = self.hears.lock().ok().as_ref().and_then(|h| h.as_ref()) {
+                    follow(&events);
                 }
             }
             _ => {
@@ -1111,9 +1140,81 @@ fn event_message(event: &lp_services::host::Event, told: &mut Told) -> Dict {
     message
 }
 
+/// Which of the app's events go to the plugin host: those its services are to hear, as it says
+/// (`hears`: those they listen to; while one runs, the samples and the mode's changes too,
+/// which `host.snapshot()` and `host.mode` are made of). The app's services host has a
+/// listener of the plugins' for those and for no other, so that the main loop makes no event
+/// that goes nowhere (the readings copied for a `fresh` on every frame). The events that go
+/// share what the host has of their snapshots (`told`): an event left out leaves it as it was,
+/// and the next that goes says what changed since the last that went.
+struct Hearing {
+    hub: Arc<lp_services::host::PluginHost>,
+    /// sends an event to the host (`emit`): whether the host took it
+    tell: Box<dyn Fn(Dict) -> bool + Send + Sync>,
+    told: Mutex<Told>,
+    /// the events listened to for it now
+    heard: Mutex<Vec<&'static str>>,
+}
+
+impl Hearing {
+    fn new(
+        hub: &Arc<lp_services::host::PluginHost>,
+        tell: Box<dyn Fn(Dict) -> bool + Send + Sync>,
+    ) -> Arc<Hearing> {
+        Arc::new(Hearing {
+            hub: Arc::clone(hub),
+            tell,
+            told: Mutex::new(Told::default()),
+            heard: Mutex::new(Vec::new()),
+        })
+    }
+
+    /// The host's services are to hear `events` (by name) from now on, and no other.
+    fn follow(self: &Arc<Self>, events: &[String]) {
+        let mut heard = self
+            .heard
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for event in lp_services::host::EVENTS {
+            let wanted = events.iter().any(|named| named == event);
+            match (wanted, heard.contains(&event)) {
+                (true, false) => {
+                    let hearing = Arc::clone(self);
+                    let told =
+                        Box::new(move |event: &lp_services::host::Event| hearing.tell(event));
+                    let _ = self.hub.listen(event, told, Some(PLUGINS_OWNER));
+                    heard.push(event);
+                }
+                (false, true) => {
+                    self.hub.unlisten(event, PLUGINS_OWNER);
+                    heard.retain(|was| *was != event);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// `event` told to the host, its snapshot after what the host has: told whole before the
+    /// next is made (the lock held across the request), so that each says what changed since
+    /// the one before it.
+    fn tell(&self, event: &lp_services::host::Event) {
+        let mut had = self
+            .told
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut fields = event_message(event, &mut had);
+        let mode = self.hub.mode().map_or(Value::None, Value::Str);
+        fields.insert("mode".into(), mode);
+        if !(self.tell)(fields) {
+            had.forget(); // (the host may have lost what it was sent)
+        }
+    }
+}
+
 /// The plugins' services, run in the plugin host (lp-services' Remote).
 pub struct RemoteServices {
     host: Arc<PluginHost>,
+    hub: Arc<lp_services::host::PluginHost>,
     names: Vec<String>,
 }
 
@@ -1142,31 +1243,28 @@ impl RemoteServices {
                     act(&acting.0, &acting.1, &message, &blob);
                 }
             });
-        // (what the host has of the events' snapshots, which its listeners share: an event is
-        // told whole before the next is made, so that each says what changed since the one
-        // before it)
-        let snapshots = Arc::new(Mutex::new(Told::default()));
-        for event in lp_services::host::EVENTS {
-            let telling = Arc::clone(&host);
-            let tellings = Arc::clone(hub);
-            let snapshots = Arc::clone(&snapshots);
-            let told = Box::new(move |event: &lp_services::host::Event| {
-                let mut had = snapshots
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                let mut fields = event_message(event, &mut had);
-                fields.insert(
-                    "mode".into(),
-                    tellings.mode().map_or(Value::None, Value::Str),
-                );
-                if telling.request("emit", fields, &[]).is_err() {
-                    had.forget(); // (the host may have lost what it was sent)
-                }
-            });
-            let _ = hub.listen(event, told, Some(PLUGINS_OWNER));
+        // (held weakly: the host holds what follows what it says)
+        let telling = Arc::downgrade(&host);
+        let tell = Box::new(move |fields: Dict| {
+            let host = telling.upgrade();
+            host.is_some_and(|host| host.request("emit", fields, &[]).is_ok())
+        });
+        let hearing = Hearing::new(hub, tell);
+        if host.says_hears() {
+            // (none until its services run and say so)
+            host.follow_hears(Box::new(move |events| hearing.follow(events)));
+        } else {
+            let all: Vec<String> = lp_services::host::EVENTS.map(str::to_string).into();
+            hearing.follow(&all);
         }
         let names = host.names("services");
-        RemoteServices { host, names }
+        let hub = Arc::clone(hub);
+        RemoteServices { host, hub, names }
+    }
+
+    /// The mode on now, as the host's services take it (`host.mode`).
+    fn mode(&self) -> Value {
+        self.hub.mode().map_or(Value::None, Value::Str)
     }
 }
 
@@ -1191,6 +1289,7 @@ impl lp_services::manager::Remote for RemoteServices {
             .map(|(name, table)| (name.clone(), Value::Dict(table.clone())))
             .collect();
         fields.insert("options".into(), Value::Dict(options));
+        fields.insert("mode".into(), self.mode());
         match self.host.request("services.apply", fields, &[]) {
             Ok((told, _)) => match field(&told, "state") {
                 Value::Dict(states) => states
@@ -1209,6 +1308,7 @@ impl lp_services::manager::Remote for RemoteServices {
     fn restart(&mut self, name: &str) -> Result<String, String> {
         let mut fields = Dict::default();
         fields.insert("name".into(), Value::from(name));
+        fields.insert("mode".into(), self.mode());
         let (told, _) = self.host.request("services.restart", fields, &[])?;
         Ok(text(&told, "state"))
     }
@@ -1770,8 +1870,8 @@ pub struct PluginDrawing {
     /// what the host has of the frames' snapshots (a frame's widgets share one: its readings
     /// go once)
     told: std::cell::RefCell<Told>,
-    /// the pictures sent, by key: the mark of their pixels
-    sent: std::cell::RefCell<HashMap<String, i64>>,
+    /// the pictures sent, by key
+    sent: std::cell::RefCell<HashMap<String, Sent>>,
     /// each widget's piece as it was given last, and the screen's picture
     last: std::cell::RefCell<HashMap<String, std::rc::Rc<lp_render::Piece>>>,
     screen: std::cell::RefCell<Option<std::rc::Rc<lp_pixels::Image>>>,
@@ -1908,13 +2008,30 @@ impl PluginDrawing {
     }
 }
 
+/// A picture the plugin host has: the snapshot's it was (shared, lp_render's Pictures: while a
+/// snapshot holds that one, it is the same) and the mark of its pixels, as the host has them.
+struct Sent {
+    /// (held weakly: no other picture is made where it was while it is held, and its pixels
+    /// go once no snapshot holds it)
+    picture: std::sync::Weak<lp_pixels::Image>,
+    mark: i64,
+}
+
+impl Sent {
+    fn is(&self, picture: &Arc<lp_pixels::Image>) -> bool {
+        std::ptr::eq(self.picture.as_ptr(), Arc::as_ptr(picture))
+    }
+}
+
 /// The fields of a draw request of `drawing` for this frame: of the snapshot what changed
 /// since the frame before (`told`: what the host has of it), the pictures not sent before
-/// (`sent`: the marks of those it has; their pixels in the blob that goes with it).
+/// (`sent`: those it has; their pixels in the blob that goes with it). A picture the host has
+/// is known by being the same one, and costs nothing; one new to it is made RGBA and marked
+/// (one made anew of the same pixels is not sent again).
 fn frame_fields(
     drawing: Value,
     told: &mut Told,
-    sent: &mut HashMap<String, i64>,
+    sent: &mut HashMap<String, Sent>,
     snapshot: &lp_render::Snapshot,
     frame: &lp_render::plugin::Frame,
 ) -> (Dict, Vec<u8>) {
@@ -1934,28 +2051,36 @@ fn frame_fields(
     let mut blob = Vec::new();
     let mut pictures = Vec::new();
     for (key, image) in &snapshot.images {
-        let rgba = if image.mode() == lp_pixels::Mode::RGBA {
-            std::borrow::Cow::Borrowed(image)
-        } else {
-            match image.convert(lp_pixels::Mode::RGBA) {
-                Ok(converted) => std::borrow::Cow::Owned(converted),
-                Err(_) => continue,
+        let (mark, size) = match sent.get(key).filter(|had| had.is(image)) {
+            Some(had) => (had.mark, None),
+            None => {
+                let rgba = if image.mode() == lp_pixels::Mode::RGBA {
+                    std::borrow::Cow::Borrowed(&**image)
+                } else {
+                    match image.convert(lp_pixels::Mode::RGBA) {
+                        Ok(converted) => std::borrow::Cow::Owned(converted),
+                        Err(_) => {
+                            sent.remove(key);
+                            continue;
+                        }
+                    }
+                };
+                let mark = mark_of(&rgba);
+                let size = sent.get(key).is_none_or(|had| had.mark != mark).then(|| {
+                    blob.extend_from_slice(rgba.as_bytes());
+                    (rgba.width(), rgba.height())
+                });
+                let picture = Arc::downgrade(image);
+                sent.insert(key.clone(), Sent { picture, mark });
+                (mark, size)
             }
         };
-        let mark = mark_of(&rgba);
         let mut item = Dict::default();
         item.insert("key".into(), Value::Str(key.clone()));
         item.insert("mark".into(), Value::int(mark));
-        if sent.get(key) != Some(&mark) {
-            item.insert(
-                "size".into(),
-                Value::List(vec![
-                    Value::int(rgba.width() as i64),
-                    Value::int(rgba.height() as i64),
-                ]),
-            );
-            blob.extend_from_slice(rgba.as_bytes());
-            sent.insert(key.clone(), mark);
+        if let Some((width, height)) = size {
+            let size = vec![Value::int(width as i64), Value::int(height as i64)];
+            item.insert("size".into(), Value::List(size));
         }
         pictures.push(Value::Dict(item));
     }
@@ -1967,6 +2092,8 @@ fn frame_fields(
 /// A number that tells pictures apart by their size and pixels.
 fn mark_of(image: &lp_pixels::Image) -> i64 {
     use std::hash::{Hash, Hasher};
+    #[cfg(test)]
+    tests::MARKED.with(|marked| marked.set(marked.get() + 1));
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     (image.width(), image.height()).hash(&mut hasher);
     image.as_bytes().hash(&mut hasher);
@@ -2472,11 +2599,11 @@ impl lp_render::Plugins for PluginDrawing {
     }
 }
 
-/// A plugin's transition playing in the plugin host, and the old frame it was sent.
+/// A plugin's transition playing in the plugin host, and the old frame it was sent (its key).
 struct HostTransition {
     host: Arc<PluginHost>,
     transition: Value,
-    sent_old: Option<i64>,
+    sent_old: Option<u64>,
     seen: Shared2,
 }
 
@@ -2484,6 +2611,7 @@ impl lp_render::plugin::PluginTransition for HostTransition {
     fn frame(
         &mut self,
         old: &lp_pixels::Image,
+        old_key: u64,
         new: &lp_pixels::Image,
         t: f64,
     ) -> Result<lp_pixels::Image, String> {
@@ -2497,10 +2625,9 @@ impl lp_render::plugin::PluginTransition for HostTransition {
                 Value::int(new.height() as i64),
             ]),
         );
-        // (the old frame stays while it plays: sent once)
-        let old_mark = mark_of(old);
+        // (the old frame stays while it plays: sent once, known by its key)
         let mut blob = Vec::with_capacity(old.as_bytes().len() * 2);
-        if self.sent_old != Some(old_mark) {
+        if self.sent_old != Some(old_key) {
             fields.insert("old".into(), Value::Bool(true));
             blob.extend_from_slice(rgb(old)?.as_bytes());
         }
@@ -2511,7 +2638,7 @@ impl lp_render::plugin::PluginTransition for HostTransition {
                 .request_with("transition.frame", fields, &blob, &mut |told, _| {
                     seen_need(&seen, told)
                 })?;
-        self.sent_old = Some(old_mark);
+        self.sent_old = Some(old_key);
         let (w, h) = size_of(field(&answer, "size")).ok_or("a frame of no size")?;
         lp_pixels::Image::from_bytes(lp_pixels::Mode::RGB, w, h, data).map_err(|e| e.to_string())
     }
@@ -3109,6 +3236,186 @@ mod tests {
         assert_eq!(parts(&Value::Dict(then)), ["snapshot", "keys"]);
     }
 
+    // -- the pictures that go with a frame, and the events that go to the services ------------
+
+    thread_local! {
+        /// how many pictures were marked (their pixels hashed) on this thread
+        pub(super) static MARKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    fn marked() -> usize {
+        MARKED.with(std::cell::Cell::get)
+    }
+
+    fn a_frame() -> lp_render::plugin::Frame {
+        lp_render::plugin::Frame {
+            now: 1.0,
+            fps: 30.0,
+            continuous: false,
+            sample: (0.5, 1.0),
+            shown: None,
+            toast: None,
+        }
+    }
+
+    /// The pictures of a frame's fields as `(key, mark, size)`, and the bytes that go with them.
+    fn pictures_in(fields: &(Dict, Vec<u8>)) -> (Vec<(String, i64, Option<Value>)>, usize) {
+        let Value::List(listed) = field(&fields.0, "pictures") else {
+            panic!("no pictures: {:?}", fields.0)
+        };
+        let listed = listed.iter().map(|item| {
+            let Value::Dict(item) = item else { panic!() };
+            let size = item.get("size").cloned();
+            (text(item, "key"), int_of(field(item, "mark")), size)
+        });
+        (listed.collect(), fields.1.len())
+    }
+
+    #[test]
+    fn a_picture_that_stays_is_marked_and_sent_once() {
+        use lp_pixels::{Image, Mode};
+        // (an RGB picture: made RGBA once, for the host)
+        let cover = Arc::new(Image::new(Mode::RGB, 64, 32, &[200, 30, 30]));
+        let icon = Arc::new(Image::new(Mode::RGBA, 8, 8, &[1, 2, 3, 255]));
+        let mut shot = snapshot_of(&[("a", Value::int(1))], histories(3));
+        shot.images.insert("media.cover".into(), Arc::clone(&cover));
+        shot.images.insert("media.app_icon".into(), icon);
+        let (mut told, mut sent, frame) = (Told::default(), HashMap::new(), a_frame());
+        let begun = marked();
+        let first = frame_fields(Value::int(1), &mut told, &mut sent, &shot, &frame);
+        let (pictures, bytes) = pictures_in(&first);
+        assert_eq!(bytes, 64 * 32 * 4 + 8 * 8 * 4);
+        assert!(pictures.iter().all(|(_, _, size)| size.is_some()));
+        assert_eq!(marked() - begun, 2);
+        let cover_mark = pictures[0].1;
+        // the frames after it: the snapshot copied (its pictures shared), nothing marked or sent
+        for n in 1..30 {
+            let later = lp_render::Snapshot {
+                now: moment(n, 0),
+                ..shot.clone()
+            };
+            let fields = frame_fields(Value::int(1), &mut told, &mut sent, &later, &frame);
+            let (pictures, bytes) = pictures_in(&fields);
+            assert_eq!(bytes, 0);
+            assert_eq!(pictures[0], ("media.cover".into(), cover_mark, None));
+            assert_eq!(pictures.len(), 2);
+        }
+        assert_eq!(marked() - begun, 2);
+        // the same pixels taken anew (another picture): marked, not sent again
+        shot.images["media.cover"] = Arc::new((*cover).clone());
+        let fields = frame_fields(Value::int(1), &mut told, &mut sent, &shot, &frame);
+        assert_eq!(pictures_in(&fields).1, 0);
+        assert_eq!(pictures_in(&fields).0[0].1, cover_mark);
+        assert_eq!(marked() - begun, 3);
+        // a picture that changed goes again, with its new mark
+        shot.images["media.cover"] = Arc::new(Image::new(Mode::RGB, 64, 32, &[30, 200, 30]));
+        let fields = frame_fields(Value::int(1), &mut told, &mut sent, &shot, &frame);
+        let (pictures, bytes) = pictures_in(&fields);
+        assert_eq!(bytes, 64 * 32 * 4);
+        assert_ne!(pictures[0].1, cover_mark);
+        assert!(pictures[0].2.is_some() && pictures[1].2.is_none());
+        assert_eq!(&fields.1[..4], &[30, 200, 30, 255]);
+        assert_eq!(marked() - begun, 4);
+        let fields = frame_fields(Value::int(1), &mut told, &mut sent, &shot, &frame);
+        assert_eq!(pictures_in(&fields).1, 0);
+        // one gone is left out; after a request that failed (all forgotten) all go again
+        shot.images.shift_remove("media.app_icon");
+        let fields = frame_fields(Value::int(1), &mut told, &mut sent, &shot, &frame);
+        assert_eq!(pictures_in(&fields).0.len(), 1);
+        assert_eq!(sent.len(), 1);
+        sent.clear();
+        let fields = frame_fields(Value::int(1), &mut told, &mut sent, &shot, &frame);
+        assert_eq!(pictures_in(&fields).1, 64 * 32 * 4);
+    }
+
+    /// The events the plugins' services hear as the app sends them: `emit`'s fields as the host
+    /// takes them.
+    fn hearing() -> (
+        Arc<lp_services::host::PluginHost>,
+        Arc<Hearing>,
+        Arc<Mutex<Vec<Dict>>>,
+    ) {
+        let hub = lp_services::host::PluginHost::new(Box::new(|| 0.0));
+        let sent = Arc::new(Mutex::new(Vec::new()));
+        let keep = Arc::clone(&sent);
+        let tell = Box::new(move |fields: Dict| {
+            keep.lock().unwrap().push(fields);
+            true
+        });
+        (Arc::clone(&hub), Hearing::new(&hub, tell), sent)
+    }
+
+    #[test]
+    fn an_event_nobody_hears_is_not_made_and_the_next_that_goes_has_the_snapshot_right() {
+        use lp_services::host::Event;
+        let (hub, hearing, sent) = hearing();
+        let events = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        let shot = |samples: usize| {
+            let mut shot =
+                snapshot_of(&[("count", Value::int(samples as i64))], histories(samples));
+            shot.now = moment((samples % 60) as u32, 0);
+            Arc::new(shot)
+        };
+        let sample = |samples: usize| Event::Sample {
+            snapshot: shot(samples),
+        };
+        let fresh = |samples: usize, n: i64| {
+            let mut moved = (*shot(samples)).clone();
+            moved.readings["count"].value = Value::int(n);
+            Event::Fresh {
+                snapshot: Arc::new(moved),
+                keys: ["count".to_string()].into(),
+            }
+        };
+        let told = || std::mem::take(&mut *sent.lock().unwrap());
+        // nothing heard: the main loop makes no fresh, and nothing goes
+        hearing.follow(&[]);
+        assert!(!hub.hears("sample") && !hub.hears("fresh") && !hub.hears("quit"));
+        hub.emit(sample(1), true);
+        assert!(told().is_empty());
+        // the samples alone
+        hearing.follow(&events(&["sample", "mode-changed"]));
+        assert!(hub.hears("sample") && hub.hears("mode-changed") && !hub.hears("fresh"));
+        let mut host = Host::default();
+        for samples in 2..6 {
+            hub.emit(sample(samples), true);
+            hub.emit(fresh(samples, 100), true); // (heard by nobody: not even made)
+            let said = told();
+            assert_eq!(said.len(), 1);
+            assert_eq!(text(&said[0], "event"), "sample");
+            let data = dict_of(field(&said[0], "data").clone());
+            host.take(field(&data, "snapshot"));
+            assert!(host.has(&shot(samples)), "sample {samples}");
+        }
+        // fresh too: it says what changed since the sample before it
+        hearing.follow(&events(&["sample", "fresh", "mode-changed"]));
+        let Event::Fresh { snapshot, .. } = fresh(5, 100) else {
+            unreachable!()
+        };
+        hub.emit(fresh(5, 100), true);
+        let said = told();
+        assert_eq!(text(&said[0], "event"), "fresh");
+        let data = dict_of(field(&said[0], "data").clone());
+        assert_eq!(parts(field(&data, "snapshot")), ["now", "changed"]);
+        host.take(field(&data, "snapshot"));
+        assert!(host.has(&snapshot));
+        // the samples left out a while (more of them than numbers added go): the next that goes
+        // has the app's snapshot all the same
+        hearing.follow(&events(&["fresh"]));
+        assert!(!hub.hears("sample") && hub.hears("fresh"));
+        for samples in 6..40 {
+            hub.emit(sample(samples), true);
+        }
+        assert!(told().is_empty());
+        hearing.follow(&events(&["sample"]));
+        hub.emit(sample(40), true);
+        let said = told();
+        let data = dict_of(field(&said[0], "data").clone());
+        host.take(field(&data, "snapshot"));
+        assert!(host.has(&shot(40)));
+        hub.close();
+    }
+
     /// The cost of a frame's fields with 263 readings of 600 numbers each, as LibreHardware-
     /// Monitor gives them (#87): `cargo test --release -p libre-panel --lib frame_fields_cost
     /// -- --ignored --nocapture`; with LP_MEASURE_DIR the bodies go there too (first.json,
@@ -3211,6 +3518,62 @@ mod tests {
             std::fs::write(out.join("first.json"), &whole).unwrap();
             std::fs::write(out.join("between.json"), &between).unwrap();
             std::fs::write(out.join("after.json"), &after).unwrap();
+        }
+    }
+
+    /// The cost of a frame's pictures with a picture of 1920x480 that stays (RGBA, and RGB as
+    /// a cover may be): what was done for it in every frame before (made RGBA where it is not,
+    /// and marked), and a frame's fields now: `cargo test --release -p libre-panel --lib
+    /// picture_cost -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn picture_cost() {
+        use lp_pixels::{Image, Mode};
+        let rounds = 60;
+        for mode in [Mode::RGBA, Mode::RGB] {
+            let bands = if mode == Mode::RGBA { 4 } else { 3 };
+            let data: Vec<u8> = (0..1920 * 480 * bands)
+                .map(|n| (n * 7 % 251) as u8)
+                .collect();
+            let picture = Arc::new(Image::from_bytes(mode, 1920, 480, data).unwrap());
+            let mut shot = snapshot_of(&[("a", Value::int(1))], histories(3));
+            shot.images
+                .insert("demo.picture".into(), Arc::clone(&picture));
+            let begun = std::time::Instant::now();
+            for _ in 0..rounds {
+                let rgba = match picture.mode() {
+                    Mode::RGBA => std::borrow::Cow::Borrowed(&*picture),
+                    _ => std::borrow::Cow::Owned(picture.convert(Mode::RGBA).unwrap()),
+                };
+                std::hint::black_box(mark_of(&rgba));
+            }
+            let before = begun.elapsed().as_secs_f64() / f64::from(rounds);
+            let (mut told, mut sent, frame) = (Told::default(), HashMap::new(), a_frame());
+            let begun = std::time::Instant::now();
+            let _ = frame_fields(Value::int(1), &mut told, &mut sent, &shot, &frame);
+            let first = begun.elapsed().as_secs_f64();
+            let begun = std::time::Instant::now();
+            for n in 0..rounds {
+                let later = lp_render::Snapshot {
+                    now: moment(n % 60, 0),
+                    ..shot.clone()
+                };
+                std::hint::black_box(frame_fields(
+                    Value::int(1),
+                    &mut told,
+                    &mut sent,
+                    &later,
+                    &frame,
+                ));
+            }
+            let after = begun.elapsed().as_secs_f64() / f64::from(rounds);
+            println!(
+                "{mode:?} 1920x480: before {:.3} ms a frame (made RGBA and marked); now the \
+                 first frame {:.3} ms, each after it {:.4} ms (the frame's fields whole)",
+                before * 1e3,
+                first * 1e3,
+                after * 1e3
+            );
         }
     }
 

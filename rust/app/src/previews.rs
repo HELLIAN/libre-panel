@@ -253,7 +253,7 @@ fn draw_theme(
         lp_services::demo::HISTORY_SAMPLES,
         zone,
     )?;
-    snapshot.images = demo_pictures(&env.fonts_dir)?;
+    snapshot.images = lp_render::snapshot::shared(demo_pictures(&env.fonts_dir)?);
     let drawn = renderer.render(snapshot, lp_render::video::monotonic());
     renderer.close();
     let (frame, _boxes) = drawn.map_err(|why| format!("not drawn: {}", why.0))?;

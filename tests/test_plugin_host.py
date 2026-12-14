@@ -435,3 +435,69 @@ def test_a_drawing_and_the_services_events_take_the_snapshots_after_the_ones_bef
         host.emit({"event": "sample", "data": {"snapshot": snapshot}}, b"")
     assert host.events_told.snapshot.value("cpu.load") == 2.0
     assert host.events_told.snapshot.history == {"cpu.load": [1.0, 2.0]}
+
+
+HEARING = """
+from libre_panel.plugins import Service
+
+
+class Quiet(Service):
+    name = "test.quiet"
+    api = 1
+
+
+class Keen(Service):
+    name = "test.keen"
+    api = 1
+
+    def start(self):
+        self.host.on("fresh", lambda snapshot, keys: None)
+        self.host.on("shortcut", lambda action: None)
+"""
+
+
+class _Said:
+    """A channel that keeps what the host says on its own (its events)."""
+
+    def __init__(self) -> None:
+        self.events: list[dict[str, Any]] = []
+
+    def send(self, message: dict[str, Any], blob: bytes = b"") -> None:
+        self.events.append(message)
+
+    def hears(self) -> list[list[str]]:
+        """What it said its services hear, each time it changed, since it was asked last."""
+        said = [message["events"] for message in self.events if message["event"] == "hears"]
+        self.events.clear()
+        return said
+
+
+def test_the_host_says_which_events_its_services_hear(plugin_folder, isolated_home):
+    """The app sends an event to the plugin host only where its services are to hear it:
+    the host says which (``hears``, before the answer of the request that changed it): those
+    its services listen to; while one runs, ``sample`` and ``mode-changed`` too, which
+    ``host.snapshot()`` and ``host.mode`` are made of, and ``fresh`` once one read
+    ``host.snapshot()``; none once they stopped. The mode on now comes with services.apply."""
+    from libre_panel.plugin_host import Host
+
+    plugin_folder(HEARING, {"libre_panel.services": {"test.quiet": "Quiet",
+                                                     "test.keen": "Keen"}})  # fmt: skip
+    said = _Said()
+    host = Host(said, isolated_home / "plugins")  # type: ignore[arg-type]
+    assert host.hello({}, b"")["hears"] is True
+    host.services_apply({"enabled": [], "mode": None}, b"")
+    assert said.hears() == []  # (none running: none, as the app begins)
+    host.services_apply({"enabled": ["test.quiet"], "mode": "game"}, b"")
+    assert said.hears() == [["mode-changed", "sample"]]
+    assert host.bridge.mode == "game"
+    host.services_apply({"enabled": ["test.quiet", "test.keen"]}, b"")
+    assert said.hears()[-1] == ["mode-changed", "sample", "fresh", "shortcut"]
+    host.services_apply({"enabled": ["test.quiet"]}, b"")
+    assert said.hears()[-1] == ["mode-changed", "sample"]
+    quiet = host.services.running["test.quiet"][0]
+    assert quiet.host.snapshot() is None
+    assert said.hears() == [["mode-changed", "sample", "fresh"]]
+    quiet.host.snapshot()
+    assert said.hears() == []  # (said once)
+    host.services_stop({}, b"")
+    assert said.hears() == [[]]

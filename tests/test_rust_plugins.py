@@ -765,6 +765,124 @@ def test_a_plugin_sees_the_apps_readings_and_histories_in_every_frame(plugin_fol
     assert len(samples) >= 20 and samples[-1]["n"] >= 30, samples
 
 
+HEARING = """
+import json
+import os
+
+from PIL import Image
+
+from libre_panel.plugins import Service, WidgetType
+from libre_panel.sensors.base import Reading, SensorProvider
+
+
+class Dot(WidgetType):
+    type = "demo.dot"
+    api = 1
+
+    def key(self, widget, snapshot, now):
+        return now
+
+    def draw(self, widget, ctx, snapshot, now):
+        ctx.keep_moving()  # (the panel goes at its frame rate)
+        return Image.new("RGBA", (4, 4), (255, 255, 255, 255))
+
+
+class Fast(SensorProvider):
+    name = "demo.fast"
+    api = 1
+    every_frame = True  # (read on every frame, a new number each time)
+
+    def __init__(self, options=None):
+        super().__init__(options)
+        self.n = 0
+
+    def read(self):
+        self.n += 1
+        return {"fast.n": Reading("fast.n", self.n)}
+
+
+class Quiet(Service):
+    name = "demo.quiet"
+    api = 1
+
+    def start(self):
+        self.host.on("shortcut", lambda action: None)
+
+
+class Keen(Service):
+    name = "demo.keen"
+    api = 1
+
+    def start(self):
+        self.host.on("fresh", self.fresh)
+
+    def fresh(self, snapshot, keys):
+        heard = {"n": snapshot.value("fast.n"), "keys": sorted(keys)}
+        with open(os.environ["LP_TEST_HEARD"], "a", encoding="utf-8") as told:
+            told.write(json.dumps(heard) + "\\n")
+"""
+
+
+def test_the_app_sends_the_plugin_host_only_the_events_its_services_hear(
+    plugin_folder, isolated_home
+):
+    """Where no plugin service listens to ``fresh``, the app makes none and sends none (with a
+    source read on every frame it did so on every frame): a service that hears only shortcuts
+    is told the samples, which ``host.snapshot()`` is made of, and nothing between them. A
+    service that listens to ``fresh`` hears each change, with the snapshot as the app has
+    it."""
+    plugin_folder(HEARING, {"libre_panel.sensors": {"demo.fast": "Fast"},
+                            "libre_panel.widgets": {"demo.dot": "Dot"},
+                            "libre_panel.services": {"demo.quiet": "Quiet",
+                                                     "demo.keen": "Keen"}})  # fmt: skip
+    data = theme_data(None, [{"type": "demo.dot", "id": "dot", "x": 10, "y": 10}])
+    data["refresh_ms"] = 500
+    folder = isolated_home / "themes" / "fast"
+    folder.mkdir(parents=True)
+    (folder / "theme.json").write_text(json.dumps(data), encoding="utf-8")
+    heard = isolated_home / "heard.jsonl"
+
+    def run(service: str, done: Any) -> str:
+        (isolated_home / "config.toml").write_text(
+            'theme = "fast"\nfps = 20\n[device]\ndriver = "virtual"\noutput = ""\n'
+            f'[sensors]\nproviders = ["demo.fast"]\n[services]\nenabled = ["{service}"]\n',
+            encoding="utf-8",
+        )
+        env = {**os.environ, "LIBRE_PANEL_HOME": str(isolated_home),
+               "LIBRE_PANEL_DATA": str(DATA), **_libraries(), **HOST,
+               "LP_TEST_HEARD": str(heard)}  # fmt: skip
+        with subprocess.Popen([str(_program()), "run"], env=env, stderr=subprocess.PIPE,
+                              encoding="utf-8") as program:  # fmt: skip
+            err = _drain(program.stderr)
+            try:
+                until = time.monotonic() + HOST_S
+                while time.monotonic() < until and not done(err[1]):
+                    time.sleep(0.1)
+            finally:
+                said = _ended(program, err)
+        return said
+
+    def asked(said: list[str], op: str) -> int:
+        return sum(f"plugin host: asked {op} (" in line for line in said)
+
+    def lines() -> list[str]:
+        return heard.read_text("utf-8").splitlines() if heard.exists() else []
+
+    # a service that hears no fresh: the frames read the source, the samples alone are told
+    said = run("demo.quiet", lambda said: asked(said, "sensors.read") >= 80)
+    reads, emits = asked(said.splitlines(), "sensors.read"), asked(said.splitlines(), "emit")
+    assert reads >= 80, said
+    assert 1 <= emits <= reads // 4, (reads, emits)
+    assert not heard.exists()
+    # a service that listens to fresh hears each change, as the app has it
+    run("demo.keen", lambda _: len(lines()) >= 20)
+    told = [json.loads(line) for line in lines() if line.endswith("}")]
+    assert len(told) >= 20, told
+    assert all(one["keys"] == ["fast.n"] for one in told), told
+    numbers = [one["n"] for one in told]
+    assert all(a < b for a, b in zip(numbers, numbers[1:], strict=False)), numbers
+
+
 def test_the_editor_is_told_the_plugins_parts_as_drawings_py_tells_them(
     plugin_folder, isolated_home
 ):

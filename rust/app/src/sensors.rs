@@ -921,8 +921,8 @@ pub struct Hub {
     notes: Vec<String>,
     /// which source each key of the last snapshot came from
     owners: IndexMap<String, usize>,
-    /// each source's pictures as they were last taken: their state and their keys
-    pictures: Vec<(u64, Vec<String>)>,
+    /// each source's pictures as they were last taken, and the number that said which
+    pictures: Vec<(u64, Images)>,
     /// the fans by the names they go by
     names: crate::fan_names::FanNames,
     /// the keys each panel's loop reads (0: the first panel's, n + 1: `[[panels]]` n's)
@@ -934,7 +934,8 @@ pub struct Hub {
     seeds: IndexMap<String, Vec<f64>>,
 }
 
-pub type Images = IndexMap<String, lp_pixels::Image>;
+/// A snapshot's pictures, each shared (lp_render's Pictures).
+pub type Images = lp_render::snapshot::Pictures;
 
 /// The readings with their numbers added to `history`, as a snapshot's histories (remember);
 /// a number with a history from the start (`seeds`) keeps that one as it is.
@@ -1001,14 +1002,10 @@ impl Hub {
 
     /// The pictures of the sources laid into `images` where they changed since they were last
     /// taken (a new cover with its new title, not a second later), and taken out where a
-    /// source has one no more. With `all` every source's, else those of the sources that
-    /// follow on every frame (without `video` not those that do so only in video mode).
-    pub fn refresh_images(
-        &mut self,
-        images: &mut IndexMap<String, lp_pixels::Image>,
-        all: bool,
-        video: bool,
-    ) {
+    /// source has one no more. With `all` every source's (into a new snapshot's `images`,
+    /// which begins without any), else those of the sources that follow on every frame
+    /// (without `video` not those that do so only in video mode).
+    pub fn refresh_images(&mut self, images: &mut Images, all: bool, video: bool) {
         refresh(&self.sources, &mut self.pictures, images, all, video);
     }
 
@@ -1412,9 +1409,9 @@ impl Hub {
         }
         self.owners = owners;
         self.names.apply(&mut readings);
-        // (every picture anew: the snapshot begins without any)
+        // (the snapshot begins without pictures: each source's, those it had where they are
+        // the same)
         let mut images = IndexMap::new();
-        self.pictures.clear();
         self.refresh_images(&mut images, true, true);
         self.taken = Some((lp_render::clock::now(), readings.clone(), images.clone()));
         (readings, images)
@@ -1422,36 +1419,46 @@ impl Hub {
 }
 
 /// Hub::refresh_images on `pictures`, what was last taken of each source's (a view keeps its
-/// own).
+/// own). A source's pictures are taken (copied) only where the number that says which it holds
+/// changed (Source::images_state); else those taken before go into a new snapshot as they are,
+/// shared, so that a picture that stays is the same one from sample to sample.
 fn refresh(
     sources: &[Box<dyn Source>],
-    pictures: &mut Vec<(u64, Vec<String>)>,
+    pictures: &mut Vec<(u64, Images)>,
     images: &mut Images,
     all: bool,
     video: bool,
 ) {
-    pictures.resize(sources.len(), (0, Vec::new()));
+    pictures.resize(sources.len(), (0, Images::new()));
     for (n, source) in sources.iter().enumerate() {
         let follows = match source.every_frame() {
             Every::No => false,
             Every::Video => video,
             Every::Frame => true,
         };
-        let state = source.images_state();
-        if !(all || follows) || state == pictures[n].0 {
+        if !(all || follows) {
             continue;
         }
-        for key in std::mem::take(&mut pictures[n].1) {
-            images.shift_remove(&key);
+        let state = source.images_state();
+        let (held, taken) = &mut pictures[n];
+        if state != *held {
+            if !all {
+                for key in taken.keys() {
+                    images.shift_remove(key);
+                }
+            }
+            let found = if state == 0 {
+                IndexMap::new()
+            } else {
+                source.images()
+            };
+            *taken = lp_render::snapshot::shared(found);
+            *held = state;
+        } else if !all {
+            continue;
         }
-        let found = if state == 0 {
-            IndexMap::new()
-        } else {
-            source.images()
-        };
-        pictures[n] = (state, found.keys().cloned().collect());
-        for (key, image) in found {
-            images.entry(key).or_insert(image);
+        for (key, image) in taken.iter() {
+            (images.entry(key.clone())).or_insert_with(|| Arc::clone(image));
         }
     }
 }
@@ -1462,7 +1469,7 @@ fn refresh(
 #[derive(Default)]
 pub struct View {
     history: IndexMap<String, VecDeque<f64>>,
-    pictures: Vec<(u64, Vec<String>)>,
+    pictures: Vec<(u64, Images)>,
 }
 
 impl View {
@@ -1644,6 +1651,79 @@ mod tests {
         fn overrides(&self) -> &'static [&'static str] {
             self.overrides
         }
+    }
+
+    /// A source of pictures: the number that says which it holds and they (shared with the
+    /// test, which changes them), and how often they were taken.
+    struct Pictured {
+        held: Arc<std::sync::Mutex<(u64, IndexMap<String, lp_pixels::Image>)>>,
+        taken: Arc<AtomicUsize>,
+    }
+
+    impl Source for Pictured {
+        fn name(&self) -> &'static str {
+            "pictured"
+        }
+        fn read(&mut self, _out: &mut Readings) {}
+        fn every_frame(&self) -> Every {
+            Every::Frame
+        }
+        fn images(&self) -> IndexMap<String, lp_pixels::Image> {
+            self.taken.fetch_add(1, Ordering::SeqCst);
+            self.held.lock().unwrap().1.clone()
+        }
+        fn images_state(&self) -> u64 {
+            self.held.lock().unwrap().0
+        }
+    }
+
+    #[test]
+    fn a_picture_that_stays_is_the_same_one_from_sample_to_sample() {
+        use lp_pixels::{Image, Mode};
+        let red = Image::new(Mode::RGB, 4, 2, &[200, 0, 0]);
+        let picture = |image: &Image| [("media.cover".to_string(), image.clone())].into();
+        let held = Arc::new(std::sync::Mutex::new((1, picture(&red))));
+        let taken = Arc::new(AtomicUsize::new(0));
+        let source = |held: &Arc<_>, taken: &Arc<_>| Pictured {
+            held: Arc::clone(held),
+            taken: Arc::clone(taken),
+        };
+        // (a second source with the same key: the first one's wins)
+        let other = Arc::new(std::sync::Mutex::new((1, picture(&red))));
+        let mut hub = Hub::new(vec![
+            Box::new(source(&held, &taken)),
+            Box::new(source(&other, &Arc::default())),
+        ]);
+        let at = Moment::date(2026, 1, 1);
+        let first = hub.snapshot(at, false);
+        let cover = Arc::clone(&first.images["media.cover"]);
+        assert_eq!(*cover, red);
+        for _ in 0..3 {
+            let mut shot = hub.snapshot(at, false);
+            assert!(Arc::ptr_eq(&shot.images["media.cover"], &cover));
+            hub.refresh_images(&mut shot.images, false, true);
+            assert!(Arc::ptr_eq(&shot.images["media.cover"], &cover));
+        }
+        assert_eq!(taken.load(Ordering::SeqCst), 1, "taken once");
+        // another picture: taken between two samples, and the next sample has that one
+        let green = Image::new(Mode::RGB, 4, 2, &[0, 200, 0]);
+        *held.lock().unwrap() = (2, picture(&green));
+        let mut last = hub.snapshot(at, false);
+        assert_eq!(*last.images["media.cover"], green);
+        *held.lock().unwrap() = (3, picture(&red));
+        hub.refresh_images(&mut last.images, false, true);
+        let now = Arc::clone(&last.images["media.cover"]);
+        assert_eq!(*now, red);
+        let shot = hub.snapshot(at, false);
+        assert!(Arc::ptr_eq(&shot.images["media.cover"], &now));
+        assert_eq!(taken.load(Ordering::SeqCst), 3);
+        // none: the other source's then
+        *held.lock().unwrap() = (0, IndexMap::new());
+        hub.refresh_images(&mut last.images, false, true);
+        assert!(!last.images.contains_key("media.cover"));
+        let shot = hub.snapshot(at, false);
+        assert_eq!(*shot.images["media.cover"], red);
+        assert!(!Arc::ptr_eq(&shot.images["media.cover"], &now));
     }
 
     fn number(readings: &Readings, key: &str) -> Option<f64> {
