@@ -36,6 +36,8 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 pub mod acl;
+#[cfg(any(windows, test))]
+mod imports;
 pub mod library;
 
 /// Whether this program runs with administrator rights (Windows) or as root (elsewhere).

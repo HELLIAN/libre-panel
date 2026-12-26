@@ -6,6 +6,7 @@ byte, with the FreeType and the HarfBuzz Pillow's wheel brings."""
 from __future__ import annotations
 
 import base64
+import ctypes.util
 import hashlib
 import random
 from pathlib import Path
@@ -240,6 +241,30 @@ def test_fonts_are_measured_and_drawn_as_pillow_does_it(layout: str) -> None:
                     c["start"] = [rng.choice([0, 0.25, 0.5, 0.75, -0.5]), rng.choice([0, 0.3])]
                 calls.append(c)
             _compare(path, size, calls, index, layout)
+
+
+def test_a_harfbuzz_with_another_freetype_is_not_given_the_app_s_faces(monkeypatch) -> None:
+    """Issue #103: another program's HarfBuzz, found on Windows' PATH, brought a FreeType of its
+    own, which crashed in the faces of the app's. As here the system's with Pillow's FreeType."""
+    monkeypatch.setenv("LP_LIBHARFBUZZ", "")
+    name = ctypes.util.find_library("harfbuzz")
+    ours = pillow_libfreetype()
+    if name is None or ours is None or ctypes.util.find_library("fribidi") is None:
+        pytest.skip("no HarfBuzz of the system's here, or no FreeType of Pillow's")
+    monkeypatch.setenv("LP_LIBHARFBUZZ", name)
+    calls = [
+        {"fn": fn, "text": text, "mode": "L"} | ({"anchor": "la"} if fn == "getmask2" else {})
+        for text in WORDS
+        for fn in ("getlength", "getmask2")
+    ]
+    cases = [
+        {"op": "font", "digest": True, "calls": calls,
+         "font": {"path": str(path), "size": size, "layout": layout}}
+        for path in BUNDLED for size in (9, 24, 61) for layout in ("raqm", "basic")
+    ]  # fmt: skip
+    answers = run(cases)
+    for asked, basic in zip(answers[::2], answers[1::2], strict=True):
+        assert asked["layout"] == "Basic" and asked == basic
 
 
 @pytest.mark.parametrize("layout", LAYOUTS)

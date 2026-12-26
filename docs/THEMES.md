@@ -118,8 +118,9 @@ Also built in: the round report after a game ([Libre Panel's screens](#libre-pan
   shows boxes for it: install one. A theme needs no setting, and a font of the theme that has
   the glyph draws it.
 - Right-to-left text (Arabic, Hebrew) is shaped and reordered only where the computer has
-  the FriBiDi library, which Windows has not: there its letters stand apart, in
-  the order they are written, from the left (Arabic unjoined). Letters that join are never
+  the FriBiDi library, which Windows has not, and a HarfBuzz that works with the same
+  FreeType as Libre Panel (one that brings its own is left alone): elsewhere its letters stand
+  apart, in the order they are written, from the left (Arabic unjoined). Letters that join are never
   set one by one: a text with Arabic letters ignores `letter_spacing` and `tabular` and is
   not lettered in facets.
 - `refresh_ms` is how often sensors are read; `animation.smoothing_ms` is how

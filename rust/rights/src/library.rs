@@ -11,6 +11,7 @@
 //! rights the system looks for them as it always has (a FriBiDi or a HarfBuzz someone put on
 //! PATH is found: docs/THEMES.md tells people so).
 
+use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 
 use libloading::Library;
@@ -125,6 +126,37 @@ unsafe fn open(path: &Path, strict: bool) -> Result<Library, String> {
     let _ = strict;
     // SAFETY: as the caller promises
     unsafe { Library::new(path) }.map_err(|why| why.to_string())
+}
+
+/// Whether `library`, one of whose own functions is `own`, calls the function `name` at
+/// `address`: whether it works with the very library that function is of, not with another
+/// copy it brought along. What one copy made is only for that copy: another version's
+/// structures differ, and it reads and writes where it must not.
+pub fn calls(library: &Library, own: *const c_void, name: &str, address: *const c_void) -> bool {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::LibraryLoader::{
+            GetModuleHandleExW, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+        };
+        let _ = (library, name);
+        let how =
+            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
+        let mut module = std::ptr::null_mut();
+        // SAFETY: an address, not a name (the flag says so), and a handle to fill
+        let found = unsafe { GetModuleHandleExW(how, own.cast(), &mut module) } != 0;
+        // SAFETY: a module's handle is where it begins, and `library` keeps it loaded
+        found && unsafe { crate::imports::hold(module.cast(), address as usize) }
+    }
+    #[cfg(not(windows))]
+    {
+        // (a library is asked for a function with all it needs: dlsym)
+        let _ = own;
+        let name = format!("{name}\0");
+        // SAFETY: a function's address, compared and not called
+        unsafe { library.get::<unsafe extern "C" fn()>(name.as_bytes()) }
+            .is_ok_and(|found| *found as *const c_void == address)
+    }
 }
 
 /// Where a download or an install keeps the libraries it carries, seen from the program's
@@ -319,5 +351,40 @@ mod tests {
         // SAFETY: Windows' own library, loaded in every process already
         let loaded = unsafe { open(&system.join("kernel32.dll"), true) };
         assert!(loaded.is_ok());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn on_windows_a_program_calls_the_functions_it_was_given() {
+        let system = crate::system_folder().expect("System32");
+        // SAFETY: Windows' own library, loaded in every process already
+        let kernel = unsafe { open(&system.join("kernel32.dll"), true) }.unwrap();
+        // SAFETY: functions' addresses, compared and not called
+        let of = |name: &[u8]| unsafe { *kernel.get::<unsafe extern "C" fn()>(name).unwrap() };
+        let here = calls as *const c_void;
+        // (this program calls the one itself, and never beeps)
+        let used = of(b"GetModuleHandleExW\0") as *const c_void;
+        assert!(calls(&kernel, here, "GetModuleHandleExW", used));
+        assert!(!calls(
+            &kernel,
+            here,
+            "Beep",
+            of(b"Beep\0") as *const c_void
+        ));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_library_calls_the_functions_of_those_it_needs() {
+        // SAFETY: the C library's and its mathematics, in every process already
+        let [c, m] = ["libc.so.6", "libm.so.6"].map(|name| unsafe { Library::new(name) }.unwrap());
+        // SAFETY: functions' addresses, compared and not called
+        let of = |lib: &Library, name: &[u8]| unsafe {
+            *lib.get::<unsafe extern "C" fn()>(name).unwrap() as *const c_void
+        };
+        let (abort, cosine) = (of(&c, b"abort\0"), of(&m, b"cos\0"));
+        assert!(calls(&m, cosine, "abort", abort));
+        assert!(!calls(&m, cosine, "abort", cosine));
+        assert!(!calls(&c, abort, "cos", cosine));
     }
 }

@@ -5,7 +5,8 @@
 //!
 //! HarfBuzz and FriBiDi stay libraries of C (docs/RUST.md), loaded where the app runs:
 //! LP_LIBHARFBUZZ and LP_LIBFRIBIDI name their files, else the system's. As in Pillow, the
-//! layout is there only where FriBiDi is (Pillow's own on Windows finds none).
+//! layout is there only where FriBiDi is (Pillow's own on Windows finds none), and only with a
+//! HarfBuzz that works with the app's own FreeType.
 //!
 //! What Pillow never asks of raqm is left out: letter and word spacing, an invisible glyph,
 //! UTF-8 and UTF-16 text, a transform of the face (FreeType's stays the identity).
@@ -120,10 +121,21 @@ const FRIBIDI: lp_rights::library::Names = lp_rights::library::Names {
 };
 
 fn load() -> std::result::Result<Libs, String> {
-    // (FreeType first: HarfBuzz's faces are FreeType's, the same library as the app's)
-    ft::ft()?;
+    let ft = ft::ft()?;
     // SAFETY: HarfBuzz's and FriBiDi's initialisers run no code beyond their own
     let harfbuzz = unsafe { lp_rights::library::load(&HARFBUZZ) }?;
+    // HarfBuzz is given the app's faces, so its FreeType must be the app's. One of another
+    // program (found on PATH) brings its own, often of another version, and that one crashed in
+    // them: issue #103. Then text is laid out as on a computer without HarfBuzz.
+    // SAFETY: a function's address, not called
+    let own = *unsafe { harfbuzz.get::<unsafe extern "C" fn()>(b"hb_version_string\0") }
+        .map_err(|e| e.to_string())?;
+    let faces = ft.load_glyph as *const c_void;
+    if !lp_rights::library::calls(&harfbuzz, own as *const c_void, "FT_Load_Glyph", faces) {
+        // (it stays loaded, as one that is used does)
+        std::mem::forget(harfbuzz);
+        return Err("HarfBuzz works with another FreeType".into());
+    }
     // SAFETY: as above
     let fribidi = unsafe { lp_rights::library::load(&FRIBIDI) }?;
     macro_rules! get {
