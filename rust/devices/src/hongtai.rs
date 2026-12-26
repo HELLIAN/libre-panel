@@ -24,14 +24,21 @@
 //! - After 06 it is set up with 15 and 00 03 on firmware 2.8 and later, but for a model that
 //!   calls itself F101 or QZ (the V2 calls itself "AW_F101-…", the MAJESTY "D215-…"); its
 //!   answer, 55 AA 08 00 15 00 1C 01, waited for up to about 3 s. Then nothing until its first
-//!   picture: the backlight at 95 (where the vendor's application keeps it), about 100 ms, 11,
-//!   about 1/60 s, the picture. That 11 is the first it is sent: none at the opening, none
-//!   from the keeper before.
-//! - Each picture after 11: above firmware 2.8 its size, the JPEG and the sum of both (the V2's
-//!   envelope), at 2.8 and below the bare JPEG; never the end marker FF D9 FF D9, which stops
-//!   its stream (sent after each picture, its owner names it the cause of issue #54).
+//!   picture: the backlight at 95 (where the vendor's application keeps it), a while, 11, a
+//!   moment, the picture. That 11 is the first it is sent: none at the opening, none from the
+//!   keeper before.
+//! - Above firmware 2.8 a picture is its size, the JPEG and the sum of both (the V2's envelope),
+//!   a write of its own; 11 goes out on its own between the pictures, about once a second. At
+//!   2.8 and below it is the bare JPEG, each after 11. Never the end marker FF D9 FF D9, which
+//!   stops its stream (sent after each picture, its owner names it the cause of issue #54).
 //! - While no new picture comes, 11 once a second and the last picture again: 11 alone lets it
 //!   fall back to its own animation.
+//!
+//! Another owner's USB capture of the vendor's application (issue #101, firmware 3.1) has it so:
+//! 330 ms from 03 to the first 11, 41 ms from that to the first picture, then some 31 pictures a
+//! second for 37 s, 11 between them every 1.5 s. Until then 11 went out in one write with each
+//! picture, up to `fps` times a second (10 by default). At 2 a second that ran for hours (#81);
+//! on the panel of #101 the port took nothing more after some 50 s, until its power was cut.
 //! - It is let go with FF D9 FF D9 once, no 21. Then it rests: opened or spoken to again within
 //!   about 3 s it hung, its port's opening with it, until its power was cut; 10 s later the
 //!   vendor's application took it over. Its port is not opened or written to before then.
@@ -402,8 +409,8 @@ impl Timing {
         settle: Duration::from_millis(200),
         live_every: Duration::from_secs(1),
         setup_answer: Duration::from_secs(3),
-        first_light: Duration::from_millis(100),
-        first_live: Duration::from_micros(16_667),
+        first_light: Duration::from_millis(300),
+        first_live: Duration::from_millis(40),
         rest: Duration::from_secs(10),
     };
 }
@@ -436,12 +443,13 @@ pub struct Identity {
 struct State<L> {
     link: Option<L>,
     last_sent: Instant,
-    /// when 11 last went out on its own (the V2's, between its pictures)
+    /// when 11 last went out on its own (the V2's and the MAJESTY's, between their pictures)
     last_live: Instant,
     /// the live picture begun: the MAJESTY's with its first picture (until then the keeper
     /// sends nothing), the others' at the opening
     started: bool,
-    /// the MAJESTY's last picture as it went out, with its 11: the keeper sends it again
+    /// the MAJESTY's last picture as it went out: the keeper sends it again (the bare JPEG
+    /// with its 11 before it)
     again: Option<Vec<u8>>,
     fault: Option<DeviceError>,
     stop: bool,
@@ -863,7 +871,7 @@ impl<L: Link + 'static> HongtaiDisplay<L> {
         let every = self.timing.live_every;
         let tick = (every / 2).min(Duration::from_millis(250));
         let live = frame(CMD_LIVE, &[]).expect("(11 is sent)");
-        let kind = self.kind;
+        let (kind, bare) = (self.kind, self.bare);
         let mut state = self.shared.lock();
         state.stop = false;
         state.last_sent = Instant::now();
@@ -911,7 +919,11 @@ impl<L: Link + 'static> HongtaiDisplay<L> {
                 // 11 again; the MAJESTY's last picture with it, as its maker's application sends
                 // it while no new one comes (11 alone lets it fall back to its own animation)
                 let again = state.again.take();
-                let sent = state.write(again.as_deref().unwrap_or(&live));
+                let sent = match &again {
+                    None => state.write(&live),
+                    Some(picture) if bare => state.write(picture), // (its 11 is in it)
+                    Some(picture) => state.write(&live).and_then(|()| state.write(picture)),
+                };
                 state.again = again;
                 if let Err(e) = sent {
                     state.fault = Some(e);
@@ -963,30 +975,32 @@ impl<L: Link + 'static> HongtaiDisplay<L> {
         v2_picture(&jpeg)
     }
 
-    /// A picture's `data` out. Before it, the V2's 11 on its own where it last went out
-    /// Timing.live_every ago (its maker's application sends it so, between its pictures); the
-    /// MAJESTY's 11 with it, and before its first the backlight at 95 and 11, a while apart, as
-    /// its maker's application begins the live picture. The MAJESTY's is kept for the keeper.
+    /// A picture's `data` out. Before it, the V2's and the MAJESTY's 11 on its own where it last
+    /// went out Timing.live_every ago (their maker's applications send it so, between the
+    /// pictures); at firmware 2.8 and below with each. Before the MAJESTY's first the backlight
+    /// at 95 and 11, a while apart, as its maker's application begins the live picture. The
+    /// MAJESTY's is kept for the keeper.
     fn send(&self, state: &mut State<L>, data: &[u8]) -> Result<()> {
-        if self.v2 && state.last_live.elapsed() >= self.timing.live_every {
-            state.write(&frame(CMD_LIVE, &[])?)?;
+        let live = frame(CMD_LIVE, &[])?;
+        let alone = self.v2 || (self.majesty() && !self.bare);
+        if alone && state.started && state.last_live.elapsed() >= self.timing.live_every {
+            state.write(&live)?;
             state.last_live = Instant::now();
         }
         if !self.majesty() {
             return state.write(data);
         }
-        let mut again = frame(CMD_LIVE, &[])?;
+        let again = if self.bare { [&live, data].concat() } else { data.to_vec() };
         if state.started {
-            again.extend_from_slice(data);
             state.write(&again)?;
         } else {
             state.write(&frame(CMD_LIGHT, &[MAJESTY_LIGHT])?)?;
             thread::sleep(self.timing.first_light);
-            state.write(&again)?;
+            state.write(&live)?;
+            state.last_live = Instant::now();
             thread::sleep(self.timing.first_live);
             state.write(data)?;
             state.started = true;
-            again.extend_from_slice(data);
         }
         state.again = Some(again);
         Ok(())
@@ -1615,7 +1629,7 @@ mod majesty {
             assert_eq!(made.writes()[4..], [END.to_vec()]);
             return;
         }
-        // the first picture: the backlight at 95, about 100 ms, 11, about 1/60 s, the picture
+        // the first picture: the backlight at 95, a while, 11, a moment, the picture
         let red = Image::new(Mode::RGB, 1920, 462, &[200, 40, 40]);
         display.show(&red).unwrap();
         let first: Vec<(Instant, Vec<u8>)> = made.writes.lock().unwrap()[4..].to_vec();
@@ -1626,32 +1640,45 @@ mod majesty {
         assert!(first[2].0.duration_since(first[1].0) >= TIMING.first_live);
         let jpeg = enveloped(&first[2].1);
         assert!(jpeg.len() <= MAX_JPEG);
-        // pictures one after the other, faster than Timing.live_every: each with its 11, in
-        // its envelope, and nothing else (the keeper sends nothing while they go)
+        // pictures one after the other, faster than Timing.live_every: each a write of its own
+        // in its envelope; 11 on its own between them, once a Timing.live_every, as the capture
+        // of issue #101 has it (the keeper sends nothing while they go)
         let mut shown = 0;
-        let until = Instant::now() + TIMING.live_every * 3;
+        let until = Instant::now() + TIMING.live_every * 4;
         while Instant::now() < until {
             display.show(&red).unwrap();
             shown += 1;
             thread::sleep(Duration::from_millis(20));
         }
-        let going = made.writes()[7..].to_vec();
-        assert_eq!(going.len(), shown);
-        assert!(going.iter().all(|w| w[..live.len()] == live && w[live.len()..] == first[2].1));
-        // at another brightness it goes again, dimmed; while no new one comes, that one again
-        // with its 11 about once a Timing.live_every
+        let going = made.writes.lock().unwrap()[6..].to_vec(); // (from the first picture on)
+        let (lives, pictures): (Vec<_>, Vec<_>) = going.iter().partition(|(_, w)| *w == live);
+        assert_eq!(pictures.len(), shown + 1);
+        assert!(pictures.iter().all(|(_, w)| *w == first[2].1));
+        assert!((2..=4).contains(&lives.len()), "11 went out {} times", lives.len());
+        assert!(lives[0].0 - first[1].0 >= TIMING.live_every);
+        assert!(lives.windows(2).all(|two| two[1].0 - two[0].0 >= TIMING.live_every));
+        assert_ne!(going.last().unwrap().1, live); // (never without a picture after it)
+        // at another brightness it goes again, dimmed; while no new one comes, 11 and that one
+        // again about once a Timing.live_every
+        let before = made.writes().len();
         display.set_brightness(40).unwrap();
         thread::sleep(TIMING.live_every * 4);
         display.close();
-        let writes = made.writes.lock().unwrap()[7 + shown..].to_vec();
-        let (last, kept) = writes.split_last().unwrap();
-        assert_eq!(last.1, END); // (let go with the end marker alone: no 21)
-        assert!(kept.len() >= 3, "{} pictures", kept.len());
-        let dimmed = &kept[0].1;
-        assert_ne!(dimmed[live.len()..], first[2].1);
-        enveloped(&dimmed[live.len()..]);
-        assert!(kept.iter().all(|(_, w)| w == dimmed));
-        assert!(kept.windows(2).all(|two| two[1].0 - two[0].0 >= TIMING.live_every));
+        let mut writes = made.writes.lock().unwrap()[before..].to_vec();
+        assert_eq!(writes.pop().unwrap().1, END); // (let go with the end marker alone: no 21)
+        if writes[0].1 == live {
+            writes.remove(0); // (it was due just then)
+        }
+        let dimmed = writes.remove(0);
+        assert_ne!(dimmed.1, first[2].1);
+        enveloped(&dimmed.1);
+        assert!(writes.len() >= 4 && writes.len().is_multiple_of(2), "{} writes", writes.len());
+        let mut last = dimmed.0;
+        for two in writes.chunks(2) {
+            assert_eq!((&two[0].1, &two[1].1), (&live, &dimmed.1));
+            assert!(two[0].0 - last >= TIMING.live_every);
+            last = two[1].0;
+        }
         // FF D9 FF D9 twice in all: the opening's and the letting go's
         let all = made.writes();
         assert_eq!(all.iter().filter(|w| **w == END).count(), 2);
@@ -1683,10 +1710,15 @@ mod majesty {
             if jpegs() {
                 display.show(&red).unwrap();
                 let picture = made.writes().last().unwrap().clone();
+                display.show(&red).unwrap();
+                let second = made.writes().last().unwrap().clone();
                 if bare {
                     assert!(picture.starts_with(&[0xFF, 0xD8]) && picture.ends_with(&[0xFF, 0xD9]));
+                    // (each after 11, in one write)
+                    assert_eq!(second, [frame(CMD_LIVE, &[]).unwrap(), picture].concat());
                 } else {
                     enveloped(&picture);
+                    assert_eq!(second, picture);
                 }
             }
             display.close();
@@ -1912,15 +1944,15 @@ mod majesty {
             return;
         }
         // the backlight at 95 and 11 before its first picture; its pictures in their envelope,
-        // never with the end marker after them; again with its 11, and dimmed
+        // never with the end marker after them; again, and dimmed (11 is not due yet)
         let live = frame(CMD_LIVE, &[]).unwrap();
         assert_eq!(writes[3..5], [frame(CMD_LIGHT, &[MAJESTY_LIGHT]).unwrap(), live.clone()]);
         let pictures = &writes[5..writes.len() - 1];
         assert_eq!(pictures.len(), 3);
         assert!(enveloped(&pictures[0]).len() <= MAX_JPEG);
-        assert_eq!(pictures[1], [live.clone(), pictures[0].clone()].concat());
-        assert!(pictures[2].starts_with(&live) && pictures[2] != pictures[1]);
-        enveloped(&pictures[2][live.len()..]);
+        assert_eq!(pictures[1], pictures[0]);
+        assert_ne!(pictures[2], pictures[1]);
+        enveloped(&pictures[2]);
         assert!(pictures.iter().all(|picture| !picture.ends_with(&END)));
     }
 
@@ -1935,14 +1967,14 @@ mod majesty {
         thread::sleep(TIMING.live_every * 3);
         assert_eq!(made.writes().len(), 3);
         if jpegs() {
-            // while no new picture comes, its last one again with its 11
+            // while no new picture comes, 11 and its last one again
             let red = Image::new(Mode::RGB, 1920, 462, &[200, 40, 40]);
             display.show(&red).unwrap();
             thread::sleep(TIMING.live_every * 4);
             let writes = made.writes();
-            let again = [frame(CMD_LIVE, &[]).unwrap(), writes[5].clone()].concat();
-            assert!(writes.len() >= 8, "{} writes", writes.len());
-            assert!(writes[6..].iter().all(|w| *w == again));
+            let again = [frame(CMD_LIVE, &[]).unwrap(), writes[5].clone()];
+            assert!(writes.len() >= 10, "{} writes", writes.len());
+            assert!(writes[6..].chunks(2).all(|two| *two == again[..two.len()]));
         }
         display.close();
         assert_eq!(made.writes().last(), Some(&END.to_vec()));

@@ -261,10 +261,11 @@ MAJESTY_LIGHT = _answer_frame(b"\x5f", command=CMD_LIGHT)
 RESET = END + bytes(4)  # (the opening's: the panel's reader cleared)
 
 
-def _majesty_pictures(written: bytes, set_up: bool) -> list[bytes]:
-    """What a MAJESTY was sent as its pictures, each without the 11 before it, after the opening
-    (FF D9 FF D9, 00 00 00 00, 06, and 15 with 00 03 where it is set up); the backlight at 95
-    and 11 before the first; nothing but the end marker after the last."""
+def _majesty_pictures(written: bytes, set_up: bool, bare: bool = False) -> list[bytes]:
+    """What a MAJESTY was sent as its pictures, after the opening (FF D9 FF D9, 00 00 00 00, 06,
+    and 15 with 00 03 where it is set up); the backlight at 95 and 11 before the first; 11 before
+    each other bare one, and only now and then between those in an envelope (#101); nothing but
+    the end marker after the last."""
     opening = RESET + _frame(0x06) + (MAJESTY_SETUP if set_up else b"")
     assert written.startswith(opening) and written.endswith(END)
     sent = written[len(opening) : -len(END)]
@@ -272,7 +273,16 @@ def _majesty_pictures(written: bytes, set_up: bool) -> list[bytes]:
         return []
     live = _frame(CMD_LIVE)
     assert sent.startswith(MAJESTY_LIGHT + live)
-    return sent[len(MAJESTY_LIGHT + live) :].split(live)
+    sent = sent[len(MAJESTY_LIGHT + live) :]
+    if bare:
+        return sent.split(live)
+    pictures = []
+    while sent:
+        sent = sent.removeprefix(live)
+        (size,) = struct.unpack("<I", sent[:4])
+        pictures.append(sent[: 4 + size + 2])
+        sent = sent[4 + size + 2 :]
+    return pictures
 
 
 def _enveloped(picture: bytes) -> bytes:
@@ -311,7 +321,7 @@ def test_the_majesty_is_set_up_and_dims_its_pictures_as_its_owner_found() -> Non
         assert got["set_up"] == (0x15 if n % 2 and case["set_up"] else None), n
         # (the opening and its setting up, then nothing until the first picture; a picture for
         # each shown and each brightness set after the first; no end marker but the last, no 21)
-        pictures = _majesty_pictures(_bytes(got["written"]), case["set_up"])
+        pictures = _majesty_pictures(_bytes(got["written"]), case["set_up"], case["bare"])
         shown = [at for at, step in enumerate(case["steps"]) if "show" in step]
         assert len(pictures) == (len(case["steps"]) - shown[0] if shown else 0), n
         for sent in pictures:
@@ -345,6 +355,7 @@ def test_the_live_picture_is_kept_while_nothing_changes(kind: str) -> None:
     if kind == "majesty":
         first, *kept = _majesty_pictures(written, set_up=True)
         assert kept == [first] * len(kept)
+        assert written.count(live + first) == 1 + len(kept)  # (11 before each, on its own)
     else:
         after = written[written.rindex(END) + len(END) :]  # (after the one picture)
         kept = [live] * (len(after[: -len(close)]) // len(live))

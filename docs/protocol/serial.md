@@ -98,6 +98,12 @@ panel.
   FF D9 FF D9 00 00 00 00 in one write: the same bytes as the MAJESTY's, which
   come in two. A panel on the family's ids that calls itself otherwise is
   driven as the family, as before.
+- **11, the live picture goes on.** The family takes it with each picture, in
+  one write. The V2 and the MAJESTY above firmware 2.8 take it on its own,
+  between their pictures, about once a second: so their makers' applications
+  send it (USB captures of issues #70 and #101: every 1.5 s, at some 31
+  pictures a second). While nothing changes, the MAJESTY gets it and its last
+  picture again once a second.
 - **Never sent:** 01 (restart), 0C (firmware update), 14, 15 (but the
   MAJESTY's setting up), 20 (the region), 23 (the serial number), 25 (the
   pump's motor), 26 (but the V2's setting up).

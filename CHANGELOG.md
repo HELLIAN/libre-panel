@@ -4,9 +4,14 @@ What each version brought, in short. Everything in detail unfolds under *In full
 
 ## Unreleased
 
-An unknown panel's report knows Waveshare's USB monitors.
+The MAJESTY 9.16" is driven as its maker's program drives it, also at many pictures a second, and
+an unknown panel's report knows Waveshare's USB monitors.
 
 **Fixed**
+- **The MAJESTY 9.16" could freeze** some seconds after Libre Panel began, until its power was cut
+  (#101): a command that belongs between the pictures went out with each of them, up to ten times a
+  second. Now it goes out as in a USB capture of the maker's own program. Not yet confirmed on the
+  panel that froze.
 - *My panel is not found* and `libre-panel devices --report` say where a device may be a Waveshare
   USB monitor, and which service shows readings on it (#99).
 

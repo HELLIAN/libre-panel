@@ -193,7 +193,7 @@ pub static PROTOCOLS: &[Protocol] = &[
         id: "serial-hongtai",
         name: "the Hongtai / Jungle Leopard protocol (serial, JPEG pictures)",
         other_ids: &[],
-        pace: "11 every second while no picture goes",
+        pace: "11 about once a second, between the pictures and while none goes",
         reader: |ids| Box::new(serial::Hongtai::new(ids)),
     },
     Protocol {
