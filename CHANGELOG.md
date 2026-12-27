@@ -2,20 +2,20 @@
 
 What each version brought, in short. Everything in detail unfolds under *In full*.
 
-## Unreleased
+## 1.0.1 — 2026-12-27
 
 Libre Panel no longer crashes at its start on a PC where another program brought its own text
 libraries, and the MAJESTY 9.16" is driven as its maker's program drives it.
 
 **Fixed**
-- **The MAJESTY 9.16" could freeze** some seconds after Libre Panel began, until its power was cut
-  (#101): a command that belongs between the pictures went out with each of them, up to ten times a
-  second. Now it goes out as in a USB capture of the maker's own program. Not yet confirmed on the
-  panel that froze.
 - **A crash in `libfreetype-6.dll` on Windows**, seconds after the start (#103). Where another
   program had put its folder on the PATH, Libre Panel took the text library HarfBuzz from there,
   which brought a FreeType of its own and crashed in Libre Panel's fonts. Such a one is left alone
   now.
+- **The MAJESTY 9.16" could freeze** some seconds after Libre Panel began, until its power was cut
+  (#101): a command that belongs between the pictures went out with each of them, up to ten times a
+  second. Now it goes out as in a USB capture of the maker's own program. Not yet confirmed on the
+  panel that froze.
 - *My panel is not found* and `libre-panel devices --report` say where a device may be a Waveshare
   USB monitor, and which service shows readings on it (#99).
 
