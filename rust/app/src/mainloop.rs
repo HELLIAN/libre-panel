@@ -31,7 +31,7 @@ use lp_theme::{Env, Theme};
 
 use crate::beside::More;
 use crate::company::Company;
-use crate::display::{Display, Failed};
+use crate::display::{Display, Failed, NotOpened};
 use crate::home::Home;
 use crate::modes::{self, PageSwitch};
 use crate::sensors::{Hub, View};
@@ -1290,7 +1290,7 @@ impl MainLoop {
             Ok(()) => Ok(panel),
             Err(why) => {
                 panel.close();
-                Err(why)
+                Err(why.into())
             }
         });
         match opened {
@@ -1316,7 +1316,17 @@ impl MainLoop {
                 self.relook = true; // (its size may be the panel's)
                 true
             }
-            Err(why) => {
+            // (no failure: opened at the first moment it may be. The loop goes on meanwhile, so
+            // that a stop is followed at once and the next loop waits what is left)
+            Err(NotOpened::Rests(left)) => {
+                if let Ok(mut status) = self.status.lock() {
+                    status.detail =
+                        lp_i18n::t("the panel rests a few seconds before it is opened again");
+                }
+                self.retry_at = now + left.as_secs_f64();
+                false
+            }
+            Err(NotOpened::Failed(why)) => {
                 self.failed(&why, now);
                 false
             }

@@ -14,8 +14,14 @@ libraries, and the MAJESTY 9.16" is driven as its maker's program drives it.
   now.
 - **The MAJESTY 9.16" could freeze** some seconds after Libre Panel began, until its power was cut
   (#101): a command that belongs between the pictures went out with each of them, up to ten times a
-  second. Now it goes out as in a USB capture of the maker's own program. Not yet confirmed on the
-  panel that froze.
+  second. Now it goes out as in a USB capture of the maker's own program. The panel that froze ran
+  on once the command went out rarely; this version itself is not yet confirmed on it.
+- **The MAJESTY 9.16" could hang after an update**: Libre Panel started again at once and did not
+  know that the panel had been let go a moment before. It waits until the panel has rested now,
+  whichever program opens it next, and says so. *Restart the panels* pressed twice no longer
+  leaves it dark.
+- **Two serial panels of the Hongtai family** no longer end on the same port, and *More panels*
+  no longer offers the one in use as free.
 - *My panel is not found* and `libre-panel devices --report` say where a device may be a Waveshare
   USB monitor, and which service shows readings on it (#99).
 

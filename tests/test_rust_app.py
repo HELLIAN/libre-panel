@@ -1339,6 +1339,10 @@ class _SerialPanel:
                 data = os.read(self._panel, 65536)
                 with self._lock:
                     self._got += data
+                self._heard(data)
+
+    def _heard(self, data: bytes) -> None:
+        """What it does with ``data`` as it comes: nothing."""
 
     def taken(self) -> bytes:
         """What it got since it was last asked, once no more comes."""
@@ -1414,6 +1418,243 @@ def test_a_hongtai_port_that_does_not_open_is_said_so_not_taken_for_no_panel(
     assert done.returncode == 0, done.stderr
     assert f"no panel in use (cannot open {port}: " in done.stderr, done.stderr
     assert "Turing/TURZX" not in done.stderr, done.stderr
+
+
+class _HongtaiPanel(_SerialPanel):
+    """A panel of the Hongtai family on a pseudo-terminal, as it answers: what it is (06, what
+    ``says`` has) and that it is set up (15, the MAJESTY's). ``pictures``: how many JPEGs it got;
+    ``opened`` and ``let_go``: when it was last opened, and last left with the end marker alone.
+    ``dark``: it answers its next picture with FF, as a MAJESTY that goes dark does."""
+
+    END = b"\xff\xd9\xff\xd9"
+    FAMILY = {"width": 480, "height": 960, "model": "TXW818"}
+    MAJESTY = {"data": {"width": 1920, "height": 462, "version": "3.1",
+                        "model": "D215-NOR-FL7707N-9.16inch-hor"}}  # fmt: skip
+
+    def __init__(self, says: dict[str, Any], dark: bool = False) -> None:
+        import tty
+
+        self._says, self._dark = json.dumps(says).encode(), dark
+        self.pictures, self.opened, self.let_go = 0, 0.0, 0.0
+        super().__init__()
+        tty.setraw(self._held)
+
+    @staticmethod
+    def _frame(command: int, data: bytes = b"") -> bytes:
+        frame = b"\x55\xaa" + (len(data) + 7).to_bytes(2, "little") + bytes([command]) + data
+        return frame + (sum(frame) & 0xFFFF).to_bytes(2, "little")
+
+    def _heard(self, data: bytes) -> None:
+        now = time.monotonic()
+        if data.startswith(self.END) and self.opened <= self.let_go:
+            self.opened = now
+        elif data.endswith(self.END):
+            self.let_go = now
+        if pictures := data.count(b"\xff\xd8\xff"):
+            self.pictures += pictures
+            if self._dark:
+                self._dark = False
+                os.write(self._panel, self._frame(0xFF, b"\xff"))
+        if self._frame(0x06) in data:
+            os.write(self._panel, self._frame(0x06, self._says))
+        if self._frame(0x15, b"\x00\x03") in data:
+            os.write(self._panel, self._frame(0x15, b"\x00"))
+
+
+class _SerialBus:
+    """A settings folder and a bus with nothing but serial panels on it (``_background``'s)."""
+
+    def __init__(self, home: Path, plugged: dict[_SerialPanel, str], config: str) -> None:
+        self.home, self._bus = home, home / "bus"
+        lines = [f"{panel.port}={model}\n" for panel, model in plugged.items()]
+        self._bus.write_text("".join(lines), encoding="utf-8")
+        (home / "config.toml").write_text(config, encoding="utf-8")
+
+    def env(self) -> dict[str, str]:
+        return {"LP_TEST_BUS": str(self._bus)}
+
+    def run(self) -> subprocess.CompletedProcess[str]:
+        done = _run(self.home, "run", "--demo", "--frames", "2", **self.env())
+        assert done.returncode == 0, done.stderr
+        return done
+
+
+ptys = pytest.mark.skipif(os.name == "nt", reason="a pseudo-terminal stands in for the serial port")
+
+
+@draws
+@ptys
+@pytest.mark.parametrize("model", ["auto", "hongtai-480x960"])
+def test_two_hongtai_panels_are_shown_on_each_on_its_own_port(tmp_path: Path, model: str) -> None:
+    """Two screens of the Hongtai family, neither's port named: each of the two panels of
+    config.toml finds one (before, both opened the first port, wrote over each other on it, and
+    the second screen stayed dark), and Settings offers none of them as still free. A port named
+    twice is one panel's: the other says so, in the words of the other serial panels."""
+    one, two = _HongtaiPanel(_HongtaiPanel.FAMILY), _HongtaiPanel(_HongtaiPanel.FAMILY)
+    named = f'model = "{model}"\n'
+    config = f'[sensors]\nproviders = ["demo"]\n[device]\ndriver = "auto"\n{named}'
+    bus = _SerialBus(tmp_path, {one: "hongtai-480x960", two: "hongtai-480x960"},
+                     f'{config}[[panels]]\ntheme = "lumen"\n{named}')  # fmt: skip
+    try:
+        with _background(bus) as (api, said):
+            assert _until(lambda: one.pictures > 2 and two.pictures > 2, 30), said
+            assert api("GET", "/api/panel")[1]["spare"] == []
+        port = f'port = "{one.port}"\n'
+        (tmp_path / "config.toml").write_text(f"{config}{port}[[panels]]\n{named}{port}",
+                                              encoding="utf-8")  # fmt: skip
+        with _background(bus) as (api, said):
+
+            def second() -> str:
+                more = api("GET", "/api/panel")[1]["running"].get("more") or [{}]
+                return more[0].get("detail", "")
+
+            words = f"{one.port} is in use by another panel of Libre Panel"
+            assert _until(lambda: second() == words, 30), (second(), said)
+    finally:
+        one.close()
+        two.close()
+
+
+@draws
+@ptys
+def test_a_majesty_another_process_let_go_rests_before_it_is_opened_again(tmp_path: Path) -> None:
+    """The MAJESTY 9.16" hangs until its power is cut where it is opened again within seconds of
+    its letting go (issue 81 on GitHub): Libre Panel started again (an update, a second `run`, the
+    panel test in a terminal) waits what is left of its 10 s too, from the time the process
+    before kept in panel-rest.json. A version that kept none is known by when it last wrote
+    into the settings folder and its log. Let go long ago, it is opened at once."""
+    panel = _HongtaiPanel(_HongtaiPanel.MAJESTY)
+    bus = _SerialBus(tmp_path, {panel: "majesty-9.16"},
+                     '[device]\ndriver = "auto"\n[sensors]\nproviders = []\n')  # fmt: skip
+    kept, log = tmp_path / "panel-rest.json", tmp_path / "logs" / "libre-panel.log"
+    waited = f"the panel on {panel.port} was let go less than 10 s before: opened after "
+
+    def opened_after(ago: float, file: bool) -> tuple[float, str]:
+        """Let go ``ago`` seconds before, as the file has it (else the log): how long the next
+        start took to open the panel, and what it said."""
+        then = time.time() - ago
+        if file:
+            kept.write_text(json.dumps({panel.port: then}), encoding="utf-8")
+        else:
+            kept.unlink(missing_ok=True)
+            log.write_text("what it said as it quit\n", encoding="utf-8")
+            for written in (log, tmp_path):
+                os.utime(written, (then, then))
+        start = time.monotonic()
+        said = bus.run().stderr
+        return panel.opened - start, said
+
+    try:
+        log.parent.mkdir()
+        bus.run()
+        took, said = opened_after(7, file=True)
+        assert 2.9 < took < 9 and waited in said, (took, said)
+        # (kept as it was let go, once more)
+        assert abs(json.loads(kept.read_text("utf-8"))[panel.port] - time.time()) < 5
+        took, said = opened_after(7, file=False)
+        assert 2.9 < took < 9 and waited in said, (took, said)
+        for file in (True, False):
+            took, said = opened_after(60, file)
+            assert took < 3 and waited not in said, (took, said)
+    finally:
+        panel.close()
+
+
+@draws
+@ptys
+@pytest.mark.parametrize("older", [False, True])
+def test_a_majesty_rests_where_a_portable_copy_s_update_took_the_settings_along(
+    tmp_path: Path, older: bool
+) -> None:
+    """A portable copy's update copies the settings folder while the panel is still shown on, all
+    but the lock, and starts the new program there as the one before quits: what the copy says of
+    the MAJESTY's letting go is an old time, or none (``older``: 1.0.0 kept none). The new one
+    waits the 10 s from its start."""
+    panel = _HongtaiPanel(_HongtaiPanel.MAJESTY)
+    config = '[device]\ndriver = "auto"\n[sensors]\nproviders = []\n'
+    old, new = tmp_path / "old", tmp_path / "new"
+    old.mkdir()
+    bus = _SerialBus(old, {panel: "majesty-9.16"}, config)
+    try:
+        bus.run()
+        (old / "logs").mkdir()  # (the app's; `run` in a terminal writes none)
+        (old / "logs" / "libre-panel.log").write_text("updating to the next version\n", "utf-8")
+        (old / "panel-rest.json").write_text(json.dumps({panel.port: time.time() - 60}), "utf-8")
+        shutil.copytree(old, new, ignore=shutil.ignore_patterns("libre-panel.lock"))
+        if older:
+            (new / "panel-rest.json").unlink()
+        let_go = panel.let_go
+        said = _SerialBus(new, {panel: "majesty-9.16"}, config).run().stderr
+        assert panel.opened - let_go >= 9.9, said
+    finally:
+        panel.close()
+
+
+@draws
+@ptys
+def test_the_panels_start_anew_twice_while_the_majesty_rests(tmp_path: Path) -> None:
+    """*Restart the panels* again while the MAJESTY rests, after the first time let it go: the
+    loop that waits for its rest stops at once and the next one waits what is left (before, the
+    second ended in "A panel does not let go" and the panel stayed dark until Libre Panel was
+    started again). What it waits for is said."""
+    panel = _HongtaiPanel(_HongtaiPanel.MAJESTY)
+    bus = _SerialBus(tmp_path, {panel: "majesty-9.16"},
+                     '[device]\ndriver = "auto"\n[sensors]\nproviders = ["demo"]\n')  # fmt: skip
+    try:
+        with _background(bus) as (api, said):
+
+            def running() -> tuple[str, str]:
+                now = api("GET", "/api/panel")[1]["running"]
+                return now["state"], now["detail"]
+
+            assert _until(lambda: panel.pictures, 30), said
+            rests = ("waiting", "the panel rests a few seconds before it is opened again")
+            for _ in range(2):
+                start = time.monotonic()
+                status, told = api("POST", "/api/app", {"action": "restart"})
+                assert status == "HTTP/1.0 200 OK", (told, said)
+                assert time.monotonic() - start < 5
+                assert _until(lambda: running() == rests, 5), (running(), said)
+            shown = panel.pictures
+            assert _until(lambda: panel.pictures > shown, 20), (running(), said)
+            assert running()[0] == "showing"
+            assert panel.opened - panel.let_go >= 9.9
+    finally:
+        panel.close()
+
+
+@draws
+@ptys
+def test_a_majesty_dark_at_its_first_picture_is_opened_again_as_its_rest_ends(
+    tmp_path: Path,
+) -> None:
+    """The MAJESTY 9.16" of issue 101 on GitHub answers the first picture after its power was cut
+    with FF: it is let go, rests its 10 s and is opened again as they end, with the log saying
+    each step as before; meanwhile the app says what it waits for."""
+    panel = _HongtaiPanel(_HongtaiPanel.MAJESTY, dark=True)
+    bus = _SerialBus(tmp_path, {panel: "majesty-9.16"},
+                     '[device]\ndriver = "auto"\n[sensors]\nproviders = ["demo"]\n')  # fmt: skip
+    try:
+        with _background(bus) as (api, said):
+
+            def detail() -> str:
+                return api("GET", "/api/panel")[1]["running"]["detail"]
+
+            rests = "the panel rests a few seconds before it is opened again"
+            assert _until(lambda: detail() == rests, 30), (detail(), said)
+            shown = panel.pictures
+            assert _until(lambda: panel.pictures > shown, 20), (detail(), said)
+            assert 9.9 <= panel.opened - panel.let_go < 12
+            assert detail() == ""
+        log = "".join(said)
+        steps = [f"the panel on {panel.port} said FF unasked (8 bytes: 55 AA 08 00 FF FF 05 03)",
+                 f"the panel on {panel.port} went dark (it said FF): it is opened again",
+                 f"the panel on {panel.port} was let go less than 10 s before: opened after ",
+                 "panel connected"]  # fmt: skip
+        assert [log.count(step) for step in steps] == [1, 1, 1, 1], log
+        assert sorted(steps, key=log.index) == steps, log
+    finally:
+        panel.close()
 
 
 @draws
@@ -1706,7 +1947,7 @@ class _Api:
 
 
 @contextlib.contextmanager
-def _background(rig: Rig, **more: str) -> Iterator[tuple[_Api, list[str]]]:
+def _background(rig: Rig | _SerialBus, **more: str) -> Iterator[tuple[_Api, list[str]]]:
     """`libre-panel start` on the rig's settings (``more``: its environment besides): its app's
     API and what it says on its standard error, as it comes."""
     env = {**os.environ, **more, "LIBRE_PANEL_HOME": str(rig.home), "LIBRE_PANEL_DATA": str(DATA),

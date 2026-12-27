@@ -966,6 +966,7 @@
     "waiting for the panel": "パネルを待っています",
     "no phone is paired for this panel": "このパネル用にペアリングされたスマートフォンがありません",
     "the phone is not connected: open Libre Panel's page on it": "スマートフォンが接続されていません。スマートフォンで Libre Panel のページを開いてください",
+    "the panel rests a few seconds before it is opened again": "パネルは数秒休んでから、もう一度開かれます",
     "weather (live)": "天気（ライブ）",
     "web server": "Webサーバー",
     "yes": "はい",

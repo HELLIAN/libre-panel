@@ -266,7 +266,8 @@ put into the pictures, which go without the end marker that stops its stream; wh
 stands still the last picture goes again each second (else it falls back to its own
 animation), and it is let go with that marker alone. Then it rests: opened again within a few
 seconds it hung until its power was cut, so Libre Panel opens it again 10 seconds later at the
-earliest. After Libre Panel quits, give it as long before you start Libre Panel or the maker's
+earliest, also where it was started again meanwhile (`panel-rest.json` beside `config.toml` keeps
+when it was let go). After Libre Panel quits, give it as long before you start the maker's
 application. The command that keeps its live picture goes out on its own about once a second,
 between the pictures, as another owner's USB capture of that application has it (issue #101);
 up to 1.0.0 it went out with every picture. A change of the brightness reaches it without

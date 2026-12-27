@@ -3,7 +3,7 @@
 
 use lp_py::Value;
 
-use crate::base::{place_taken, DeviceError, Result};
+use crate::base::{place_taken, port_taken, DeviceError, Result};
 use crate::models::{find_model, models_for_usb, PanelModel, PROTOCOLS};
 use crate::serial::PortInfo;
 
@@ -158,6 +158,8 @@ pub fn find_among(
             serial_number: None,
             candidates: Vec::new(),
         })),
+        // (whatever panel is on it: another of Libre Panel's has it)
+        None if place_taken(port) => Err(port_taken(port)),
         None => {
             let said = lp_i18n::t_format(
                 "device.port {port}: set device.model as well",
@@ -218,6 +220,29 @@ mod tests {
 
     fn ids_of(models: &[&PanelModel]) -> Vec<&'static str> {
         models.iter().map(|model| model.id).collect()
+    }
+
+    #[test]
+    fn a_port_another_panel_has_is_passed_by_and_said_so_where_it_is_the_one_named() {
+        use crate::base::Place;
+        use crate::hongtai::FAMILY_USB;
+        let (one, two) = ("a port that is taken", "a port that is free");
+        let ports = [port(one, FAMILY_USB), port(two, FAMILY_USB)];
+        let found = |named: &str| {
+            find_among(&ports, None, named)
+                .map(|found| found.map(|found| found.device))
+                .map_err(|why| why.0)
+        };
+        assert_eq!(found(""), Ok(Some(one.to_string())));
+        let place = Place::take(one).unwrap();
+        assert!(Place::take(one).is_none());
+        assert_eq!(found(""), Ok(Some(two.to_string())));
+        let free: Vec<String> = free_among(&ports).into_iter().map(|f| f.device).collect();
+        assert_eq!(free, [two]);
+        let taken = format!("{one} is in use by another panel of Libre Panel");
+        assert_eq!(found(one), Err(taken));
+        drop(place);
+        assert_eq!(found(one), Ok(Some(one.to_string())));
     }
 
     #[test]

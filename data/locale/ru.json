@@ -966,6 +966,7 @@
     "waiting for the panel": "ожидание панели",
     "no phone is paired for this panel": "для этой панели не сопряжён ни один телефон",
     "the phone is not connected: open Libre Panel's page on it": "телефон не подключён: откройте на нём страницу Libre Panel",
+    "the panel rests a few seconds before it is opened again": "панель отдыхает несколько секунд, прежде чем открыться снова",
     "weather (live)": "погода (live)",
     "web server": "веб-сервер",
     "yes": "да",

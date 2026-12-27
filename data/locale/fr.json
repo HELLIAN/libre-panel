@@ -966,6 +966,7 @@
     "waiting for the panel": "en attente du panneau",
     "no phone is paired for this panel": "aucun téléphone n'est associé à ce panneau",
     "the phone is not connected: open Libre Panel's page on it": "le téléphone n'est pas connecté : ouvrez-y la page de Libre Panel",
+    "the panel rests a few seconds before it is opened again": "le panneau se repose quelques secondes avant d'être rouvert",
     "weather (live)": "météo (en direct)",
     "web server": "serveur web",
     "yes": "oui",

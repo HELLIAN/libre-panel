@@ -77,9 +77,10 @@
 //! up).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use lp_pixels::{Filter, Image, Mode, Transpose};
 use lp_py::json::ErrorKind;
@@ -132,6 +133,8 @@ pub const V2_MAX_JPEG: usize = 119 * 1024;
 /// What the MAJESTY says when it has gone dark by itself (issue #54: 55 AA 08 00 FF FF 05 03,
 /// the moment its backlight went off, then again for each picture while it stays dark).
 pub const CMD_STOPPED: u8 = 0xFF;
+/// The ports whose MAJESTY was let go, and when (LetGo).
+pub const LET_GO_FILENAME: &str = "panel-rest.json";
 /// The MAJESTY opened again because it went dark: at most this often on a port.
 const REVIVE_EVERY: Duration = Duration::from_secs(60);
 
@@ -577,20 +580,22 @@ fn resting() -> MutexGuard<'static, Resting> {
     RESTING.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Waits while the panel on `port` rests: a MAJESTY let go with the end marker is not opened
-/// or written to again before Timing.rest has passed (issue #81: opened again within about
-/// 3 s, it hung, its port's opening with it, until its power was cut). At once on any other
-/// port. Called before the port is opened; the waiting is the opening's, as its other pauses
-/// are, so that the panel comes back at the first moment it may (a try put off would count as
-/// a failure, and the app's tries come 1, 2, 5 and 10 s apart).
+/// What is left of the rest of the panel on `port`, None where it does not rest: a MAJESTY let
+/// go with the end marker is not opened or written to again before Timing.rest has passed
+/// (issue #81: opened again within about 3 s, it hung, its port's opening with it, until its
+/// power was cut). Asked before the port is opened; who asks waits that long and opens it then.
+pub fn rests(port: &str) -> Option<Duration> {
+    let mut resting = resting();
+    let (until, waited) = resting.get_mut(port)?;
+    let left = until.saturating_duration_since(Instant::now());
+    *waited = left.max(*waited);
+    (!left.is_zero()).then_some(left)
+}
+
+/// Waits while the panel on `port` rests (`rests`); at once on any other port.
 pub fn rest(port: &str) {
-    let now = Instant::now();
-    let left = resting().get(port).map(|(until, _)| until.saturating_duration_since(now));
-    if let Some(left) = left.filter(|left| !left.is_zero()) {
+    while let Some(left) = rests(port) {
         thread::sleep(left);
-        if let Some((_, waited)) = resting().get_mut(port) {
-            *waited += left;
-        }
     }
 }
 
@@ -604,6 +609,125 @@ fn rested(port: &str) -> Option<Duration> {
     }
     resting.remove(port);
     Some(waited).filter(|waited| !waited.is_zero())
+}
+
+/// The seconds since 1970 at `time`.
+fn seconds(time: SystemTime) -> f64 {
+    match time.duration_since(UNIX_EPOCH) {
+        Ok(since) => since.as_secs_f64(),
+        Err(before) => -before.duration().as_secs_f64(),
+    }
+}
+
+/// The Libre Panel before this process, by what it left in the settings folder.
+#[derive(Clone, Copy, Debug)]
+pub struct Before {
+    /// when it was last at work
+    pub at: SystemTime,
+    /// this process's settings folder was copied from its folder while it still ran: the times
+    /// kept there (LetGo) are older than its last letting go
+    pub copied: bool,
+}
+
+/// When a MAJESTY was let go, kept for the next process: panel-rest.json beside config.toml, the
+/// ports and the time of day (seconds since 1970). The panel rests whichever process opens it
+/// next: Libre Panel started again a moment after it quit (an update), a panel test in a
+/// terminal. Written as a panel is let go, never while it is shown pictures.
+#[derive(Clone, Debug)]
+pub struct LetGo {
+    path: PathBuf,
+}
+
+impl LetGo {
+    /// The times kept in `folder` (config.toml's).
+    pub fn in_folder(folder: &Path) -> LetGo {
+        LetGo {
+            path: folder.join(LET_GO_FILENAME),
+        }
+    }
+
+    /// What is kept; None where there is no such file, or none that can be read.
+    fn read(&self) -> Option<Dict> {
+        let text = String::from_utf8(std::fs::read(&self.path).ok()?).ok()?;
+        match lp_py::json::loads(&text) {
+            Ok(Value::Dict(ports)) => Some(ports),
+            _ => None,
+        }
+    }
+
+    /// What is left at `now` of the `rest` of the panel on `port`, by the time kept (where the
+    /// file was copied from the folder of the one before, by `before`); without a file, for a
+    /// panel known as the MAJESTY (`kind`), by `before`. Never more than `rest`, however far
+    /// ahead that time is (a clock set back since).
+    fn left(
+        &self,
+        port: &str,
+        kind: Kind,
+        before: Option<Before>,
+        now: f64,
+        rest: Duration,
+    ) -> Duration {
+        let ran = before.map(|before| seconds(before.at));
+        let at = match self.read() {
+            Some(ports) => match ports.get(port).and_then(Value::to_f64) {
+                Some(_) if before.is_some_and(|before| before.copied) => ran,
+                kept => kept,
+            },
+            None => ran.filter(|_| kind == Kind::Majesty),
+        };
+        let rest = rest.as_secs_f64();
+        let left = at.map_or(0.0, |at| rest - (now - at));
+        if left > 0.0 {
+            Duration::from_secs_f64(left.min(rest))
+        } else {
+            Duration::ZERO // (over, or a time that is no number)
+        }
+    }
+
+    /// The rest that the process before left the panel on `port`, of the `kind` its USB ids or
+    /// config.toml name, noted for `rests`: at the first opening of the port in this process.
+    /// `before`: the Libre Panel before this one, for one that did not keep the time (1.0.0 and
+    /// older) or kept it in another folder (a portable copy's update).
+    pub fn look(&self, port: &str, kind: Kind, before: Option<Before>, rest: Duration) {
+        static LOOKED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+        let mut looked = LOOKED.lock().unwrap_or_else(|e| e.into_inner());
+        if !looked.insert(port.to_string()) {
+            return;
+        }
+        let now = seconds(SystemTime::now());
+        let left = self.left(port, kind, before, now, rest);
+        if !left.is_zero() {
+            let until = Instant::now() + left;
+            resting()
+                .entry(port.to_string())
+                .or_insert((until, Duration::ZERO));
+        }
+    }
+
+    /// The panel on `port` let go `at`, kept (None: one that does not rest, the V2; the file is
+    /// there from then on, and `look` goes by it); written in whole (a file beside it first),
+    /// only where config.toml's folder is there.
+    fn keep(&self, port: &str, at: Option<SystemTime>) {
+        static WRITING: Mutex<()> = Mutex::new(());
+        let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(folder) = self.path.parent().filter(|folder| folder.is_dir()) else {
+            return;
+        };
+        let kept = self.read();
+        if at.is_none() && kept.as_ref().is_some_and(|ports| ports.get(port).is_none()) {
+            return;
+        }
+        let mut ports = kept.unwrap_or_default();
+        ports.shift_remove(port);
+        if let Some(at) = at {
+            ports.insert(port.to_string(), Value::Float(seconds(at)));
+        }
+        let text = lp_py::json::dumps(&Value::Dict(ports), &lp_py::json::Dumps::default()) + "\n";
+        let part = folder.join(format!("{LET_GO_FILENAME}.{}.tmp", std::process::id()));
+        if std::fs::write(&part, text).is_err() || std::fs::rename(&part, &self.path).is_err() {
+            let _ = std::fs::remove_file(&part);
+        }
+    }
 }
 
 struct Shared<L> {
@@ -659,6 +783,8 @@ pub struct HongtaiDisplay<L: Link + 'static> {
     keeper: Option<thread::JoinHandle<()>>,
     /// its port, for the log
     port: String,
+    /// where the next process finds when it was let go (None: kept nowhere)
+    pub kept: Option<LetGo>,
 }
 
 impl<L: Link + 'static> HongtaiDisplay<L> {
@@ -701,6 +827,7 @@ impl<L: Link + 'static> HongtaiDisplay<L> {
             last: None,
             keeper: None,
             port: port.to_string(),
+            kept: None,
         };
         let identity = match display.identify(port) {
             Ok(identity) => identity,
@@ -1091,6 +1218,7 @@ impl<L: Link + 'static> HongtaiDisplay<L> {
     /// again 2 s after a write had failed, it went dark at once, and the rest came after that).
     pub fn close(&mut self) {
         self.stop_keeper();
+        let mut let_go = None;
         {
             let mut state = self.shared.lock();
             if let Some(link) = state.link.as_mut() {
@@ -1101,6 +1229,7 @@ impl<L: Link + 'static> HongtaiDisplay<L> {
                     let until = Instant::now() + self.timing.rest;
                     resting().insert(self.port.clone(), (until, Duration::ZERO));
                 }
+                let_go = Some(SystemTime::now());
             }
             if let Some(summary) = state.heard.summary(&self.port) {
                 state.heard.notes.push(summary);
@@ -1110,6 +1239,10 @@ impl<L: Link + 'static> HongtaiDisplay<L> {
         }
         self.let_go();
         self.last = None;
+        let kept = self.kept.as_ref().filter(|_| self.kind == Kind::Majesty);
+        if let Some((kept, at)) = kept.zip(let_go) {
+            kept.keep(&self.port, self.majesty().then_some(at));
+        }
     }
 }
 
@@ -1784,14 +1917,26 @@ mod majesty {
             HongtaiDisplay::open(made.clone(), Kind::Majesty, None, port, timing).unwrap();
         let (first, _) = made.writes.lock().unwrap()[0].clone();
         assert!(first.duration_since(let_go) >= rest * 2);
+        // (kept for the next process as it is let go, not before; the family's never)
+        let folder = std::env::temp_dir().join(format!("lp-rest-{}-close", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let kept = LetGo::in_folder(&folder);
+        third.kept = Some(kept.clone());
+        assert!(kept.read().is_none());
         third.close();
+        let at = kept.read().unwrap().get(port).and_then(Value::to_f64).unwrap();
+        assert!((0.0..5.0).contains(&(seconds(SystemTime::now()) - at)), "{at}");
+        std::fs::remove_file(&kept.path).unwrap();
         // a panel of the family, let go with 21, is opened again at once (one that calls
         // itself as the family's do: as the MAJESTY does, it is one, issue #89)
         let port = "a port of the family's rest";
         let made = Made::new(Some("3.1"), "TXW818");
         let (mut family, _) =
             HongtaiDisplay::open(made.clone(), Kind::Family, None, port, timing).unwrap();
+        family.kept = Some(kept.clone());
         family.close();
+        assert!(kept.read().is_none());
+        std::fs::remove_dir_all(&folder).unwrap();
         let (let_go, last) = made.writes.lock().unwrap().last().unwrap().clone();
         assert_eq!(last, frame(CMD_CLOSE, &[]).unwrap());
         let (mut family, _) =
@@ -2045,5 +2190,135 @@ mod majesty {
         ] {
             assert_eq!(calls_itself_majesty(&info(&said)), majesty, "{said}");
         }
+    }
+}
+
+#[cfg(test)]
+mod let_go_before {
+    use super::*;
+
+    const REST: Duration = Duration::from_secs(10);
+    const NOW: f64 = 1_800_000_000.0;
+
+    /// A settings folder of the test `name`'s own.
+    fn folder(name: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("lp-rest-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    fn at(seconds: f64) -> SystemTime {
+        UNIX_EPOCH + Duration::from_secs_f64(seconds)
+    }
+
+    /// The one before, last at work at `seconds`, in this folder or (`copied`) in another.
+    fn before(seconds: f64, copied: bool) -> Option<Before> {
+        let at = at(seconds);
+        Some(Before { at, copied })
+    }
+
+    #[test]
+    fn what_is_left_of_a_rest_goes_by_the_time_kept_and_is_never_more_than_the_rest() {
+        let folder = folder("left");
+        let kept = LetGo::in_folder(&folder);
+        let left = |port: &str| {
+            kept.left(port, Kind::Majesty, before(NOW, false), NOW, REST).as_secs_f64()
+        };
+        for (ago, rests) in [
+            (0.0, 10.0),
+            (4.0, 6.0),
+            (10.0, 0.0),
+            (86400.0, 0.0),
+            // (a time ahead: the clock was set back since, by how much is not known)
+            (-3.0, 10.0),
+            (-86400.0 * 365.0, 10.0),
+        ] {
+            kept.keep("COM6", Some(at(NOW - ago)));
+            assert!((left("COM6") - rests).abs() < 0.001, "{ago} s ago: {}", left("COM6"));
+        }
+        // each port by its own time; one that is not kept does not rest, whatever ran before
+        kept.keep("COM7", Some(at(NOW - 8.0)));
+        assert!((left("COM6") - 10.0).abs() < 0.001 && (left("COM7") - 2.0).abs() < 0.001);
+        assert_eq!(left("COM8"), 0.0);
+        // a panel on the port that does not rest (the V2) takes its time out
+        kept.keep("COM6", None);
+        assert_eq!((left("COM6"), left("COM7") > 0.0), (0.0, true));
+        // (a file written by hand: what is no time counts as none)
+        for (text, rests) in [
+            (r#"{"COM6": NaN}"#, 0.0),
+            (r#"{"COM6": Infinity}"#, 10.0),
+            (r#"{"COM6": -Infinity}"#, 0.0),
+            (r#"{"COM6": "now"}"#, 0.0),
+            (r#"{"COM6": 1799999995}"#, 5.0),
+        ] {
+            std::fs::write(&kept.path, text).unwrap();
+            assert!((left("COM6") - rests).abs() < 0.001, "{text}: {}", left("COM6"));
+        }
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn without_a_file_a_majesty_by_its_ids_rests_from_when_the_one_before_was_at_work() {
+        let folder = folder("before");
+        let kept = LetGo::in_folder(&folder);
+        let left = |kind, ran: Option<f64>| {
+            let ran = ran.and_then(|at| before(at, false));
+            kept.left("COM6", kind, ran, NOW, REST).as_secs_f64()
+        };
+        for broken in [false, true] {
+            if broken {
+                std::fs::write(&kept.path, "{\"COM6\": 17").unwrap();
+            }
+            assert!((left(Kind::Majesty, Some(NOW - 4.0)) - 6.0).abs() < 0.001);
+            assert_eq!(left(Kind::Majesty, Some(NOW + 60.0)), 10.0);
+            assert_eq!(left(Kind::Majesty, Some(NOW - 60.0)), 0.0);
+            assert_eq!(left(Kind::Majesty, None), 0.0);
+            // (a panel on the family's ids is a Hongtai screen more often than a MAJESTY)
+            assert_eq!(left(Kind::Family, Some(NOW - 4.0)), 0.0);
+        }
+        // (from the first that was let go on: the file is there, and goes)
+        kept.keep("COM6", None);
+        assert_eq!(left(Kind::Majesty, Some(NOW - 4.0)), 0.0);
+        std::fs::remove_dir_all(&folder).unwrap();
+        // (no settings folder: nothing is made)
+        kept.keep("COM6", Some(at(NOW)));
+        assert!(!folder.exists());
+    }
+
+    #[test]
+    fn a_file_copied_from_the_folder_of_the_one_before_says_which_ports_rest_not_since_when() {
+        let folder = folder("copied");
+        let kept = LetGo::in_folder(&folder);
+        // (an older letting go: the one before had the panel open as its settings were copied)
+        kept.keep("COM6", Some(at(NOW - 3600.0)));
+        let left = |port: &str, kind, ran: f64, copied: bool| {
+            kept.left(port, kind, before(ran, copied), NOW, REST).as_secs_f64()
+        };
+        for kind in [Kind::Majesty, Kind::Family] {
+            assert!((left("COM6", kind, NOW - 1.0, true) - 9.0).abs() < 0.001);
+            assert_eq!(left("COM6", kind, NOW - 1.0, false), 0.0);
+            assert_eq!(left("COM6", kind, NOW - 60.0, true), 0.0);
+            assert_eq!(left("COM7", kind, NOW - 1.0, true), 0.0);
+        }
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn the_rest_of_the_process_before_is_looked_for_once_a_port() {
+        let folder = folder("look");
+        let kept = LetGo::in_folder(&folder);
+        let port = "a port the process before let go";
+        kept.keep(port, Some(SystemTime::now()));
+        kept.look(port, Kind::Family, None, Duration::from_millis(300));
+        let start = Instant::now();
+        assert!(rests(port).is_some_and(|left| left <= Duration::from_millis(300)));
+        rest(port);
+        assert!(start.elapsed() >= Duration::from_millis(200) && rests(port).is_none());
+        assert!(rested(port).is_some());
+        // (from then on this process knows itself)
+        kept.keep(port, Some(SystemTime::now()));
+        kept.look(port, Kind::Family, None, REST);
+        assert!(rests(port).is_none());
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

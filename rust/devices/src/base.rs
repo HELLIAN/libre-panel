@@ -99,6 +99,31 @@ pub fn place_taken(place: &str) -> bool {
     taken().contains(place)
 }
 
+/// A place taken (take_place) for as long as this is kept, and left as it is dropped.
+#[derive(Debug)]
+pub struct Place(String);
+
+impl Place {
+    /// None where a panel of this process has `place` already.
+    pub fn take(place: &str) -> Option<Place> {
+        take_place(place).then(|| Place(place.to_string()))
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        leave_place(&self.0);
+    }
+}
+
+/// What a serial panel's driver says of a port that another panel of this process has open.
+pub fn port_taken(port: &str) -> DeviceError {
+    DeviceError(tf(
+        "{port} is in use by another panel of Libre Panel",
+        &[("port", port)],
+    ))
+}
+
 /// dimmed: `picture` at `percent` of its brightness (100 and more: as it is), each value
 /// through int(value * level), the brightness of a panel that has no command for it.
 pub fn dimmed(picture: &Image, percent: i64) -> Result<Image> {

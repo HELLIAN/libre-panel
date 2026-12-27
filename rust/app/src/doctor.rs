@@ -623,7 +623,7 @@ impl<'a> Doctor<'a> {
     fn find_serial(&mut self) -> bool {
         let (device, named) = self.panel_device();
         let now = lp_render::video::monotonic();
-        let opened = crate::display::Display::open(
+        let opened = crate::display::Display::open_rested(
             &device,
             &self.options.settings,
             self.options.brightness,
@@ -989,7 +989,7 @@ impl<'a> Doctor<'a> {
                 display.close();
                 let (device, _) = self.panel_device();
                 let now = lp_render::video::monotonic();
-                let display = crate::display::Display::open(
+                let display = crate::display::Display::open_rested(
                     &device,
                     &self.options.settings,
                     self.options.brightness,

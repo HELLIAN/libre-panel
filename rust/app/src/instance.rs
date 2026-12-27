@@ -6,11 +6,54 @@
 use std::fs::{File, OpenOptions};
 use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant, SystemTime};
+
+use lp_devices::hongtai::Before;
 
 const LOCK_FILENAME: &str = "libre-panel.lock";
+/// how long after its settings were copied a portable copy's update may start the new one
+/// (install.rs waits as long for the one before to quit)
+const COPIED: Duration = Duration::from_secs(60);
 /// how long a second start waits for the first to serve its app
 pub const STARTING_S: f64 = 30.0;
+
+/// When the Libre Panel before this process was last at work (`before`), as this one took the
+/// lock.
+static BEFORE: OnceLock<Option<Before>> = OnceLock::new();
+
+/// When the Libre Panel before this process was last at work, by what it left in the settings
+/// folder: the file of its address, which it takes away as it quits, once it has let its panels
+/// go (the folder's own time), and its log. None where none ran before, or where this process
+/// did not take the lock.
+pub fn before() -> Option<Before> {
+    BEFORE.get().copied().flatten()
+}
+
+/// `before` for a settings folder with something in its log and no lock, asked before this
+/// process writes there (its log is made by then): one copied from another's. A portable copy's update takes the settings along while
+/// the one before still runs, and starts the new one as that quits (install.rs). When that
+/// was, the new folder does not say: just now, where it was copied within COPIED.
+fn copied_from(settings: &Path) -> Option<Before> {
+    let log = settings.join("logs").join(lp_config::dirs::LOG_FILENAME);
+    let logged = std::fs::metadata(&log).is_ok_and(|log| log.len() > 0);
+    if !logged || settings.join(LOCK_FILENAME).exists() {
+        return None;
+    }
+    let at = last_at_work(settings)?;
+    let at = match at.elapsed() {
+        Ok(ago) if ago > COPIED => at,
+        _ => SystemTime::now(),
+    };
+    Some(Before { at, copied: true })
+}
+
+/// When the settings folder `settings` or its log was last written.
+fn last_at_work(settings: &Path) -> Option<SystemTime> {
+    let log = settings.join("logs").join(lp_config::dirs::LOG_FILENAME);
+    let changed = |path: &Path| std::fs::metadata(path).and_then(|m| m.modified()).ok();
+    changed(settings).max(changed(&log))
+}
 
 /// Why the lock was not had: another Libre Panel holds it (AlreadyRunning), or the settings
 /// folder cannot be written.
@@ -44,7 +87,16 @@ impl InstanceLock {
     /// acquire: the lock in the settings folder `settings`, with this process's number in
     /// it. Err: why not (another Libre Panel holds it, or the folder cannot be written).
     pub fn acquire(settings: &Path) -> Result<InstanceLock, NotLocked> {
-        InstanceLock::acquire_named(settings, LOCK_FILENAME)
+        // (a lock without a process's number in it: none ran here before)
+        let ran = std::fs::metadata(settings.join(LOCK_FILENAME)).is_ok_and(|m| m.len() > 0);
+        let copied = copied_from(settings);
+        let lock = InstanceLock::acquire_named(settings, LOCK_FILENAME)?;
+        // (as soon as it is had: the one before is gone, and this one has written nothing yet)
+        BEFORE.get_or_init(|| match ran {
+            true => last_at_work(settings).map(|at| Before { at, copied: false }),
+            false => copied,
+        });
+        Ok(lock)
     }
 
     /// As `acquire`, the lock of the file `name` in the settings folder (the window's own).
@@ -121,4 +173,57 @@ fn try_lock(file: &File) -> bool {
 #[cfg(not(any(unix, windows)))]
 fn try_lock(_file: &File) -> bool {
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_libre_panel_before_was_last_at_work_as_its_folder_or_its_log_was_written() {
+        let own = std::env::temp_dir().join(format!("lp-before-{}", std::process::id()));
+        let log = own.join("logs").join(lp_config::dirs::LOG_FILENAME);
+        assert_eq!(last_at_work(&own), None);
+        std::fs::create_dir_all(log.parent().unwrap()).unwrap();
+        let folder = std::fs::metadata(&own).unwrap().modified().unwrap();
+        assert_eq!(last_at_work(&own), Some(folder));
+        // (a line of the log after the last change of the folder)
+        std::fs::write(&log, "a line\n").unwrap();
+        let later = folder + Duration::from_secs(5);
+        let file = OpenOptions::new().append(true).open(&log).unwrap();
+        file.set_modified(later).unwrap();
+        assert_eq!(last_at_work(&own), Some(later));
+        file.set_modified(folder - Duration::from_secs(5)).unwrap();
+        assert_eq!(last_at_work(&own), Some(folder));
+        std::fs::remove_dir_all(&own).unwrap();
+    }
+
+    #[test]
+    fn a_settings_folder_with_a_log_and_no_lock_was_copied_from_one_at_work_until_just_now() {
+        let own = std::env::temp_dir().join(format!("lp-copied-{}", std::process::id()));
+        let log = own.join("logs").join(lp_config::dirs::LOG_FILENAME);
+        std::fs::create_dir_all(log.parent().unwrap()).unwrap();
+        // (a first start: no log yet, or none with a line in it)
+        assert!(copied_from(&own).is_none());
+        std::fs::write(&log, "").unwrap();
+        assert!(copied_from(&own).is_none());
+        std::fs::write(&log, "a line\n").unwrap();
+        let start = SystemTime::now();
+        let before = copied_from(&own).unwrap();
+        assert!(before.copied && before.at >= start);
+        // (one that ran here itself)
+        std::fs::write(own.join(LOCK_FILENAME), "1").unwrap();
+        assert!(copied_from(&own).is_none());
+        std::fs::remove_file(own.join(LOCK_FILENAME)).unwrap();
+        // (a folder copied by hand some time ago; a folder's own time is set on Linux alone)
+        #[cfg(unix)]
+        {
+            let long = SystemTime::now() - COPIED * 2;
+            for path in [&log, &own] {
+                File::open(path).unwrap().set_modified(long).unwrap();
+            }
+            assert_eq!(copied_from(&own).unwrap().at, long);
+        }
+        std::fs::remove_dir_all(&own).unwrap();
+    }
 }

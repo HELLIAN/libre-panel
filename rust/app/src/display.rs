@@ -8,14 +8,16 @@
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Duration;
 
 use lp_config::DeviceConfig;
+use lp_devices::base::{place_taken, port_taken, Place};
 use lp_devices::changes::{changed_region, changed_regions};
 use lp_devices::driver::Driver;
-use lp_devices::hongtai::{HongtaiDisplay, Kind, Timing, BAUD};
+use lp_devices::hongtai::{HongtaiDisplay, Kind, LetGo, Timing, BAUD, MAJESTY_MODEL};
 use lp_devices::models::{find_model, models_for_usb, PanelModel, PROTOCOLS};
 use lp_devices::rate::VideoState;
-use lp_devices::serial::{ports, SerialPort};
+use lp_devices::serial::{ports, PortInfo, SerialPort};
 use lp_devices::turzx::{Setup, Turzx, Video};
 use lp_pixels::Image;
 
@@ -36,6 +38,8 @@ enum Panel {
         display: Box<HongtaiDisplay<SerialPort>>,
         port: String,
         model: Option<&'static PanelModel>,
+        /// its port, no other panel's while this one has it (None: let go)
+        place: Option<Place>,
     },
     Turzx(Turzx),
     /// a phone or tablet, whose browser is the panel (phone_panel.rs)
@@ -257,12 +261,18 @@ fn held_back_note(path: &Path) -> Option<String> {
     ))
 }
 
-/// A panel of the Hongtai family on a port: the port config.toml names, else the first whose
-/// USB ids are the family's; with the kind and the models those ids (and its serial number)
-/// name.
-fn hongtai_port(device: &DeviceConfig) -> Option<(String, Kind, Vec<&'static PanelModel>)> {
-    for port in ports() {
-        if !device.port.is_empty() && port.device != device.port {
+/// A panel of the Hongtai family on one of `ports` that no other panel of Libre Panel has
+/// open: the port config.toml names, else the first whose USB ids are the family's, one whose
+/// ids name the model config.toml names before the others (a MAJESTY beside a Hongtai screen);
+/// with the kind and the models those ids (and its serial number) name.
+fn hongtai_port(
+    ports: Vec<PortInfo>,
+    device: &DeviceConfig,
+) -> Option<(String, Kind, Vec<&'static PanelModel>)> {
+    let named = find_model(&device.model);
+    let mut first = None;
+    for port in ports {
+        if place_taken(&port.device) || !device.port.is_empty() && port.device != device.port {
             continue;
         }
         let Some(ids) = port.vid.zip(port.pid) else {
@@ -272,9 +282,14 @@ fn hongtai_port(device: &DeviceConfig) -> Option<(String, Kind, Vec<&'static Pan
             continue;
         };
         let models = models_for_usb(ids.0, ids.1, port.serial_number.as_deref());
-        return Some((port.device, kind, models));
+        let fits = named.is_none_or(|named| models.iter().any(|model| model.id == named.id));
+        let found = (port.device, kind, models);
+        if fits {
+            return Some(found);
+        }
+        first.get_or_insert(found);
     }
-    None
+    first
 }
 
 /// The model of a panel of the Hongtai family: the one config.toml names; else the MAJESTY
@@ -287,7 +302,7 @@ fn hongtai_model(
     by_ids: &[&'static PanelModel],
     majesty: bool,
 ) -> Option<&'static PanelModel> {
-    let the_majesty = || find_model(lp_devices::hongtai::MAJESTY_MODEL);
+    let the_majesty = || find_model(MAJESTY_MODEL);
     match find_model(named) {
         Some(model) if majesty && by_ids.iter().any(|family| family.id == model.id) => {
             the_majesty()
@@ -298,23 +313,42 @@ fn hongtai_model(
     }
 }
 
-fn hongtai(device: &DeviceConfig) -> Result<Panel, String> {
-    let Some((port, kind, by_ids)) = hongtai_port(device) else {
-        return Err("no panel of the Hongtai family was found on a serial port".into());
+fn hongtai(device: &DeviceConfig, settings: &Path) -> Result<Panel, NotOpened> {
+    if !device.port.is_empty() && place_taken(&device.port) {
+        return Err(port_taken(&device.port).0.into());
+    }
+    let Some((port, kind, by_ids)) = hongtai_port(ports(), device) else {
+        let why = "no panel of the Hongtai family was found on a serial port";
+        return Err(why.to_string().into());
     };
-    // (a MAJESTY let go a moment ago hangs where its port is opened before its rest is over)
-    lp_devices::hongtai::rest(&port);
+    // (a MAJESTY let go a moment ago, by the process before this one too, hangs where its port
+    // is opened before its rest is over)
+    let kept = LetGo::in_folder(settings);
+    // (known as one by its ids, or as config.toml names it: it may have the family's, issue #89)
+    let known = match hongtai_model(&device.model, &by_ids, false) {
+        Some(model) if model.id == MAJESTY_MODEL => Kind::Majesty,
+        _ => kind,
+    };
+    kept.look(&port, known, crate::instance::before(), Timing::PANEL.rest);
+    if let Some(left) = lp_devices::hongtai::rests(&port) {
+        return Err(NotOpened::Rests(left));
+    }
+    let Some(place) = Place::take(&port) else {
+        return Err(port_taken(&port).0.into()); // (another's loop was faster)
+    };
     let link = SerialPort::open(&port, BAUD, false).map_err(|e| e.to_string())?;
     let native =
         hongtai_model(&device.model, &by_ids, false).map(|m| (m.native_width, m.native_height));
-    let (display, identity) = HongtaiDisplay::open(link, kind, native, &port, Timing::PANEL)
+    let (mut display, identity) = HongtaiDisplay::open(link, kind, native, &port, Timing::PANEL)
         .map_err(|e| e.to_string())?;
+    display.kept = Some(kept);
     // (what it calls itself settles what the family's ids leave open: the MAJESTY, issue #89)
     let majesty = kind == Kind::Family && identity.kind == Kind::Majesty;
     Ok(Panel::Hongtai {
         display: Box::new(display),
         port,
         model: hongtai_model(&device.model, &by_ids, majesty),
+        place: Some(place),
     })
 }
 
@@ -413,13 +447,13 @@ pub fn files_setup(
 
 /// TurzxDisplay: the panel `[device]` names by its model's protocol; with the model "auto"
 /// a TURZX USB panel, else one of the Hongtai family on a serial port.
-fn any_panel(device: &DeviceConfig, settings: &Path, brightness: i64) -> Result<Panel, String> {
+fn any_panel(device: &DeviceConfig, settings: &Path, brightness: i64) -> Result<Panel, NotOpened> {
     match find_model(&device.model).map(|model| (model, model.protocol)) {
-        Some((_, "usb-turing")) => turzx(device, settings, brightness),
-        Some((_, "serial-hongtai")) => hongtai(device),
+        Some((_, "usb-turing")) => Ok(turzx(device, settings, brightness)?),
+        Some((_, "serial-hongtai")) => hongtai(device, settings),
         Some((model, protocol)) => {
             if let Some(opened) = other(device, Some(model), protocol) {
-                return opened;
+                return Ok(opened?);
             }
             let name = PROTOCOLS
                 .iter()
@@ -429,7 +463,8 @@ fn any_panel(device: &DeviceConfig, settings: &Path, brightness: i64) -> Result<
                 "{}: the {name} protocol is not implemented yet. Use driver = \"virtual\" \
                  meanwhile; see docs/HARDWARE.md for the plan.",
                 model.label()
-            ))
+            )
+            .into())
         }
         None => match turzx(device, settings, brightness) {
             Ok(panel) => Ok(panel),
@@ -449,9 +484,16 @@ fn any_panel(device: &DeviceConfig, settings: &Path, brightness: i64) -> Result<
                 if lp_devices::jonsbo_zc360::all_free() {
                     let model = find_model(lp_devices::jonsbo_zc360::MODEL_ID);
                     if let Some(opened) = other(device, model, "usb-jonsbo") {
-                        return opened;
+                        return Ok(opened?);
                     }
                 }
+                // (a panel of the Hongtai family, or why nothing else opened)
+                let hongtai_or = |why: String| {
+                    hongtai(device, settings).map_err(|failed| match failed {
+                        NotOpened::Failed(_) => NotOpened::Failed(why),
+                        rests => rests,
+                    })
+                };
                 // else a panel on a serial port
                 match lp_devices::ports::find_port(None, &device.port) {
                     Ok(Some(found)) if found.model.protocol != "serial-hongtai" => {
@@ -462,19 +504,34 @@ fn any_panel(device: &DeviceConfig, settings: &Path, brightness: i64) -> Result<
                                     driver,
                                     previous: None,
                                 })
-                                .map_err(|e| e.0),
-                            None => hongtai(device).map_err(|_| why),
+                                .map_err(|e| e.0.into()),
+                            None => hongtai_or(why),
                         }
                     }
                     // (a port with the Hongtai family's USB ids: why that panel did not open,
                     // its port held by another program among them, not the TURZX panel's
                     // absence: issue #92's doctor said only that)
-                    Ok(Some(_)) => hongtai(device),
-                    Err(e) if !device.port.is_empty() => Err(e.0),
-                    _ => hongtai(device).map_err(|_| why),
+                    Ok(Some(_)) => hongtai(device, settings),
+                    Err(e) if !device.port.is_empty() => Err(e.0.into()),
+                    _ => hongtai_or(why),
                 }
             }
         },
+    }
+}
+
+/// Why no panel was opened.
+#[derive(Debug)]
+pub enum NotOpened {
+    /// it is not there, or does not open
+    Failed(String),
+    /// it is there and was let go a moment ago: not to be opened before this has passed
+    Rests(Duration),
+}
+
+impl From<String> for NotOpened {
+    fn from(why: String) -> NotOpened {
+        NotOpened::Failed(why)
     }
 }
 
@@ -506,7 +563,7 @@ impl Display {
         brightness: i64,
         had_panel: bool,
         now: f64,
-    ) -> Result<Display, String> {
+    ) -> Result<Display, NotOpened> {
         let (output, held_back) = output_place(&device.output, settings);
         let file = || Panel::File {
             path: output.clone(),
@@ -515,7 +572,7 @@ impl Display {
         let panel = match device.driver.as_str() {
             "virtual" => file(),
             "turzx" => any_panel(device, settings, brightness)?,
-            "hongtai" => hongtai(device)?,
+            "hongtai" => hongtai(device, settings)?,
             lp_config::BROWSER => {
                 let line = crate::phone_line::line(&device.phone);
                 let quality = (device.jpeg_quality, device.jpeg != "4:2:0");
@@ -526,7 +583,9 @@ impl Display {
             "auto" => match any_panel(device, settings, brightness) {
                 Ok(panel) => panel,
                 Err(why) if had_panel => return Err(why), // (as the panel said it)
-                Err(why) => {
+                // (it is there: no picture file in its place while it rests)
+                Err(rests @ NotOpened::Rests(_)) => return Err(rests),
+                Err(NotOpened::Failed(why)) => {
                     notes.push(format!(
                         "no panel in use ({why}); rendering to {} and looking for a panel \
                          every {PROBE_S} s",
@@ -549,7 +608,8 @@ impl Display {
                         "unknown display driver {} (available: {})",
                         lp_py::repr(other),
                         known.join(", ")
-                    ));
+                    )
+                    .into());
                 }
             },
         };
@@ -564,6 +624,24 @@ impl Display {
             next_probe: now + PROBE_S,
             notes,
         })
+    }
+
+    /// open for who has nothing else to do meanwhile (the panel test): a panel that rests is
+    /// waited for.
+    pub fn open_rested(
+        device: &DeviceConfig,
+        settings: &Path,
+        brightness: i64,
+        had_panel: bool,
+        now: f64,
+    ) -> Result<Display, String> {
+        loop {
+            match Display::open(device, settings, brightness, had_panel, now) {
+                Ok(display) => return Ok(display),
+                Err(NotOpened::Failed(why)) => return Err(why),
+                Err(NotOpened::Rests(left)) => std::thread::sleep(left),
+            }
+        }
     }
 
     /// A display that writes its frames to `path` and nothing else.
@@ -730,10 +808,14 @@ impl Display {
         let mut found = false;
         if self.device.driver == "auto" && !self.on_panel() && now >= self.next_probe {
             self.next_probe = now + PROBE_S;
-            if let Ok(panel) = any_panel(&self.device, &self.settings, self.brightness) {
-                self.panel = panel;
-                self.notes.push(format!("panel found: {}", self.describe()));
-                found = true;
+            match any_panel(&self.device, &self.settings, self.brightness) {
+                Ok(panel) => {
+                    self.panel = panel;
+                    self.notes.push(format!("panel found: {}", self.describe()));
+                    found = true;
+                }
+                Err(NotOpened::Rests(left)) => self.next_probe = now + left.as_secs_f64(),
+                Err(NotOpened::Failed(_)) => {}
             }
         }
         let failed = |e: lp_devices::base::DeviceError| {
@@ -1095,7 +1177,10 @@ impl Display {
     pub fn close(&mut self) {
         match &mut self.panel {
             Panel::File { .. } | Panel::Phone(_) => {}
-            Panel::Hongtai { display, .. } => display.close(),
+            Panel::Hongtai { display, place, .. } => {
+                display.close();
+                drop(place.take()); // (after its port is closed)
+            }
             Panel::Turzx(panel) => panel.close(),
             Panel::Other { driver, .. } => driver.close(),
         }
@@ -1130,6 +1215,44 @@ mod tests {
         }
         assert_eq!(model("turing-3.5", family, true), Some("turing-3.5"));
         assert_eq!(model("auto", (0x1234, 0x5678), false), None);
+    }
+
+    #[test]
+    fn each_panel_of_the_hongtai_family_has_a_port_of_its_own() {
+        let port = |device: &str, pid: u16| PortInfo {
+            device: device.to_string(),
+            vid: Some(0x33C3),
+            pid: Some(pid),
+            serial_number: None,
+            description: "n/a".to_string(),
+        };
+        let ports = vec![
+            port("lp A", 0x7788),
+            port("lp B", 0x7792),
+            port("lp C", 0x7788),
+        ];
+        let found = |model: &str, named: &str| {
+            let device = DeviceConfig {
+                model: model.into(),
+                port: named.into(),
+                ..DeviceConfig::default()
+            };
+            hongtai_port(ports.clone(), &device).map(|(port, ..)| port)
+        };
+        let is = |port: &str| Some(port.to_string());
+        // the first there is; the one whose ids name the model before it, another where none do
+        // (a MAJESTY on the family's ids, issue #89)
+        assert_eq!(found("auto", ""), is("lp A"));
+        assert_eq!(found("majesty-9.16", ""), is("lp B"));
+        assert_eq!(found("hongtai-1920x462", ""), is("lp A"));
+        assert_eq!(found("majesty-9.16", "lp C"), is("lp C"));
+        // one that another panel has is passed by, until it is let go
+        let (a, b) = (Place::take("lp A"), Place::take("lp B"));
+        assert_eq!(found("auto", ""), is("lp C"));
+        assert_eq!(found("majesty-9.16", ""), is("lp C"));
+        assert_eq!(found("auto", "lp A"), None);
+        drop((a, b));
+        assert_eq!(found("auto", "lp A"), is("lp A"));
     }
 
     #[test]
